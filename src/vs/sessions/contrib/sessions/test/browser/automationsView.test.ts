@@ -38,7 +38,6 @@ import { IAccessibilityService } from '../../../../../platform/accessibility/com
 import { TestAccessibilityService } from '../../../../../platform/accessibility/test/common/testAccessibilityService.js';
 import { getEntryAddress, IRemoteAgentHostConnectionInfo, IRemoteAgentHostEntry, IRemoteAgentHostService, RemoteAgentHostConnectionStatus, RemoteAgentHostEntryType, RemoteAgentHostsEnabledSettingId } from '../../../../../platform/agentHost/common/remoteAgentHostService.js';
 import { agentHostAuthority } from '../../../../../platform/agentHost/common/agentHostUri.js';
-import { IMissionControlEnvironmentService, IMissionControlHost } from '../../../../../platform/agentHost/common/missionControlEnvironment.js';
 import { ConfigurationTarget, IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { TestConfigurationService } from '../../../../../platform/configuration/test/common/testConfigurationService.js';
 import { CommandsRegistry, ICommandService } from '../../../../../platform/commands/common/commands.js';
@@ -752,30 +751,10 @@ class FakeRemoteAgentHostService extends mock<IRemoteAgentHostService>() impleme
 	}
 }
 
-class FakeMissionControlEnvironmentService extends mock<IMissionControlEnvironmentService>() {
-	override readonly hosts = observableValue<readonly IMissionControlHost[]>(this, []);
-
-	setHosts(hosts: readonly IMissionControlHost[]): void {
-		this.hosts.set(hosts, undefined);
-	}
-}
-
 function tunnelEntry(name: string, tunnelId: string): IRemoteAgentHostEntry {
 	return {
 		name,
 		connection: { type: RemoteAgentHostEntryType.Tunnel, tunnelId, clusterId: 'test' },
-	};
-}
-
-function githubEnvironmentEntry(name: string, environmentId: string): IRemoteAgentHostEntry {
-	return {
-		name,
-		connection: {
-			type: RemoteAgentHostEntryType.CloudSandbox,
-			address: `cloudsandbox:${environmentId}`,
-			environmentId,
-			environmentKind: 'user-local',
-		},
 	};
 }
 
@@ -825,7 +804,6 @@ suite('AutomationsCardsWidget', () => {
 			readonly catalogueState: AutomationCatalogueState;
 			readonly unavailableProviders: readonly IAutomationProviderDescriptor[];
 			readonly configuredEntries: readonly IRemoteAgentHostEntry[];
-			readonly githubEnvironments?: readonly IMissionControlHost[];
 		},
 	) {
 		const automationService = new FakeAutomationService();
@@ -847,12 +825,10 @@ suite('AutomationsCardsWidget', () => {
 		const keybindingService = new TestKeybindingService();
 		const telemetryService = new TestDataTelemetryService();
 		const remoteAgentHostService = disposables.add(new FakeRemoteAgentHostService());
-		const missionControlEnvironmentService = new FakeMissionControlEnvironmentService();
 		if (initialState) {
 			automationService.setUnavailableProviders(initialState.unavailableProviders);
 			automationService.setCatalogueState(initialState.catalogueState);
 			remoteAgentHostService.setConfiguredEntries(initialState.configuredEntries);
-			missionControlEnvironmentService.setHosts(initialState.githubEnvironments ?? []);
 		}
 		const store = disposables.add(new DisposableStore());
 		store.add(toDisposable(() => ModifierKeyEmitter.disposeInstance()));
@@ -884,7 +860,6 @@ suite('AutomationsCardsWidget', () => {
 		instantiationService.stub(ISessionDraftsService, { enabled: constObservable(false) });
 		instantiationService.stub(ISessionsManagementService, sessionsManagementService);
 		instantiationService.stub(IRemoteAgentHostService, remoteAgentHostService);
-		instantiationService.stub(IMissionControlEnvironmentService, missionControlEnvironmentService);
 		instantiationService.stub(IConfigurationService, configurationService);
 		if (fileService) {
 			instantiationService.stub(IFileService, fileService);
@@ -941,7 +916,7 @@ suite('AutomationsCardsWidget', () => {
 		const disabledFilter = () => instantiationService.get(IMenuService).getMenuActions(AgentsWindowMenus.AutomationsMoreActions, contextKeyService)
 			.flatMap(([, actions]) => actions).find(action => action.id === 'sessions.automations.toggleShowDisabled')!;
 		const toggleDisabled = () => instantiationService.invokeFunction(accessor => CommandsRegistry.getCommand('sessions.automations.toggleShowDisabled')!.handler(accessor));
-		return { agentPluginService, automationService, automationDialogService, commandService, configurationService, contextKeyService, contextMenuService, dialogService, instantiationService, keybindingService, logService, missionControlEnvironmentService, remoteAgentHostService, runner, sessionsManagementService, sessionsService, shownAutomationSessionIds, telemetryService, widget, refreshErrors, opened, chatModels, windowFocus, actionFactories, disabledFilter, toggleDisabled };
+		return { agentPluginService, automationService, automationDialogService, commandService, configurationService, contextKeyService, contextMenuService, dialogService, instantiationService, keybindingService, logService, remoteAgentHostService, runner, sessionsManagementService, sessionsService, shownAutomationSessionIds, telemetryService, widget, refreshErrors, opened, chatModels, windowFocus, actionFactories, disabledFilter, toggleDisabled };
 	}
 
 	test('scheduled chats and their run history stay out of Automations while Send Later is enabled', async () => {
@@ -4694,70 +4669,6 @@ suite('AutomationsCardsWidget', () => {
 		});
 	});
 
-	test('ignores disconnected GitHub Environments and excludes them from the remote count', async () => {
-		const { automationService, configurationService, instantiationService, missionControlEnvironmentService, remoteAgentHostService, widget } = setup();
-		for (const setting of [RemoteAgentHostsEnabledSettingId, ENVIRONMENT_PICKER_SETTING, ENVIRONMENT_PICKER_MANAGE_REMOTES_SETTING]) {
-			await configurationService.setUserConfiguration(setting, true);
-		}
-		const tunnel = tunnelEntry('benbox3', 'benbox3');
-		const environment = githubEnvironmentEntry('CPC-bevil', 'environment');
-		remoteAgentHostService.setConfiguredEntries([tunnel]);
-		remoteAgentHostService.setConnections([{
-			name: tunnel.name,
-			address: getEntryAddress(tunnel),
-			status: RemoteAgentHostConnectionStatus.connected,
-		}]);
-		missionControlEnvironmentService.setHosts([{
-			id: 'environment',
-			name: environment.name,
-			kind: 'user-local',
-			status: 'offline',
-		}]);
-		automationService.setUnavailableProviders([{
-			id: providerId(environment),
-			label: environment.name,
-			unavailableReasonCode: 'disconnected',
-		}]);
-		automationService.setCatalogueState('unavailable');
-
-		const emptyState = {
-			controlDisplay: widget.element.querySelector<HTMLElement>('.automations-cards-unavailable .automations-manage-remotes')?.style.display,
-			count: widget.element.querySelector('.automations-cards-unavailable .automations-manage-remotes-count')?.textContent,
-			warningDisplay: widget.element.querySelector<HTMLElement>('.automations-cards-unavailable-message')?.style.display,
-		};
-		automationService.setAutomations([automation()]);
-		const savedState = {
-			bannerDisplay: widget.element.querySelector<HTMLElement>('.automations-cards-partial-state')?.style.display,
-			warningDisplay: widget.element.querySelector<HTMLElement>('.automations-cards-partial-state-message')?.style.display,
-		};
-		instantiationService.stub(IAgentWorkbenchLayoutService, new class extends mock<IAgentWorkbenchLayoutService>() { });
-		stubSessionsHostLayout(instantiationService);
-		const accessibleView = AccessibleViewRegistry.getImplementations().find(implementation => implementation.name === 'sessions-automations-view')!;
-		const accessibleProvider = disposables.add(instantiationService.invokeFunction(accessor => accessibleView.getProvider(accessor))!);
-		const accessibleContent = accessibleProvider.provideContent();
-
-		assert.deepStrictEqual({
-			emptyState, savedState, accessible: {
-				includesEnvironment: accessibleContent.includes(environment.name),
-				includesUnavailable: accessibleContent.includes('Some automations are unavailable.'),
-			}
-		}, {
-			emptyState: {
-				controlDisplay: 'none',
-				count: '1/1 remotes detected',
-				warningDisplay: 'none',
-			},
-			savedState: {
-				bannerDisplay: 'none',
-				warningDisplay: 'none',
-			},
-			accessible: {
-				includesEnvironment: false,
-				includesUnavailable: false,
-			},
-		});
-	});
-
 	test('updates Manage Remotes detected count for connection and configured-entry changes', async () => {
 		const { automationService, configurationService, remoteAgentHostService, widget } = setup();
 		const settings = [RemoteAgentHostsEnabledSettingId, ENVIRONMENT_PICKER_SETTING, ENVIRONMENT_PICKER_MANAGE_REMOTES_SETTING];
@@ -4772,14 +4683,13 @@ suite('AutomationsCardsWidget', () => {
 		});
 
 		const entries = Array.from({ length: 5 }, (_, index) => tunnelEntry(`Host ${index + 1}`, `host-${index + 1}`));
-		const githubEnvironment = githubEnvironmentEntry('GitHub Environment', 'environment');
 		const connection = (index: number, status: RemoteAgentHostConnectionStatus): IRemoteAgentHostConnectionInfo => ({
 			name: entries[index].name,
 			address: getEntryAddress(entries[index]),
 			status,
 		});
 
-		remoteAgentHostService.setConfiguredEntries([...entries, githubEnvironment]);
+		remoteAgentHostService.setConfiguredEntries(entries);
 		remoteAgentHostService.setConnections([
 			connection(0, RemoteAgentHostConnectionStatus.connected),
 			connection(1, RemoteAgentHostConnectionStatus.connected),
@@ -4810,7 +4720,7 @@ suite('AutomationsCardsWidget', () => {
 		remoteAgentHostService.setConfiguredEntries(entries.slice(0, 4));
 		snapshot();
 
-		remoteAgentHostService.setConfiguredEntries([...entries.slice(0, 4), tunnelEntry('Host 6', 'host-6'), githubEnvironment]);
+		remoteAgentHostService.setConfiguredEntries([...entries.slice(0, 4), tunnelEntry('Host 6', 'host-6')]);
 		snapshot();
 
 		assert.deepStrictEqual(snapshots, [

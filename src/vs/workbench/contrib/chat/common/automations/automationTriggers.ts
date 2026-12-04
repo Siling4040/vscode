@@ -5,7 +5,86 @@
 
 import { localize } from '../../../../../nls.js';
 import { equals, stableStringify } from '../../../../../base/common/objects.js';
-import { AutomationTrigger, AutomationTriggerDefinition } from '../../../../../platform/github/common/missionControl/automations.js';
+import type { JsonValue } from '../../../../../platform/github/common/client/types.js';
+
+/** Whether runs may modify only triggering resources or any repository resource. */
+export type AutomationWriteScope = 'trigger' | 'repository';
+
+/** Trigger configuration for one event, including event-specific extension fields. */
+export interface AutomationTrigger {
+	/** Additional event-specific configuration preserved by the API. */
+	readonly [key: string]: JsonValue | undefined;
+	/** Event activity types that trigger the automation. */
+	readonly types?: readonly string[];
+	/** Schedule cadences for a public interval trigger. */
+	readonly cadence?: readonly string[];
+	/** A GitHub search expression filtering issue or pull request events. */
+	readonly query?: string;
+	/** A case-insensitive substring to match in the discussion or comment body. */
+	readonly body_substring?: string;
+	/** Affected assignee logins to match, case-insensitively. */
+	readonly assignees?: readonly string[];
+	/** Added label names to match, case-insensitively. */
+	readonly labels?: readonly string[];
+	/** Review states to match for pull_request_review_submitted triggers. */
+	readonly states?: readonly string[];
+	/** One to three upstream automation IDs in the same repository. */
+	readonly automation_ids?: readonly string[];
+	/** Discussion category names to match, case-insensitively. */
+	readonly categories?: readonly string[];
+	/** Discussion comment kinds to match, using comment, reply, or both. */
+	readonly comment_types?: readonly string[];
+	/** The per-trigger write scope, inheriting the automation's scope when omitted. */
+	readonly write_scope?: AutomationWriteScope;
+	/** Workflow names required by workflow_run triggers. */
+	readonly workflows?: readonly string[];
+	/** Workflow conclusions required by workflow_run triggers. */
+	readonly conclusions?: readonly string[];
+	/** Gitignore-style changed-file globs for pull request triggers. */
+	readonly paths?: readonly string[];
+	/** The UTC hour anchor, from 0 to 23, for daily or weekly interval triggers. */
+	readonly hour_utc?: number;
+	/** The UTC weekday anchor, from 0 for Sunday to 6 for Saturday, for weekly triggers. */
+	readonly day_of_week?: number;
+	/** The UTC minute anchor for daily or weekly interval triggers, defaulting to 0. */
+	readonly minute_utc?: 0 | 15 | 30 | 45;
+}
+
+/** A configurable field advertised by an automation trigger. */
+export interface AutomationTriggerFieldDefinition {
+	/** The field identifier returned by the internal API. */
+	readonly name?: string;
+	/** The field identifier returned by the public API. */
+	readonly id?: string;
+	/** The human-readable field label returned by the public API. */
+	readonly label?: string;
+	/** The field value type returned by the public API. */
+	readonly type?: 'string' | 'string_array' | 'integer';
+	/** Whether the trigger requires this field to be configured. */
+	readonly required: boolean;
+	/** The allowed selection values, when the server restricts the field. */
+	readonly options?: readonly string[];
+	/** Optional Markdown guidance for configuring the field. */
+	readonly description?: string;
+}
+
+/** A trigger available to the authenticated caller and its configuration metadata. */
+export interface AutomationTriggerDefinition {
+	/** The trigger identifier returned by the internal API, such as issues or interval. */
+	readonly name?: string;
+	/** The trigger identifier returned by the public API. */
+	readonly id?: string;
+	/** The human-readable trigger title. */
+	readonly title: string;
+	/** A short description of when the trigger fires. */
+	readonly description: string;
+	/** Internal display labels keyed by field name. */
+	readonly field_labels?: Readonly<Record<string, string>>;
+	/** The configurable fields in the server's order. */
+	readonly fields: readonly AutomationTriggerFieldDefinition[];
+	/** Whether event-specific run-now simulation is supported; omission indicates support. */
+	readonly supports_run_now?: boolean;
+}
 
 export interface IAutomationTriggerField {
 	readonly name: string;

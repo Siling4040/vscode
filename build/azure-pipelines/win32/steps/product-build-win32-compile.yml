@@ -12,7 +12,7 @@ parameters:
     type: boolean
     default: false
   # Whether to include the steps and jobs that need a privileged service
-  # connection (signing, CDN uploads, Copilot test setup). Required: only
+  # connection (signing, CDN uploads). Required: only
   # builds of main and release/* branches pass true.
   - name: VSCODE_PRIVILEGED_CONNECTIONS
     type: boolean
@@ -85,10 +85,6 @@ steps:
     env:
       GITHUB_TOKEN: "$(github-token-code-oss)"
     displayName: Compile
-
-  # The client and the servers package the built-in Copilot
-  - ${{ if or(eq(parameters.VSCODE_BUILD_CLIENT, true), eq(parameters.VSCODE_BUILD_SERVER, true), eq(parameters.VSCODE_BUILD_SERVER_WEB, true)) }}:
-    - template: ../../copilot/builtin-steps.yml@self
 
   - ${{ if eq(parameters.VSCODE_BUILD_PRODUCT_ASSETS, true) }}:
     - script: node build/azure-pipelines/common/extract-telemetry.ts

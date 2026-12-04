@@ -34,12 +34,11 @@ import { ArtifactAutomationNotice } from '../../../../../../../platform/artifact
 import { ILogService, NullLogService } from '../../../../../../../platform/log/common/log.js';
 import { IConfigurationChangeEvent, IConfigurationService, IConfigurationValue } from '../../../../../../../platform/configuration/common/configuration.js';
 import { TestConfigurationService } from '../../../../../../../platform/configuration/test/common/testConfigurationService.js';
-import { ICommandService } from '../../../../../../../platform/commands/common/commands.js';
+import { IDefaultAccountService } from '../../../../../../../platform/defaultAccount/common/defaultAccount.js';
 import { FileService } from '../../../../../../../platform/files/common/fileService.js';
 import { FileChangesEvent, FileChangeType, FileOperationError, FileOperationResult, IFileService, IFileSystemWatcher } from '../../../../../../../platform/files/common/files.js';
 import { InMemoryFileSystemProvider } from '../../../../../../../platform/files/common/inMemoryFilesystemProvider.js';
 import { IAuthenticationService } from '../../../../../../services/authentication/common/authentication.js';
-import { CHAT_SETUP_ACTION_ID } from '../../../../../chat/browser/actions/chatActions.js';
 import { IRemoteAgentHostConnectionCustomizationService, RemoteAgentHostConnectionCustomizationService } from '../../../../../chat/browser/remoteAgentHost/remoteAgentHostConnectionCustomization.js';
 import { IChatEntitlementService } from '../../../../../../services/chat/common/chatEntitlementService.js';
 import { IExtensionService } from '../../../../../../services/extensions/common/extensions.js';
@@ -727,15 +726,19 @@ suite('Agent Host artifact workspace settings', () => {
 					},
 				})));
 			}
-			const commands: string[] = [];
+			const signInScopes: (readonly string[] | undefined)[] = [];
 			let signedIn = false;
-			instantiation.stub(ICommandService, new class extends mock<ICommandService>() {
-				override async executeCommand<T>(id: string): Promise<T | undefined> {
-					commands.push(id);
+			instantiation.stub(IDefaultAccountService, upcastPartial<IDefaultAccountService>({
+				currentDefaultAccount: null,
+				signIn: async options => {
+					signInScopes.push(options?.additionalScopes);
 					signedIn = true;
-					return { success: true } as T;
-				}
-			}());
+					return {
+						authenticationProvider: { id: 'test-auth', name: 'Test Auth', enterprise: false },
+						accountName: 'Account', sessionId: 'session', enterprise: false,
+					};
+				},
+			}));
 			instantiation.stub(IAuthenticationService, new class extends mock<IAuthenticationService>() {
 				override async getOrActivateProviderIdForServer(): Promise<string> { return 'test-auth'; }
 				override async getSessions() {
@@ -769,8 +772,8 @@ suite('Agent Host artifact workspace settings', () => {
 			integrations.setConnection(connection);
 			const reference = store.add(await integrations.acquireArtifact('vendor-session://opaque', 'item'));
 			await reference.object.requestAuthentication('vendor.integration');
-			assert.deepStrictEqual({ commands, transformed, forwarded }, {
-				commands: [CHAT_SETUP_ACTION_ID],
+			assert.deepStrictEqual({ signInScopes, transformed, forwarded }, {
+				signInScopes: [['read']],
 				transformed: remoteAddress ? [metadata.resource] : [],
 				forwarded: [{
 					resource: metadata.resource, scopes: ['read'], token: remoteAddress ? 'sealed-token' : 'plain-token',

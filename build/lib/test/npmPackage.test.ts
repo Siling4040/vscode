@@ -13,7 +13,7 @@ import { create } from 'tar';
 import { ensureNpmPackage, materializeNpmPackageVersion, type EnsureNpmPackageOptions } from '../npmPackage.ts';
 import { writePnpmLockfile } from './pnpmLockfileFixture.ts';
 
-const packageName = '@github/copilot-darwin-arm64';
+const packageName = '@vscode/os-proxy-resolver-darwin-arm64';
 const version = '1.0.73';
 
 function createFixture(t: TestContext, fromLockfile: boolean) {
@@ -288,7 +288,7 @@ suite('npmPackage', () => {
 		writePnpmLockfile(path.join(root, 'pnpm-lock.yaml'), { [packageName]: { version, integrity: 'sha512-unused' } });
 		// With the isolated linker, a package that isn't a direct dependency is only in the store, and
 		// linked from its hoisting folder.
-		const installed = path.join(nodeModulesRoot, '.pnpm', `@github+copilot-darwin-arm64@${version}`, 'node_modules', ...packageName.split('/'));
+		const installed = path.join(nodeModulesRoot, '.pnpm', `@vscode+os-proxy-resolver-darwin-arm64@${version}`, 'node_modules', ...packageName.split('/'));
 		fs.mkdirSync(installed, { recursive: true });
 		fs.writeFileSync(path.join(installed, 'package.json'), JSON.stringify({ version }));
 		fs.mkdirSync(path.join(nodeModulesRoot, '.pnpm', 'node_modules', '@github'), { recursive: true });

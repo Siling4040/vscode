@@ -30,7 +30,6 @@ import { isDefined } from '../../../../../base/common/types.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { IChatOpenDiagnosticsService } from '../../common/chatOpenDiagnosticsService.js';
 import { ChatPerfMark, clearChatMarks, markChat } from '../../common/chatPerf.js';
-import { CloudSandboxSessionTrace } from '../../common/cloudSandboxSessionTrace.js';
 import { ICodeEditor } from '../../../../../editor/browser/editorBrowser.js';
 import { ICodeEditorService } from '../../../../../editor/browser/services/codeEditorService.js';
 import { OffsetRange } from '../../../../../editor/common/core/ranges/offsetRange.js';
@@ -43,7 +42,7 @@ import { MenuId } from '../../../../../platform/actions/common/actions.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { IContextKey, IContextKeyService } from '../../../../../platform/contextkey/common/contextkey.js';
 import { AgentHostClientConnectionKind } from '../../../../../platform/agentHost/common/agentHostTelemetry.js';
-import { affectsAgentHostProviderPreference, IAgentHostService, isLocalAgentHostProviderDisabledByPolicy } from '../../../../../platform/agentHost/common/agentService.js';
+import { IAgentHostService } from '../../../../../platform/agentHost/common/agentService.js';
 import { IDialogService } from '../../../../../platform/dialogs/common/dialogs.js';
 
 import { ITextResourceEditorInput } from '../../../../../platform/editor/common/editor.js';
@@ -52,7 +51,6 @@ import { ServiceCollection } from '../../../../../platform/instantiation/common/
 import { ILogService } from '../../../../../platform/log/common/log.js';
 import { bindContextKey } from '../../../../../platform/observable/common/platformObservableUtils.js';
 import { Link } from '../../../../../platform/opener/browser/link.js';
-import product from '../../../../../platform/product/common/product.js';
 import { Progress } from '../../../../../platform/progress/common/progress.js';
 import { ITelemetryService } from '../../../../../platform/telemetry/common/telemetry.js';
 import { asCssVariable } from '../../../../../platform/theme/common/colorRegistry.js';
@@ -78,18 +76,15 @@ import { getChatSessionTelemetryContext } from '../../common/chatService/chatSer
 import { getAgentHostProviderForTelemetry, IChatSessionsService, isAgentHostTarget, localChatSessionType } from '../../common/chatSessionsService.js';
 import { IChatSessionHistoryStatus } from '../../../../../platform/chat/common/chatSessionHistory.js';
 import { ChatSessionArchiveActionWording, ChatSessionArchiveActionWordingSettingId, getChatSessionArchiveActionWording } from '../../../../../platform/chat/common/sessionArchiveActions.js';
-import { IAgentHostPolicyContinuationService } from '../agentSessions/agentHost/agentHostPolicyContinuation.js';
-import { logLocalChatMigrationOffered, type LocalChatMigrationTrigger } from '../agentSessions/agentHost/localChatMigrationTelemetry.js';
+import { logLocalChatMigrationOffered } from '../agentSessions/agentHost/localChatMigrationTelemetry.js';
 import { IChatSlashCommandService } from '../../common/participants/chatSlashCommands.js';
 import { IChatTodoListService } from '../../common/tools/chatTodoListService.js';
 import { recoverAttachmentMentions } from '../../common/attachments/chatInlineAttachments.js';
 import { ChatRequestVariableSet, ChatSessionReferenceVariableId, IChatRequestTranscriptContextVariableEntry, IChatRequestVariableEntry, isPastedTextArtifact, isPromptFileVariableEntry, isPromptTextVariableEntry, isWorkspaceVariableEntry, PromptFileVariableKind, toPromptFileVariableEntry } from '../../common/attachments/chatVariableEntries.js';
 import { ChatViewModel, IChatResponseViewModel, IChatScheduledRequestEditing, IChatScheduledRequestViewModel, IChatViewModelChangeEvent, isRequestVM, isResponseVM, isScheduledRequestVM } from '../../common/model/chatViewModel.js';
 import { ChatMessageRole, IChatMessage } from '../../common/languageModels.js';
-import { ChatAgentLocation, ChatConfiguration, ChatModeKind, ChatPermissionLevel, CONTINUE_CHAT_IN_COPILOT_ACTION_ID, getAgentHostSessionResource, IResolvedNewChatSessionType, isLocalChatSessionSubjectToManagedPolicy, managedPolicyRequiresAgentHostMessage, ThinkingDisplayMode } from '../../common/constants.js';
+import { ChatAgentLocation, ChatConfiguration, ChatModeKind, ChatPermissionLevel, getAgentHostSessionResource, IResolvedNewChatSessionType, isLocalChatSessionSubjectToManagedPolicy, managedPolicyRequiresAgentHostMessage, ThinkingDisplayMode } from '../../common/constants.js';
 import { IManagedSettingsService, requiresCopilotAgentHost } from '../../../../../platform/policy/common/copilotManagedSettings.js';
-import { ICommandService } from '../../../../../platform/commands/common/commands.js';
-import { MarshalledId } from '../../../../../base/common/marshallingIds.js';
 import { IChatGoalSummaryService } from '../chatGoalSummaryService.js';
 import { ILanguageModelToolsService, isToolSet } from '../../common/tools/languageModelToolsService.js';
 import { IHandOff, PromptHeader } from '../../common/promptSyntax/promptFileParser.js';
@@ -731,8 +726,6 @@ export class ChatWidget extends Disposable implements IChatWidget {
 		@IUriIdentityService private readonly _uriIdentityService: IUriIdentityService,
 		@IWorkbenchLayoutService private readonly layoutService: IWorkbenchLayoutService,
 		@IManagedSettingsService managedSettingsService: IManagedSettingsService,
-		@ICommandService private readonly commandService: ICommandService,
-		@IAgentHostPolicyContinuationService private readonly policyContinuationService: IAgentHostPolicyContinuationService,
 		@IChatOpenDiagnosticsService private readonly chatOpenDiagnosticsService: IChatOpenDiagnosticsService,
 	) {
 		super();
@@ -820,7 +813,6 @@ export class ChatWidget extends Disposable implements IChatWidget {
 		this.hasActiveRequest = ChatContextKeys.hasActiveRequest.bindTo(contextKeyService);
 		this.transcriptProgressActiveContext = ChatContextKeys.transcriptProgressActive.bindTo(contextKeyService);
 
-		this._register(this.chatEntitlementService.onDidChangeAnonymous(() => this.renderWelcomeViewContentIfNeeded()));
 
 		this._register(this.configurationService.onDidChangeConfiguration(e => {
 			if (e.affectsConfiguration('chat.tips.enabled')) {
@@ -1636,7 +1628,6 @@ export class ChatWidget extends Disposable implements IChatWidget {
 			if (this._pendingFirstRenderSessionResource && this.viewModel && isEqual(this.viewModel.sessionResource, this._pendingFirstRenderSessionResource)) {
 				this._pendingFirstRenderSessionResource = undefined;
 				this.logService.trace(`ChatWidget#firstRender: session=${this.viewModel.sessionResource.toString()} items=${items.length}`);
-				CloudSandboxSessionTrace.get(this.viewModel.model)?.record('firstRender', { items: items.length });
 				this.chatOpenDiagnosticsService.mark(this.viewModel.sessionResource, 'firstRender');
 			}
 
@@ -1786,13 +1777,7 @@ export class ChatWidget extends Disposable implements IChatWidget {
 			const numItems = this.viewModel?.getItems().length ?? 0;
 			if (!numItems) {
 				const defaultAgent = this.chatAgentService.getDefaultAgent(this.location, this.input.currentModeKind);
-				let additionalMessage: string | IMarkdownString | undefined;
-				if (this.chatEntitlementService.anonymous && !this.chatEntitlementService.sentiment.completed) {
-					const providers = product.defaultChatAgent.provider;
-					additionalMessage = new MarkdownString(localize({ key: 'settings', comment: ['{Locked="]({2})"}', '{Locked="]({3})"}'] }, "By continuing with {0} Copilot, you agree to {1}'s [Terms]({2}) and [Privacy Statement]({3}).", providers.default.name, providers.default.name, product.defaultChatAgent.termsStatementUrl, product.defaultChatAgent.privacyStatementUrl), { isTrusted: true });
-				} else {
-					additionalMessage = defaultAgent?.metadata.additionalWelcomeMessage;
-				}
+				let additionalMessage = defaultAgent?.metadata.additionalWelcomeMessage;
 				if (!additionalMessage && (!this._lockedAgent || this._lockedAgent.agentHostProviderId)) {
 					additionalMessage = this._getGenerateInstructionsMessage();
 				}
@@ -2357,27 +2342,7 @@ export class ChatWidget extends Disposable implements IChatWidget {
 		const resource = this.viewModel?.sessionResource;
 		if (this.policyReadOnly) {
 			const message = localize('chatReadOnlyBanner.managedPolicy', "This chat is read-only because your organization requires the new Copilot experience.");
-			if (!resource) {
-				return { message, action: historyStatus?.action };
-			}
-			const hasRequests = this.viewModel?.model.hasRequests;
-			const canMove = hasRequests && this._agentHostService.supportsConversationImport;
-			return {
-				message,
-				action: {
-					label: !hasRequests
-						? localize('chatReadOnlyBanner.newCopilot', "New Copilot Chat")
-						: canMove
-							? localize('chatReadOnlyBanner.continueInCopilot', "Move to Copilot")
-							: localize('chatReadOnlyBanner.continueWithTranscript', "Continue in Copilot"),
-					tooltip: !hasRequests
-						? localize('chatReadOnlyBanner.newDescription', "Start a new Copilot chat with your draft. Nothing will be sent automatically.")
-						: canMove
-							? localize('chatReadOnlyBanner.continueDescription', "Keep your conversation and draft in Copilot, then archive this chat. Nothing will be sent automatically.")
-							: localize('chatReadOnlyBanner.continueWithTranscriptDescription', "Start a new Copilot chat with this conversation attached as context and your draft. This chat stays available. Nothing will be sent automatically."),
-					run: () => this.moveLocalChatToCopilot(resource, 'manual'),
-				},
-			};
+			return { message, action: historyStatus?.action };
 		}
 		if (this.archivedReadOnly && resource) {
 			const archived = getArchivedChatReadOnlyBannerContent(this.archiveActionWording.get(), () => this.restoreArchivedSession(resource));
@@ -2410,13 +2375,6 @@ export class ChatWidget extends Disposable implements IChatWidget {
 				this.agentSessionsService.getSession(model.sessionResource)?.isArchived() === true
 				|| (agentHost && this.agentSessionsService.getSession(getAgentHostSessionResource(model.sessionResource))?.isArchived() === true))
 			: constObservable(false);
-	}
-
-	/** Moves a Local chat to Copilot, reporting whether it ran on its own or the user chose it. */
-	private moveLocalChatToCopilot(sessionResource: URI, trigger: LocalChatMigrationTrigger): Promise<void> {
-		return this.commandService.executeCommand<void>(CONTINUE_CHAT_IN_COPILOT_ACTION_ID, {
-			$mid: MarshalledId.ChatViewContext, sessionResource, inputUri: this.input.inputUri, trigger,
-		});
 	}
 
 	private updateReadOnlyState(model: IChatModel, archived: boolean, reader: IReader): void {
@@ -2469,68 +2427,6 @@ export class ChatWidget extends Disposable implements IChatWidget {
 				remoteExtensionHost: this._agentHostService.clientConnectionKind === AgentHostClientConnectionKind.RemoteExtensionHost,
 				location: this.viewOptions.isSessionsWindow ? 'agentsWindow' : isIChatViewViewContext(this.viewContext) ? 'panel' : 'editor',
 			});
-		});
-	}
-
-	private autoMigratePolicySession(model: IChatModel, archived: IObservable<boolean>): IDisposable {
-		const provider = model.sessionResource.scheme === 'agent-host-claude' ? 'claude' : model.sessionResource.scheme === 'agent-host-codex' ? 'codex' : undefined;
-		// Without import support the action only attaches a transcript and keeps this
-		// chat, so running it automatically would start another Copilot chat on every open.
-		if (model.initialLocation !== ChatAgentLocation.Chat || (!provider && (this.viewOptions.isSessionsWindow || !isLocalChatSessionSubjectToManagedPolicy(model.sessionResource, model.initialLocation)))) {
-			return Disposable.None;
-		}
-		const providerDisabled = provider ? observableFromEvent(Event.filter(this.configurationService.onDidChangeConfiguration, event => affectsAgentHostProviderPreference(event, true)), () => isLocalAgentHostProviderDisabledByPolicy(provider, this.configurationService)) : constObservable(true);
-		const hasRequests = observableFromEvent(model.onDidChange, () => model.hasRequests);
-		let attempted = false;
-		return autorun(reader => {
-			this._agentHostService.initializeResult?.read(reader);
-			if (attempted || !this._visible.read(reader) || !this.policyRequiresAgentHost.read(reader) || !providerDisabled.read(reader) || archived.read(reader) || model.requestInProgress.read(reader) || !hasRequests.read(reader) || (!provider && !this._agentHostService.supportsConversationImport) || (provider && !model.isReadOnly.read(reader))) {
-				return;
-			}
-			// Let the widget finish binding the transcript and restoring the draft first.
-			reader.store.add(disposableTimeout(async () => {
-				if (this.viewModel?.model !== model) {
-					return;
-				}
-				attempted = true;
-				const movingMessage = localize('chatReadOnlyBanner.movingToCopilot', "Moving this chat to Copilot…");
-				if (this.readOnlyBanner) {
-					this.readOnlyBanner.setContent({ ...this.readOnlyBanner.content, message: movingMessage });
-				} else {
-					status(movingMessage);
-				}
-				try {
-					if (provider) {
-						const run = () => this.policyContinuationService.continueInCopilot(model.sessionResource, 'automatic');
-						await (this.readOnlyBanner ? this.readOnlyBanner.runAction(run) : run());
-					} else {
-						// Run through the banner so it shows the move in progress, but report it as automatic.
-						await this.readOnlyBanner?.runAction(() => this.moveLocalChatToCopilot(model.sessionResource, 'automatic'));
-					}
-				} catch (error) {
-					if (isCancellationError(error)) {
-						if (this.viewModel?.model === model) {
-							this.setReadOnly(this._readOnly);
-							const historyStatus = model.historyStatus?.read(undefined);
-							if (!this.readOnlyBanner && historyStatus) {
-								status(historyStatus.message);
-							}
-						}
-					} else {
-						this.logService.error(provider ? 'Failed to automatically continue Agent Host chat in Copilot' : 'Failed to automatically move Local chat to Copilot', error);
-						if (this.viewModel?.model === model) {
-							const failedMessage = provider
-								? localize('chatReadOnlyBanner.continueFailed', "Couldn't move this chat to Copilot. Use Continue in Copilot to try again.")
-								: localize('chatReadOnlyBanner.moveFailed', "Couldn't move this chat to Copilot. Use Move to Copilot to try again.");
-							if (this.readOnlyBanner) {
-								this.readOnlyBanner.setContent({ ...this.readOnlyBanner.content, message: failedMessage });
-							} else {
-								status(failedMessage);
-							}
-						}
-					}
-				}
-			}, 0));
 		});
 	}
 
@@ -3526,9 +3422,7 @@ export class ChatWidget extends Disposable implements IChatWidget {
 			this.viewModelDisposables.add(autorun(reader => this.updateReadOnlyState(model, archived.read(reader), reader)));
 			this.viewModelDisposables.add(this.reportMigrationOffers(model, archived));
 		}
-		this.viewModelDisposables.add(this.autoMigratePolicySession(model, archived));
 
-		CloudSandboxSessionTrace.get(model)?.record('widgetBound');
 		this.chatOpenDiagnosticsService.mark(model.sessionResource, 'modelAttached');
 		// Armed only once the list is bound, so a render triggered while the
 		// outgoing model was torn down cannot consume it.

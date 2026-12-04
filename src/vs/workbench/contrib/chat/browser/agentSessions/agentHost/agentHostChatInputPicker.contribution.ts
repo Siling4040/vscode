@@ -12,14 +12,10 @@ import { ContextKeyExpr } from '../../../../../../platform/contextkey/common/con
 import { IsSessionsWindowContext, WorkspaceFolderCountContext } from '../../../../../common/contextkeys.js';
 import { ChatContextKeys, ChatContextKeyExprs } from '../../../common/actions/chatContextKeys.js';
 import { agentHostWorktreeChoicesWhen, ChatAgentHostFolderChipVisible } from './agentHostNewWorktreeToggle.js';
-import { SessionType } from '../../../common/chatSessionsService.js';
 
 const modeAndPermissionsWhen = ContextKeyExpr.and(
 	ChatContextKeys.enabled,
-	ContextKeyExpr.or(
-		ChatContextKeyExprs.isAgentHostSession,
-		ContextKeyExpr.and(IsSessionsWindowContext.negate(), ChatContextKeys.chatSessionType.isEqualTo(SessionType.CloudSandbox)),
-	),
+	ChatContextKeyExprs.isAgentHostSession,
 );
 
 /**

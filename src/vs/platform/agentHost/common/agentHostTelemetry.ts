@@ -24,8 +24,6 @@ export const enum AgentHostClientConnectionKind {
 	SSH = 'ssh',
 	WSL = 'wsl',
 	RemoteExtensionHost = 'remote_extension_host',
-	WebPubSub = 'web_pub_sub',
-	MissionControl = 'mission_control',
 	Unknown = 'unknown',
 }
 
@@ -37,8 +35,6 @@ export const agentHostClientConnectionKindValidator = vEnum(
 	AgentHostClientConnectionKind.SSH,
 	AgentHostClientConnectionKind.WSL,
 	AgentHostClientConnectionKind.RemoteExtensionHost,
-	AgentHostClientConnectionKind.WebPubSub,
-	AgentHostClientConnectionKind.MissionControl,
 	AgentHostClientConnectionKind.Unknown,
 );
 

@@ -76,10 +76,7 @@ export class CodexStatusBarEntry extends Disposable implements IWorkbenchContrib
 		if (this.entry.value) {
 			this.entry.value.update(properties);
 		} else {
-			this.entry.value = this.statusbarService.addEntry(properties, CODEX_STATUS_BAR_ENTRY_ID, StatusbarAlignment.RIGHT, {
-				location: { id: 'chat.statusBarEntry', priority: 100.1 },
-				alignment: StatusbarAlignment.RIGHT,
-			});
+			this.entry.value = this.statusbarService.addEntry(properties, CODEX_STATUS_BAR_ENTRY_ID, StatusbarAlignment.RIGHT, 100.1);
 		}
 	}
 

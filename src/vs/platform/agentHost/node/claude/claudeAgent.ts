@@ -3,7 +3,6 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import type { CCAModel } from '@vscode/copilot-api';
 import type { ModelInfo, OnElicitation, Options, SDKSessionInfo, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import * as fs from 'fs/promises';
@@ -21,7 +20,6 @@ import { IInstantiationService } from '../../../instantiation/common/instantiati
 import { INativeEnvironmentService } from '../../../environment/common/environment.js';
 import { ILogService } from '../../../log/common/log.js';
 import { IAgentHostStartupPerformance } from '../agentHostStartupPerformance.js';
-import { IProductService } from '../../../product/common/productService.js';
 import { IAgentPluginManager, ISyncedCustomization } from '../../common/agentPluginManager.js';
 import { IAgentSdkDownloader } from '../agentSdkDownloader.js';
 import { AgentSdkSetupChannel } from '../agentSdkSetupChannel.js';
@@ -35,8 +33,7 @@ import { ensureWorkspacelessScratchDir } from '../workspacelessScratchDir.js';
 import { workspacelessChatsRoot } from '../../common/workspacelessScratchDir.js';
 import { ActionType } from '../../common/state/sessionActions.js';
 import type { ResolveSessionConfigResult, SessionConfigCompletionsResult } from '../../common/state/protocol/commands.js';
-import { AHP_AUTH_REQUIRED, ProtocolError } from '../../common/state/sessionProtocol.js';
-import { PolicyState, ProtectedResourceMetadata, type AgentSelection, type ModelSelection, type ToolDefinition } from '../../common/state/protocol/state.js';
+import { ProtectedResourceMetadata, type AgentSelection, type ModelSelection, type ToolDefinition } from '../../common/state/protocol/state.js';
 import { ChatInputResponseKind, type ClientPluginCustomization, type Customization, type ISessionFolderPickerDecision, type MessageAttachment, type PendingMessage, type ChatInputAnswer, type ToolCallResult, type Turn } from '../../common/state/sessionState.js';
 import { IFileService } from '../../../files/common/files.js';
 import { computeFolderPickerDecisionForRoots } from '../shared/folderPickerDecision.js';
@@ -46,12 +43,12 @@ import { IAgentHostGitHubEndpointService } from '../agentHostGitHubEndpointServi
 import { IAgentHostGitService } from '../../common/agentHostGitService.js';
 import { IAgentHostCheckpointService } from '../../common/agentHostCheckpointService.js';
 import { PendingRequestRegistry } from '../../common/pendingRequestRegistry.js';
-import { projectFromCopilotContext } from '../copilot/copilotGitProject.js';
-import { ICopilotApiService } from '../shared/copilotApiService.js';
+import { isClaudeAccountSetUp } from './claudeTransportMode.js';
+import type { ClaudeTransport } from './claudeTransport.js';
+import { resolveGitProject } from '../shared/agentGitProject.js';
 import { ClaudeSdkPackage, IClaudeAgentSdkService } from './claudeAgentSdkService.js';
 import { buildModelEnumerationOptions } from './claudeSdkOptions.js';
-import { isClaudeAccountSetUp, resolveClaudeTransportMode, type ClaudeTransportMode } from './claudeTransportMode.js';
-import { mergeClaudeModelCatalogs, resolveClaudeSessionTransport } from './claudeModelSelection.js';
+import { mergeClaudeModelCatalogs } from './claudeModelSelection.js';
 import { mapSessionMessagesToTurns, resolveForkAnchorUuid } from './claudeReplayMapper.js';
 import { getSubagentTranscript } from './claudeSubagentResolver.js';
 import { SubagentRegistry } from './claudeSubagentRegistry.js';
@@ -59,10 +56,7 @@ import { ClaudeAgentSession } from './claudeAgentSession.js';
 import { handleCanUseTool } from './claudeCanUseTool.js';
 import { handleElicitation } from './claudeElicitationBridge.js';
 import type { IAgentServerToolHost } from '../../common/agentServerTools.js';
-import { createPricingMetaFromBilling, normalizeCAPIBilling } from '../../common/meta/agentModelMeta.js';
-import { tryParseClaudeModelId } from './claudeModelId.js';
 import { resolvePromptToContentBlocks } from './claudePromptResolver.js';
-import { IClaudeProxyHandle, IClaudeProxyService, type ClaudeTransport } from './claudeProxyService.js';
 import { readClaudePermissionMode } from './claudeSessionPermissionMode.js';
 import { ClaudeSessionMetadataStore, IClaudeSessionOverlay } from './claudeSessionMetadataStore.js';
 import { ClaudeTerminalOutputs } from './claudeTerminalOutput.js';
@@ -70,79 +64,9 @@ import { IAgentHostSessionTitleSignal } from '../agentHostSessionTitleSignal.js'
 import { deriveLegacyDefaultChat } from '../../common/agentHostLegacyDefaultChat.js';
 import { IAgentHostOTelService } from '../../common/otel/agentHostOTelService.js';
 
-const USER_AGENT_PREFIX = 'vscode_claude_code';
 
 /** Where a user goes to establish Claude credentials; the workbench labels the link. */
 const CLAUDE_SETUP_DOCS_URL = 'https://code.claude.com/docs/en/third-party-integrations';
-
-/**
- * Returns true if `m` is a Claude-family model that should be advertised
- * to clients picking a model for the Claude provider.
- *
- * Combines the same surface checks the extension uses (vendor, picker
- * eligibility, tool-call support, `/v1/messages` endpoint) with a parse
- * of the model id via {@link tryParseClaudeModelId}, which excludes
- * synthetic ids like `auto` that aren't real Claude endpoints.
- */
-function isClaudeModel(m: CCAModel): boolean {
-	return (
-		m.vendor === 'Anthropic' &&
-		!!m.supported_endpoints?.includes('/v1/messages') &&
-		!!m.model_picker_enabled &&
-		!!m.capabilities?.supports?.tool_calls &&
-		tryParseClaudeModelId(m.id) !== undefined
-	);
-}
-/**
- * Augments the published `@vscode/copilot-api` `CCAModelSupports` with the
- * per-model `adaptive_thinking` / `reasoning_effort` fields the runtime
- * CAPI `/models` payload already carries but the SDK type doesn't yet
- * declare. Tracked at microsoft/vscode-capi#85; remove this when the SDK
- * catches up. Mirror of the same pattern at
- * `extensions/copilot/src/platform/endpoint/common/endpointProvider.ts`
- * (its locally-declared `IChatModelCapabilities`).
- */
-interface IClaudeModelSupports {
-	readonly adaptive_thinking?: boolean;
-	readonly reasoning_effort?: readonly string[];
-}
-
-/**
- * Project a {@link CCAModel} into the agent host's
- * {@link IAgentModelInfo} surface. The returned `provider` defaults to the
- * agent's id (`'claude'`), NOT the upstream `vendor: 'Anthropic'` field — the
- * chat model picker *groups* (does not filter) the model list by `provider`, so
- * a single, un-merged catalog buckets under the harness. When per-session
- * provider selection is on, {@link mergeClaudeModelCatalogs} re-stamps each model
- * with its transport provider (`copilot`/`anthropic`) to split the picker into a
- * Copilot group and an Anthropic group.
- */
-function toAgentModelInfo(m: CCAModel, provider: AgentProvider): IAgentModelInfo {
-	const supports = m.capabilities?.supports;
-	const supportedEfforts = ((supports as IClaudeModelSupports | undefined)?.reasoning_effort ?? []).filter(isClaudeEffortLevel);
-	const configSchema = createClaudeThinkingLevelSchema(supportedEfforts);
-	const policyState = m.policy?.state as PolicyState | undefined;
-	const billing = normalizeCAPIBilling(m.billing);
-	// priceCategory may appear as a top-level model field depending on the CAPI version.
-	const priceCategory = typeof m.model_picker_price_category === 'string'
-		? m.model_picker_price_category
-		: undefined;
-	return {
-		provider,
-		// CAPI/endpoint format, dotted version (e.g. `claude-haiku-4.5`) — the
-		// canonical id through `ModelSelection.id`. Convert to SDK format at SDK
-		// seams via `toSdkModelId`.
-		id: m.id,
-		name: m.name,
-		maxContextWindow: m.capabilities?.limits?.max_context_window_tokens,
-		maxOutputTokens: m.capabilities?.limits?.max_output_tokens,
-		maxPromptTokens: m.capabilities?.limits?.max_prompt_tokens,
-		supportsVision: !!supports?.vision,
-		...(configSchema ? { configSchema } : {}),
-		...(policyState ? { policyState } : {}),
-		_meta: createPricingMetaFromBilling(billing, priceCategory),
-	};
-}
 
 /**
  * The SDK's synthetic "use whatever the CLI is configured to use" row:
@@ -389,10 +313,6 @@ export class ClaudeAgent extends Disposable implements IAgent {
 	 */
 	private _modelRefreshInFlight: Promise<void> | undefined;
 
-	private _githubToken: string | undefined;
-	private _gitHubEndpointGeneration = 0;
-	private _gitHubAuthenticationGeneration = 0;
-	private _proxyHandle: IClaudeProxyHandle | undefined;
 	private _serverToolHost: IAgentServerToolHost | undefined;
 
 	/**
@@ -640,8 +560,6 @@ export class ClaudeAgent extends Disposable implements IAgent {
 
 	constructor(
 		@ILogService private readonly _logService: ILogService,
-		@ICopilotApiService private readonly _copilotApiService: ICopilotApiService,
-		@IClaudeProxyService private readonly _claudeProxyService: IClaudeProxyService,
 		@IClaudeAgentSdkService private readonly _sdkService: IClaudeAgentSdkService,
 		@IAgentSdkDownloader private readonly _agentSdkDownloader: IAgentSdkDownloader,
 		@IAgentHostSessionTitleSignal private readonly _sessionTitleSignal: IAgentHostSessionTitleSignal,
@@ -652,7 +570,6 @@ export class ClaudeAgent extends Disposable implements IAgent {
 		@IAgentHostGitHubEndpointService private readonly _gitHubEndpointService: IAgentHostGitHubEndpointService,
 		@IInstantiationService private readonly _instantiationService: IInstantiationService,
 		@IAgentPluginManager private readonly _pluginManager: IAgentPluginManager,
-		@IProductService private readonly _productService: IProductService,
 		@INativeEnvironmentService private readonly _environmentService: INativeEnvironmentService,
 		@IFileService private readonly _fileService: IFileService,
 		@IAgentHostStartupPerformance private readonly _startupPerformance: IAgentHostStartupPerformance,
@@ -660,19 +577,6 @@ export class ClaudeAgent extends Disposable implements IAgent {
 		super();
 		this._metadataStore = _instantiationService.createInstance(ClaudeSessionMetadataStore);
 		this._terminalOutputs = _instantiationService.createInstance(ClaudeTerminalOutputs);
-		this._register(this._gitHubEndpointService.onDidChange(() => {
-			this._gitHubEndpointGeneration++;
-			void this.authenticate(this._gitHubEndpointService.getCopilotResource().resource, '').catch(error =>
-				this._logService.error('[Claude] Failed to clear authentication after endpoint change', error));
-		}));
-		// CAPI reports each request's billed credits via the proxy (the SDK
-		// strips `copilot_usage` from its `result`). Route every report to
-		// the originating session by the session id the proxy decoded from
-		// the Bearer token, so the session can surface real per-turn credits.
-		this._register(this._claudeProxyService.onDidReportCredits(e => {
-			this._findSessionBySdkId(e.sessionId)?.recordTurnCredits(e.totalNanoAiu);
-		}));
-
 		// Emit a host-produced session-title metadata span whenever this agent's
 		// session title changes. The narrow host seam fires for every provider
 		// (titles are host-owned), so gate on our own provider id; the
@@ -683,13 +587,6 @@ export class ClaudeAgent extends Disposable implements IAgent {
 			}
 		}));
 
-		// The merged catalog enumerates both providers' models — the native half
-		// needs no GitHub token — so bootstrap the model list here rather than
-		// waiting for `authenticate()`. Without this a signed-out window with a local
-		// Claude setup would show an empty picker. `queueMicrotask` runs it off the
-		// ctor stack. The per-session transport is derived on demand at materialize
-		// (see {@link _defaultTransportMode}), so a sign-in state change needs no
-		// reactive re-resolve — the next session simply reads it live.
 		queueMicrotask(() => { void this._startModelRefresh(); });
 
 		this._sdkSetupChannel = this._register(new AgentSdkSetupChannel({
@@ -713,24 +610,6 @@ export class ClaudeAgent extends Disposable implements IAgent {
 	 */
 	private readonly _sdkSetupChannel: AgentSdkSetupChannel;
 
-	/**
-	 * The fallback transport for a session whose model names no provider (model-less
-	 * or a bare/legacy id). Read on demand at materialize — never cached — from live
-	 * availability: a started {@link _proxyHandle} means Copilot is serveable now, a
-	 * local Claude setup means native is. The precedence (sign-in state, then local
-	 * setup) is delegated to the pure {@link resolveClaudeTransportMode}. A
-	 * provider-qualified model bypasses this and routes on its own provider.
-	 */
-	private _defaultTransportMode(): ClaudeTransportMode {
-		return resolveClaudeTransportMode({ hasGitHubToken: this._proxyHandle !== undefined, hasExistingSetup: this._nativeAccountSetUp });
-	}
-
-	/**
-	 * The SDK's last answer to {@link isClaudeAccountSetUp}, kept current by
-	 * {@link _refreshModels}. Starts `false`: unasked is not evidence of an account.
-	 */
-	private _nativeAccountSetUp = false;
-
 	// #region Descriptor + auth
 
 	getDescriptor(): IAgentDescriptor {
@@ -750,139 +629,11 @@ export class ClaudeAgent extends Disposable implements IAgent {
 	}
 
 	getProtectedResources(): ProtectedResourceMetadata[] {
-		// Always listed, always optional. Listing it is what lets the host forward a
-		// token to an already-signed-in user (matching ignores `required`); the
-		// unconditional `required: false` is what stops `resolveSignedOutWindowGate`
-		// walling off the whole Agents window before the user reaches a surface that
-		// could explain itself.
-		const copilotResource = this._gitHubEndpointService.getCopilotResource();
-		return [
-			{ ...copilotResource, required: false },
-			this._gitHubEndpointService.getRepoResource(),
-		];
+		return [this._gitHubEndpointService.getRepoResource()];
 	}
 
-	/**
-	 * Resolve the active {@link ClaudeTransport} for a session. The transport is
-	 * derived from `model` via {@link resolveClaudeSessionTransport}: a
-	 * native-Anthropic model routes native and a Copilot-routed model routes
-	 * proxy; a model-less or bare/legacy-id session follows the on-demand
-	 * {@link _defaultTransportMode}. In native mode the transport is always ready (the
-	 * SDK owns credentials); in proxied mode a started proxy handle is required,
-	 * otherwise {@link AHP_AUTH_REQUIRED} is thrown so the client can drive
-	 * Copilot sign-in.
-	 */
-	private _ensureAuthenticated(model?: ModelSelection): ClaudeTransport {
-		const transport = resolveClaudeSessionTransport({
-			model,
-			defaultMode: this._defaultTransportMode(),
-		});
-		if (transport !== 'proxy') {
-			return { kind: 'native' };
-		}
-		const handle = this._proxyHandle;
-		if (!handle) {
-			throw new ProtocolError(
-				AHP_AUTH_REQUIRED,
-				'Authentication is required to use Claude',
-				this.getProtectedResources(),
-			);
-		}
-		return { kind: 'proxy', handle };
-	}
-
-	async authenticate(resource: string, token: string): Promise<boolean> {
-		if (resource === this._gitHubEndpointService.getRepoResource().resource) {
-			return true;
-		}
-		if (resource !== this._gitHubEndpointService.getCopilotResource().resource) {
-			return false;
-		}
-		const endpointGeneration = this._gitHubEndpointGeneration;
-		const authenticationGeneration = ++this._gitHubAuthenticationGeneration;
-		if (!token) {
-			const oldHandle = this._proxyHandle;
-			const changed = this._githubToken !== undefined || oldHandle !== undefined;
-			this._githubToken = undefined;
-			this._proxyHandle = undefined;
-			oldHandle?.dispose();
-			if (changed) {
-				this._models.set([], undefined);
-				void this._startModelRefresh();
-			}
-			this._logService.info(changed ? '[Claude] Auth token cleared' : '[Claude] Auth token unchanged');
-			return true;
-		}
-		// A GitHub Copilot token is arriving (sign-in). Always start the proxy so a
-		// session that picks a Copilot-routed model from the merged catalog has a
-		// started handle to run against — even while model-less sessions still
-		// default to native. Per-session routing is decided later in
-		// `_ensureAuthenticated(model)`; the model-less default reads live
-		// availability (see {@link _defaultTransportMode}), so acquiring the handle
-		// here is all that's needed for it to prefer proxy afterwards.
-		//
-		// Short-circuit only when the token is unchanged AND a handle is already
-		// live. `authenticate` sets `_githubToken` and `_proxyHandle` together and
-		// clears them together (see the failure path below), so requiring the handle
-		// keeps "unchanged, nothing to do" honest — and re-runs `start()` rather than
-		// short-circuiting if any path ever left a token without its handle.
-		if (this._githubToken === token && this._proxyHandle) {
-			this._logService.info('[Claude] Auth token unchanged');
-			return true;
-		}
-		// Acquire the new handle BEFORE committing the token or disposing the old
-		// one. The proxy server's refcount stays >= 1 across the swap because the new
-		// handle is acquired before the old one is disposed; {@link IClaudeProxyService}
-		// applies most-recent-token-wins on subsequent `start()` calls.
-		let newHandle: IClaudeProxyHandle;
-		try {
-			newHandle = await this._claudeProxyService.start(token);
-		} catch (err) {
-			if (endpointGeneration !== this._gitHubEndpointGeneration || authenticationGeneration !== this._gitHubAuthenticationGeneration) {
-				this._logService.debug('[Claude] Superseded Copilot proxy startup failed', err);
-				return true;
-			}
-			// GitHub sign-in itself succeeded; only the Copilot proxy failed to
-			// start. Don't fail sign-in — the merged catalog still serves any native
-			// models, and a Copilot-routed model surfaces `AHP_AUTH_REQUIRED` on its
-			// first send (which re-drives sign-in, retrying `start()`).
-			//
-			// A live handle here means this was a token *replacement* whose new
-			// `start()` failed. The old handle backs a now-superseded account, so tear
-			// it down rather than keep silently serving that stale account behind a
-			// "successful" sign-in; clearing the token with it upholds the
-			// `_githubToken` ↔ `_proxyHandle` invariant (a token never outlives its
-			// handle) and lets the next sign-in retry `start()` instead of
-			// short-circuiting as "unchanged". A first sign-in (no handle) leaves both
-			// refs as-is — already `undefined` — which retries for the same reason.
-			if (this._proxyHandle) {
-				const staleHandle = this._proxyHandle;
-				this._proxyHandle = undefined;
-				this._githubToken = undefined;
-				staleHandle.dispose();
-				// Drop the superseded account's entitlements; the refresh below re-lists
-				// native-only (no handle) and republishes the protected resources.
-				this._models.set([], undefined);
-			}
-			this._logService.warn('[Claude] Copilot proxy start failed; Copilot-routed models unavailable until the next sign-in', err);
-			void this._startModelRefresh();
-			return true;
-		}
-		if (endpointGeneration !== this._gitHubEndpointGeneration || authenticationGeneration !== this._gitHubAuthenticationGeneration || this._store.isDisposed) {
-			newHandle.dispose();
-			return true;
-		}
-		const oldHandle = this._proxyHandle;
-		this._proxyHandle = newHandle;
-		this._githubToken = token;
-		this._logService.info('[Claude] Auth token updated');
-		oldHandle?.dispose();
-		// A replacement invalidates the previous account's catalog; first sign-in must preserve the native catalog.
-		if (oldHandle) {
-			this._models.set([], undefined);
-		}
-		void this._startModelRefresh();
-		return true;
+	async authenticate(resource: string, _token?: string): Promise<boolean> {
+		return resource === this._gitHubEndpointService.getRepoResource().resource;
 	}
 
 	/**
@@ -913,76 +664,18 @@ export class ClaudeAgent extends Disposable implements IAgent {
 		return refresh;
 	}
 
-	/**
-	 * Enumerate both providers' catalogs in parallel and publish them as one
-	 * provider-qualified list via {@link mergeClaudeModelCatalogs}. Each source is
-	 * optional — the proxy catalog needs a GitHub token, the native catalog needs the
-	 * SDK on disk — so a source we can't attempt contributes an empty list rather
-	 * than failing the whole refresh. {@link Promise.allSettled} tolerates one source
-	 * erroring; only when *every* source we attempted fails do we keep the last
-	 * known-good catalog instead of blanking, so a transient double failure never
-	 * wipes the picker.
-	 *
-	 * Gating the native half on the SDK's own account report is deliberate and
-	 * load-bearing, not just an optimization. `supportedModels()` returns a *static*
-	 * list of models the SDK understands — it is not an entitlement or credential
-	 * check, and it answers even with no `ANTHROPIC_API_KEY`, no
-	 * `CLAUDE_CODE_OAUTH_TOKEN` and an empty `HOME`. Publishing it unconditionally
-	 * would advertise models for an agent that cannot serve a single request, which
-	 * reads downstream as "usable without GitHub" and would hold the Agents window
-	 * open on an agent that fails on its first turn. An empty catalog is the honest
-	 * signal: it surfaces as "no models" (`SessionTypeAuthRequirement.Unusable`)
-	 * rather than a sign-in prompt that would not help. The empty list is also what
-	 * the window reads account state *from*, so it must never be a guess.
-	 *
-	 * The native attempt is skipped while the SDK is not on disk: asking it anything
-	 * costs a multi-hundred-megabyte download, and that download is the user's
-	 * explicit choice to make.
-	 */
 	private async _refreshModels(): Promise<void> {
-		const tokenAtStart = this._githubToken;
-		// True only for a dev override, a dev bare import, or an already-cached SDK.
-		const canAttemptNative = await this._sdkService.canLoadWithoutDownload();
-		if (!canAttemptNative) {
-			// No SDK, so no evidence of an account — say so rather than retaining a stale `true`.
-			this._nativeAccountSetUp = false;
+		try {
+			const models = await this._sdkService.canLoadWithoutDownload() ? await this._fetchNativeModels() : [];
+			if (!this._store.isDisposed) {
+				this._models.set(mergeClaudeModelCatalogs([], models), undefined);
+			}
+		} catch (error) {
+			this._logService.error(error, '[Claude] Failed to refresh models');
 		}
-		const [proxyOutcome, nativeOutcome] = await Promise.allSettled([
-			tokenAtStart ? this._fetchProxyModels(tokenAtStart) : Promise.resolve<readonly IAgentModelInfo[]>([]),
-			canAttemptNative ? this._fetchNativeModels() : Promise.resolve<readonly IAgentModelInfo[]>([]),
-		]);
-		// Stale-write guard: a newer refresh superseded this one while we were
-		// awaiting — the proxy token rotated (sign-in / sign-out). A merged write
-		// here would clobber the catalog that newer refresh published.
-		if (this._githubToken !== tokenAtStart) {
-			return;
+		if (!this._store.isDisposed) {
+			this._sdkSetupChannel.refresh();
 		}
-		const attempted = (tokenAtStart ? 1 : 0) + (canAttemptNative ? 1 : 0);
-		const failed = (proxyOutcome.status === 'rejected' ? 1 : 0) + (nativeOutcome.status === 'rejected' ? 1 : 0);
-		if (attempted > 0 && failed === attempted) {
-			// Every source we attempted failed — keep the last known-good catalog
-			// rather than blanking. Sources we didn't attempt resolve fulfilled-empty
-			// and are not counted as failures.
-			this._logService.error('[Claude] All attempted model sources failed (merged refresh); keeping last known-good catalog');
-		} else {
-			// Unwrap each settled fetch: its models on success, or an empty list on
-			// rejection (logged) so the other provider's catalog still publishes.
-			const settledCatalog = (outcome: PromiseSettledResult<readonly IAgentModelInfo[]>, label: string): readonly IAgentModelInfo[] => {
-				if (outcome.status === 'fulfilled') {
-					return outcome.value;
-				}
-				this._logService.error(outcome.reason, `[Claude] Failed to fetch ${label} models (merged refresh); keeping the other provider`);
-				return [];
-			};
-			const proxyModels = settledCatalog(proxyOutcome, 'proxy');
-			const nativeModels = settledCatalog(nativeOutcome, 'native');
-			const merged = mergeClaudeModelCatalogs(proxyModels, nativeModels);
-			this._logService.info(`[Claude] Models refreshed (merged). Count: ${merged.length}, ${merged.map(m => m.name).join(', ')}`);
-			this._models.set(merged, undefined);
-		}
-		// Last, never first: announcing `ready` before the catalog lands is exactly
-		// how the window renders "no account found".
-		this._sdkSetupChannel.refresh();
 	}
 
 	/**
@@ -1010,7 +703,6 @@ export class ClaudeAgent extends Disposable implements IAgent {
 		try {
 			const [account, models] = await Promise.all([query.accountInfo(), query.supportedModels()]);
 			const setUp = isClaudeAccountSetUp(account);
-			this._nativeAccountSetUp = setUp;
 			// Origin only — never the credential itself.
 			this._logService.info(`[Claude] Native account check: setUp=${setUp}, provider=${account.apiProvider ?? 'none'}, tokenSource=${account.tokenSource ?? 'absent'}, apiKeySource=${account.apiKeySource ?? 'absent'}`);
 			if (!setUp) {
@@ -1025,23 +717,6 @@ export class ClaudeAgent extends Disposable implements IAgent {
 			query.close();
 			options.abortController?.abort();
 		}
-	}
-
-	/**
-	 * Proxied (Copilot-CAPI) model source: fetch via {@link ICopilotApiService},
-	 * keep the Claude family, and surface the CAPI-flagged chat-default first.
-	 * The picker treats `models[0]` as the de facto default (modelPicker.ts:144
-	 * — `_selectedModel ?? models[0]`) since `IAgentModelInfo` carries no
-	 * explicit `isDefault` bit; the stable comparator returns 0 for equal-
-	 * priority models so CAPI's ordering wins on ties.
-	 */
-	private async _fetchProxyModels(token: string): Promise<readonly IAgentModelInfo[]> {
-		const userAgent = `${USER_AGENT_PREFIX}/${this._productService.version}`;
-		const all = await this._copilotApiService.models(token, { headers: { 'User-Agent': userAgent }, suppressIntegrationId: true });
-		return all
-			.filter(isClaudeModel)
-			.sort((a, b) => Number(b.is_chat_default) - Number(a.is_chat_default))
-			.map(m => toAgentModelInfo(m, this.id));
 	}
 
 	// #endregion
@@ -1270,7 +945,7 @@ export class ClaudeAgent extends Disposable implements IAgent {
 		// value: the agent owns transport resolution (it holds the live proxy
 		// handle), the session just consumes it. A later per-session provider
 		// switch is pushed in separately at send time (see `hasPendingTransportSwitch`).
-		const transport = this._ensureAuthenticated(session.provisionalModel);
+		const transport: ClaudeTransport = { kind: 'native' };
 
 		const canUseTool = this._makeCanUseTool(sessionId, context.owner);
 		const onElicitation = this._makeOnElicitation(sessionId);
@@ -1382,10 +1057,6 @@ export class ClaudeAgent extends Disposable implements IAgent {
 		// Mutually exclusive with `options.fork` (per the contract), so it never
 		// changes the model a fork inherits below.
 		const model = options?.importConversation?.model ?? options?.model;
-		// An inherited model is resolved from the source conversation at materialization.
-		if (model || !options?.fork) {
-			this._ensureAuthenticated(model);
-		}
 		const chatKey = chat.toString();
 		// Record this chat's own scope now — the only place a later fork
 		// naming this chat as its source resolves that source's scope from.
@@ -1613,7 +1284,7 @@ export class ClaudeAgent extends Disposable implements IAgent {
 	/** Best-effort git project metadata for a resolved working directory. */
 	private async _resolveProject(workingDirectory: URI): Promise<IAgentSessionProjectInfo | undefined> {
 		try {
-			return await projectFromCopilotContext({ cwd: workingDirectory.fsPath }, this._gitService);
+			return await resolveGitProject(workingDirectory, this._gitService);
 		} catch (err) {
 			this._logService.warn(`[Claude] project resolution failed for ${workingDirectory.toString()}; continuing without project`, err);
 			return undefined;
@@ -1728,7 +1399,7 @@ export class ClaudeAgent extends Disposable implements IAgent {
 		// this pre-`try` site so the freshly-built chat is left registered for a
 		// retry rather than disposed. The resolved transport is passed into materialize
 		// as a value; a per-session provider switch is pushed in later at send time.
-		const transport = this._ensureAuthenticated(chatSession.provisionalModel);
+		const transport: ClaudeTransport = { kind: 'native' };
 		const canUseTool = this._makeCanUseTool(chatSession.sessionId, owner);
 		const onElicitation = this._makeOnElicitation(chatSession.sessionId);
 		this._recordChatScope(chat, owner, resource);
@@ -1823,7 +1494,7 @@ export class ClaudeAgent extends Disposable implements IAgent {
 		const additionalDirectories = workingDirectories.slice(1);
 		let project: IAgentSessionProjectInfo | undefined;
 		try {
-			project = await projectFromCopilotContext({ cwd: workingDirectory.fsPath }, this._gitService);
+			project = await resolveGitProject(workingDirectory, this._gitService);
 		} catch (err) {
 			this._logService.warn(`[Claude] project resolution failed for chat ${chat.toString()}; continuing without project`, err);
 		}
@@ -2406,8 +2077,7 @@ export class ClaudeAgent extends Disposable implements IAgent {
 			if (current.customizations) {
 				session.setHostCustomizations(current.customizations);
 			}
-			const switchTransport = session.hasPendingTransportSwitch ? this._ensureAuthenticated(session.provisionalModel) : undefined;
-			await session.send(this._buildSdkPrompt(session.sessionId, prompt, attachments, effectiveTurnId), effectiveTurnId, current.owner.get(), workingDirectories, switchTransport, resolveAgentHostInstructions(operationContext), clientTelemetryContext, !!operationContext && !URI.isUri(operationContext) && operationContext.agentMergeTurn === true);
+			await session.send(this._buildSdkPrompt(session.sessionId, prompt, attachments, effectiveTurnId), effectiveTurnId, current.owner.get(), workingDirectories, undefined, resolveAgentHostInstructions(operationContext), clientTelemetryContext, !!operationContext && !URI.isUri(operationContext) && operationContext.agentMergeTurn === true);
 			if (workingDirectories) {
 				await this._metadataStore.write(current.resource, { workingDirectories });
 			}
@@ -2723,31 +2393,10 @@ export class ClaudeAgent extends Disposable implements IAgent {
 	// #endregion
 
 	override dispose(): void {
-		// INVARIANT: SDK Query subprocesses (owned by individual
-		// ClaudeAgentSession wrappers) MUST die BEFORE the proxy handle
-		// is disposed. After proxy disposal the proxy may rebind on a
-		// different port and a still-running subprocess would silently
-		// lose its endpoint. See `IClaudeProxyHandle` doc in
-		// `claudeProxyService.ts`.
-		//
-		// Step 1: abort every session AbortController. These are the
-		// same controllers wired into `Options.abortController` at
-		// materialize time, so any in-flight `await sdk.startup()` will
-		// reject and any sequencer-queued materialize continuation will
-		// trip its abort gates without reaching registration.
-		//
-		// Step 2: `super.dispose()` synchronously disposes both chat maps.
-		//
-		// Step 3: only then release the proxy handle, preserving the
-		// wrapper-before-proxy ordering invariant. This is locked by
-		// test "dispose disposes the proxy handle and is idempotent".
 		for (const chat of this._allLiveSessions()) {
 			chat.abortController.abort();
 		}
 		super.dispose();
-		this._proxyHandle?.dispose();
-		this._proxyHandle = undefined;
-		this._githubToken = undefined;
 		this._models.set([], undefined);
 	}
 }

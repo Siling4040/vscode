@@ -44,8 +44,6 @@ const remotes: ICustomizationRemote[] = [
 	{ id: 'wsl:Debian', kind: 'wsl', name: 'Debian', detail: 'Debian', canRemove: false, availability: 'online', connectionStatus: RemoteAgentHostConnectionStatus.disconnected, pickerUnavailableReason: 'Connect once to add this remote to the environment picker.' },
 	{ id: 'tunnel:laptop', kind: 'tunnel', name: 'Work laptop', detail: 'work-laptop-europe', canRemove: true, canDelete: true, availability: 'online', connectionStatus: RemoteAgentHostConnectionStatus.reconnecting },
 	{ id: 'tunnel:home', kind: 'tunnel', name: 'Home workstation', detail: 'home-workstation', canRemove: true, canDelete: true, availability: 'online', canUpdateServer: true, connectionStatus: RemoteAgentHostConnectionStatus.incompatible('The remote host needs an update.', ['1'], undefined, 'vscode/upgrade') },
-	{ id: 'environment:desktop', kind: 'environment', name: 'Shared desktop', detail: 'env-desktop', canRemove: true, availability: 'online', connectionStatus: RemoteAgentHostConnectionStatus.connected, metadata: { operatingSystem: OperatingSystem.Windows, architecture: 'arm64', observedSessionCount: 0, observedAt: 0 } },
-	{ id: 'environment:laptop', kind: 'environment', name: 'Shared laptop', detail: 'env-laptop', canRemove: true, availability: 'offline', connectionStatus: RemoteAgentHostConnectionStatus.disconnected, unavailableReason: 'The remote computer is offline. Start sharing it before connecting.', pickerUnavailableReason: 'Available in the environment picker when the remote computer is online.' },
 ];
 
 const extensionRemotes: ICustomizationRemote[] = [
@@ -81,7 +79,6 @@ const troubleshooting: Record<string, { readonly remote: ICustomizationRemote; r
 		remote: remotes[5],
 		info: { tunnel: { authProvider: 'microsoft', inLastDiscovery: true, hostConnectionCount: 1 }, versions: { server: { ...serverVersion, version: '1.138.0', current: false }, client: clientVersion } },
 	},
-	GitHubEnvironmentOffline: { remote: remotes[7], info: {} },
 	Extension: {
 		remote: { ...extensionRemotes[1], hidden: false, lastConnectionError: 'connect ECONNREFUSED 127.0.0.1:8446' },
 		info: { extension: { version: '1.4.2', issuesUrl: 'https://github.com/publisher/jobs/issues' } },
@@ -140,7 +137,6 @@ async function render({ container, disposableStore, theme }: ComponentFixtureCon
 	}
 	const model = disposableStore.add(new class extends Disposable implements IRemotesModel {
 		readonly onDidChangeTroubleshootingInfo = Event.None;
-		readonly environmentsEnabled = observableValue(this, environments);
 		readonly canCreateDevContainer = observableValue(this, false);
 		readonly tunnelAuthenticationRequired = observableValue<'github' | 'microsoft' | undefined>(this, signInRequired ? 'github' : undefined);
 		async signInToTunnels(): Promise<void> {
@@ -216,7 +212,7 @@ async function render({ container, disposableStore, theme }: ComponentFixtureCon
 		}
 		async setConnected(id: string, connected: boolean) {
 			this.remotes.set(this.remotes.get().map(remote => remote.id === id ? {
-				...remote, canRemove: remote.kind === 'environment' || connected, lastConnectionError: undefined,
+				...remote, canRemove: connected, lastConnectionError: undefined,
 				connectionStatus: connected ? RemoteAgentHostConnectionStatus.connected : RemoteAgentHostConnectionStatus.disconnected,
 			} : remote), undefined);
 		}
@@ -353,10 +349,6 @@ export default defineThemedFixtureGroup({ path: 'sessions/remotes/' }, {
 		labels: { kind: 'screenshot' },
 		render: context => render(context, 900, OS, false, [], false, undefined, false, { height: 900, troubleshoot: troubleshooting.TunnelIncompatible }),
 	}),
-	TroubleshootGitHubEnvironmentOffline: defineComponentFixture({
-		labels: { kind: 'screenshot' },
-		render: context => render(context, 900, OS, false, [], true, undefined, false, { height: 900, troubleshoot: troubleshooting.GitHubEnvironmentOffline }),
-	}),
 	TroubleshootExtension: defineComponentFixture({
 		labels: { kind: 'screenshot' },
 		render: context => render(context, 900, OS, false, [], false, undefined, false, { height: 900, troubleshoot: troubleshooting.Extension }),
@@ -421,10 +413,6 @@ export default defineThemedFixtureGroup({ path: 'sessions/remotes/' }, {
 		labels: { kind: 'screenshot' },
 		render: context => render(context, 1000, OperatingSystem.Windows, true, [], true, undefined, false, { expandedKind: 'wsl' }),
 	}),
-	GitHubSetup: defineComponentFixture({
-		labels: { kind: 'screenshot' },
-		render: context => render(context, 1000, OS, true, [], true, undefined, false, { expandedKind: 'environment' }),
-	}),
 	SearchMiss: defineComponentFixture({
 		labels: { kind: 'screenshot' },
 		render: context => render(context, 1000, OS, false, ['tunnel'], true, undefined, true, { query: 'missing' }),
@@ -432,7 +420,7 @@ export default defineThemedFixtureGroup({ path: 'sessions/remotes/' }, {
 	EnvironmentsWide: defineComponentFixture({ labels: { kind: 'screenshot' }, additionalThemes: ['darkHighContrast', 'lightHighContrast'], render: context => render(context, 1400, OS, false, [], true) }),
 	EnvironmentsNarrow: defineComponentFixture({ labels: { kind: 'screenshot' }, render: context => render(context, 360, OS, false, [], true) }),
 	EnvironmentsEmpty: defineComponentFixture({ labels: { kind: 'screenshot' }, render: context => render(context, 1000, OS, true, [], true) }),
-	EnvironmentsWarning: defineComponentFixture({ labels: { kind: 'screenshot' }, render: context => render(context, 1000, OS, true, ['environment'], true) }),
+	EnvironmentsWarning: defineComponentFixture({ labels: { kind: 'screenshot' }, render: context => render(context, 1000, OS, true, ['tunnel'], true) }),
 	Table: defineComponentFixture({ labels: { kind: 'screenshot' }, render: context => render(context, 1000) }),
 	TableGroupedByAvailability: defineComponentFixture({ labels: { kind: 'screenshot' }, render: context => render(context, 1000, OS, false, [], true, undefined, false, { grouping: 'status' }) }),
 	TableGroupedByMethod: defineComponentFixture({ labels: { kind: 'screenshot' }, render: context => render(context, 1000, OS, false, [], true, undefined, false, { grouping: 'type' }) }),

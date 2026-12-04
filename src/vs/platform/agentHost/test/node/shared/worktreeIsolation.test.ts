@@ -18,7 +18,6 @@ import { GitRefType, IAgentHostGitService, META_DIFF_BASE_BRANCH, WorktreeAddErr
 import { SessionConfigKey } from '../../../common/sessionConfigKeys.js';
 import { AH_META_IS_ARCHIVED_DB_KEY, AH_META_IS_DONE_DB_KEY, MessageKind, ResponsePartKind, TurnState, type ISessionGitState, type Turn } from '../../../common/state/sessionState.js';
 import { AgentBranchNameGenerator, IAgentBranchNameGenerator } from '../../../node/shared/agentBranchNameGenerator.js';
-import { ICopilotApiService } from '../../../node/shared/copilotApiService.js';
 import type { IAgentHostPullRequestResolver, IResolvedPullRequest } from '../../../node/shared/pullRequestResolver.js';
 import { buildWorktreeFailureNotification, detachedWorktreeRecordUri, normalizeWorktreeFailureDiagnostic, NullAgentHostWorktreeIsolation, SessionWorkingDirectoryMissingError, WorktreeIsolation, getWorktreeName, getWorktreesRoot } from '../../../node/shared/worktreeIsolation.js';
 import { ADDITIONAL_WORKTREES_METADATA_KEY } from '../../../node/shared/sessionAdditionalWorktrees.js';
@@ -31,19 +30,6 @@ import type { AgentHostSessionStateStore } from '../../../node/agentHostSessionS
 import { SessionStateMirrorFlush, SessionStateNotASessionError } from '../../../common/agentHostSessionStateStore.js';
 import type { ISessionDataService } from '../../../common/sessionDataService.js';
 import { TestWarningLogService } from '../../../../log/test/common/testWarningLogService.js';
-
-function createNullCopilotApiService(): ICopilotApiService {
-	return {
-		_serviceBrand: undefined,
-		messages: (..._args: unknown[]): never => { throw new Error('not implemented'); },
-		countTokens: async () => { throw new Error('not implemented'); },
-		models: async () => [],
-		responses: async () => { throw new Error('not implemented'); },
-		utilityChatCompletion: async () => { throw new Error('not implemented'); },
-		resolveRestrictedTelemetryContext: async () => { throw new Error('not implemented'); },
-		resolveApiEndpoint: async () => undefined,
-	};
-}
 
 const nullPullRequestResolver: IAgentHostPullRequestResolver = {
 	_serviceBrand: undefined,
@@ -2018,7 +2004,7 @@ suite('WorktreeIsolation', () => {
 		mkdirSync(existingWorktree.fsPath, { recursive: true });
 		branchExists = false;
 		const isolation = createIsolation(disposables, {
-			branchNameGenerator: new AgentBranchNameGenerator(createNullCopilotApiService(), new NullLogService()),
+			branchNameGenerator: new AgentBranchNameGenerator(),
 		});
 
 		const resolved = await isolation.resolveWorkingDirectory({
@@ -2050,7 +2036,7 @@ suite('WorktreeIsolation', () => {
 			return false;
 		};
 		const isolation = createIsolation(disposables, {
-			branchNameGenerator: new AgentBranchNameGenerator(createNullCopilotApiService(), new NullLogService()),
+			branchNameGenerator: new AgentBranchNameGenerator(),
 			gitService,
 		});
 
@@ -2096,7 +2082,7 @@ suite('WorktreeIsolation', () => {
 			return { gitLfsPointerFiles: false };
 		};
 		const isolation = createIsolation(disposables, {
-			branchNameGenerator: new AgentBranchNameGenerator(createNullCopilotApiService(), new NullLogService()),
+			branchNameGenerator: new AgentBranchNameGenerator(),
 			gitService,
 		});
 		const config = { [SessionConfigKey.Isolation]: 'worktree', [SessionConfigKey.Branch]: 'main' };

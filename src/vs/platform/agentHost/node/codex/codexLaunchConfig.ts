@@ -4,7 +4,6 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { AiAgentEnvValue, AiAgentEnvVar } from '../../../chat/common/aiAgentEnv.js';
-import { CODEX_COPILOT_MODEL_PROVIDER } from '../../common/codexModelSelection.js';
 import type { IAgentHostNativeOTelConfig } from '../../common/otel/agentHostOTelService.js';
 import type { ThreadResumeParams } from './protocol/generated/v2/ThreadResumeParams.js';
 import type { JsonValue } from './protocol/generated/serde_json/JsonValue.js';
@@ -72,27 +71,12 @@ export function codexPermissionProfileReadRoots(readRoots: readonly string[], pl
 	};
 }
 
-export interface ICodexLaunchProxy {
-	readonly baseUrl: string;
-	readonly nonce: string;
-}
-
 export interface ICodexLaunchConfig {
 	readonly env: NodeJS.ProcessEnv;
 	readonly args: readonly string[];
 }
 
 export const CODEX_DEFAULT_MODE_REQUEST_USER_INPUT_CONFIG_KEY = 'features.default_mode_request_user_input';
-
-/**
- * Copilot's Responses endpoint rejects Codex's inherited fast/priority tier.
- * Send `serviceTier: null` to Codex's app-server to clear that inherited tier;
- * Codex then omits `service_tier` from the outbound Responses request.
- * Omit the override for native providers to preserve the user's service tier.
- */
-export function codexServiceTierOverride(modelProvider: string | undefined): Pick<ThreadResumeParams, 'serviceTier'> {
-	return modelProvider === CODEX_COPILOT_MODEL_PROVIDER ? { serviceTier: null } : {};
-}
 
 export function buildCodexResumeParams(
 	model: { readonly modelProvider: string; readonly modelId: string },
@@ -114,7 +98,6 @@ export function buildCodexResumeParams(
 		threadId,
 		model: model.modelId,
 		modelProvider: model.modelProvider,
-		...codexServiceTierOverride(model.modelProvider),
 		...(workingDirectories?.length ? {
 			cwd: workingDirectories[0],
 			runtimeWorkspaceRoots: [...workingDirectories],
@@ -128,7 +111,6 @@ export function buildCodexResumeParams(
 export function buildCodexLaunchConfig(
 	binaryPath: string,
 	inheritedEnv: NodeJS.ProcessEnv,
-	proxy: ICodexLaunchProxy,
 	extraArgs: readonly string[],
 	telemetry?: IAgentHostNativeOTelConfig,
 ): ICodexLaunchConfig {
@@ -137,20 +119,12 @@ export function buildCodexLaunchConfig(
 		delete env.OTEL_SERVICE_NAME;
 		env.OTEL_RESOURCE_ATTRIBUTES = serializeResourceAttributes(telemetry.resourceAttributes);
 	}
-	env.OPENAI_API_KEY = proxy.nonce;
 	const overrides = [
-		`model_providers.${CODEX_COPILOT_MODEL_PROVIDER}.name="VS Code Proxy"`,
-		`model_providers.${CODEX_COPILOT_MODEL_PROVIDER}.base_url="${proxy.baseUrl}/v1"`,
-		`model_providers.${CODEX_COPILOT_MODEL_PROVIDER}.wire_api="responses"`,
-		`model_providers.${CODEX_COPILOT_MODEL_PROVIDER}.env_key="OPENAI_API_KEY"`,
-		`model_providers.${CODEX_COPILOT_MODEL_PROVIDER}.requires_openai_auth=false`,
-		`model_providers.${CODEX_COPILOT_MODEL_PROVIDER}.supports_websockets=false`,
 		// Codex filters its shell tool's env through `shell_environment_policy`,
 		// so pin the marker there too — a user policy (e.g. `inherit = "core"`)
 		// would otherwise drop it.
 		`shell_environment_policy.set.${AiAgentEnvVar}="${AiAgentEnvValue}"`,
 		`features.tool_call_mcp_elicitation=false`,
-		// Keep image generation disabled for the Copilot/CAPI proxy by default.
 		// ChatGPT subscription threads opt in with a per-thread override.
 		`features.image_generation=false`,
 	];

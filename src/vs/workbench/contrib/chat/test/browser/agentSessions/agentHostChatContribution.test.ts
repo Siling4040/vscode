@@ -80,7 +80,6 @@ import { CanvasState } from '../../../../../../platform/agentHost/common/state/p
 import { SessionConfigKey } from '../../../../../../platform/agentHost/common/sessionConfigKeys.js';
 import type { ChatInputRequestWithPlanReview } from '../../../../../../platform/agentHost/common/agentHostPlanReview.js';
 import { buildMcpResourceUri } from '../../../../../../platform/agentHost/common/mcpResourceUri.js';
-import { copilotEntraAuthorizationServer, copilotEntraDiscoveryResource, copilotEntraResources, copilotServiceForResource } from '../../../../../../platform/agentHost/common/copilotEntraAuthentication.js';
 import { agentHostAuthority, createAgentHostResourceUriMapper, fromAgentHostUri, identityAgentHostResourceUriMapper, LOCAL_AGENT_HOST_AUTHORITY, toAgentHostContentUri, toAgentHostUri, type IAgentHostResourceUriMapper } from '../../../../../../platform/agentHost/common/agentHostUri.js';
 import { withChatInputState } from '../../../../../../platform/agentHost/common/meta/agentHostChatInputState.js';
 import { withMessageReplacedTurn } from '../../../../../../platform/agentHost/common/meta/agentMessageMeta.js';
@@ -101,7 +100,7 @@ import { toRemoteSessionMessageMetadata } from '../../../../../../platform/agent
 import { ActionType, AuthRequiredReason, isSessionAction, isChatAction, NotificationType, type ActionEnvelope, type IRootConfigChangedAction, type SessionAction, type ChatAction as AgentHostChatAction, type TerminalAction, type INotification, type IToolCallConfirmedAction, type ITurnStartedAction, type ClientAnnotationsAction } from '../../../../../../platform/agentHost/common/state/sessionActions.js';
 import { chatToolCallComplete, chatToolCallReady, chatToolCallStart, chatTurnComplete, chatTurnStarted } from '../../../../../../platform/agentHost/test/common/chatActionBuilders.js';
 import { AhpErrorCodes, AHP_AUTH_REQUIRED, AHP_NOT_FOUND, JsonRpcErrorCodes, ProtocolError, type DispatchActionParams, type IStateSnapshot, type JsonRpcRequest, type ProtocolMessage } from '../../../../../../platform/agentHost/common/state/sessionProtocol.js';
-import { BackgroundWorkKind, ChatInteractivity, ConfirmationOptionKind, CustomizationEnablementKind, CustomizationType, McpAuthRequiredReason, McpServerStatus, SessionInputRequestKind, SessionOriginKind, type AgentCustomization, type ChatInputAnswer, type ChatInputRequest, type ClientPluginCustomization, type ProtectedResourceMetadata, type SessionActiveClient, type ToolDefinition, type Turn, type UsageInfo } from '../../../../../../platform/agentHost/common/state/protocol/state.js';
+import { BackgroundWorkKind, ChatInteractivity, ConfirmationOptionKind, CustomizationEnablementKind, CustomizationType, McpAuthRequiredReason, McpServerStatus, SessionInputRequestKind, SessionOriginKind, type AgentCustomization, type ClientPluginCustomization, type ProtectedResourceMetadata, type SessionActiveClient, type ToolDefinition, type Turn, type UsageInfo } from '../../../../../../platform/agentHost/common/state/protocol/state.js';
 import { ChatInputAnswerState, ChatInputAnswerValueKind, ChatInputQuestionKind, ChatInputResponseKind, ChatOriginKind, SessionLifecycle, SessionStatus, TurnState, ToolCallStatus, ToolCallCancellationReason, ToolCallConfirmationReason, ToolCallContributorKind, ToolCallRiskAssessmentKind, ToolCallRiskAssessmentStatus, createSessionState, createChatState, createDefaultChatSummary, createErrorResponsePart, buildChatUri, buildDefaultChatUri, parseChatUri, isAhpChatChannel, createActiveTurn, isAhpRootChannel, PolicyState, ResponsePartKind, ROOT_STATE_URI, StateComponents, buildSubagentChatUri, buildSubagentSessionUri, ToolResultContentType, MessageAttachmentKind, MessageKind, PendingMessageKind, withMessageRequestHiddenFromTranscript, withFolderScopeGitState, withSessionGitState, withSessionMultiRootMetadata, SESSION_META_EHCLI_ADOPTABLE_KEY, SESSION_META_EHCLI_ADOPTED_KEY, type SessionState, type SessionSummary, type ChatState, type ISessionWithDefaultChat, RootState, type ToolCallState, type AgentInfo, type Message, type MessageAttachment, type MessageChatAttachment, type IModelRoutedInfo, type ResponsePart } from '../../../../../../platform/agentHost/common/state/sessionState.js';
 import { CompletionItemKind as AhpCompletionItemKind, type CompletionsParams, type CompletionsResult, type CreateChatParams, type InitializeResult } from '../../../../../../platform/agentHost/common/state/protocol/commands.js';
 import { sessionReducer, chatReducer } from '../../../../../../platform/agentHost/common/state/sessionReducers.js';
@@ -124,7 +123,7 @@ import { IChatAgentData, IChatAgentImplementation, IChatAgentRequest, IChatAgent
 import { CHAT_OPEN_AGENT_HOST_CHAT_COMMAND_ID, CHAT_SUBAGENT_RESOURCE_QUERY_PARAM, ChatAIDisabledSettingId, ChatAgentLocation, ChatConfiguration, ChatModeKind, ChatPermissionLevel } from '../../../common/constants.js';
 import { migrateLegacyTerminalToolSpecificData } from '../../../common/chat.js';
 import { autoModeRoutingTitle } from '../../../common/chatAutoModeExplainability.js';
-import { ChatErrorLevel, ChatRequestQueueKind, ElicitationState, IChatService, IRemotePendingRequest, IChatMarkdownContent, IChatMcpAuthenticationRequired, IChatProgress, IChatSubagentToolInvocationData, IChatTerminalToolInvocationData, IChatToolInputInvocationData, IChatToolInvocation, IChatToolInvocationSerialized, IChatUsage, ToolConfirmKind, type IChatPlanReviewResult, type IChatResponseErrorDetails } from '../../../common/chatService/chatService.js';
+import { ChatErrorLevel, ChatRequestQueueKind, ElicitationState, IChatService, IRemotePendingRequest, IChatMarkdownContent, IChatMcpAuthenticationRequired, IChatProgress, IChatSubagentToolInvocationData, IChatTerminalToolInvocationData, IChatToolInputInvocationData, IChatToolInvocation, IChatToolInvocationSerialized, IChatUsage, ToolConfirmKind, type IChatResponseErrorDetails } from '../../../common/chatService/chatService.js';
 import { IChatDebugService } from '../../../common/chatDebugService.js';
 import { IChatEditingService, IChatEditingSession, IChatEditingSessionProvider } from '../../../common/editing/chatEditingService.js';
 import { ITextFileEditorModelManager, ITextFileService } from '../../../../../services/textfile/common/textfiles.js';
@@ -136,8 +135,6 @@ import { ILanguageModelsService, type ILanguageModelChatMetadata } from '../../.
 import { IProductService } from '../../../../../../platform/product/common/productService.js';
 import { IOpenerService } from '../../../../../../platform/opener/common/opener.js';
 import { IPathService } from '../../../../../services/path/common/pathService.js';
-import { ICopilotHomeService } from '../../../../../../platform/environment/common/copilotHome.js';
-import { TestCopilotHomeService } from '../../../../../../platform/environment/test/common/testCopilotHomeService.js';
 import { TestInstantiationService } from '../../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
 import { IOutputService } from '../../../../../services/output/common/output.js';
 import { IAgentsModeService, NullAgentsModeService } from '../../../../../services/agentsMode/common/agentsMode.js';
@@ -172,7 +169,7 @@ import { NullWorkbenchAssignmentService } from '../../../../../services/assignme
 import { ChatInputModelSelectionController } from '../../../browser/widget/input/chatInputModelSelectionController.js';
 import { IChatInputNotificationService, type IChatInputNotification } from '../../../browser/widget/input/chatInputNotificationService.js';
 import { ChatModelConfigurationStore } from '../../../browser/widget/input/chatModelConfigurationStore.js';
-import { ICustomizationHarnessService, IHarnessDescriptor } from '../../../common/customizationHarnessService.js';
+import { ICustomizationHarnessService } from '../../../common/customizationHarnessService.js';
 import { IAgentPluginService } from '../../../common/plugins/agentPluginService.js';
 import { IStorageService, InMemoryStorageService } from '../../../../../../platform/storage/common/storage.js';
 import { ChatSessionReviewPreferencesService, IChatSessionReviewPreferencesService } from '../../../common/editing/chatSessionReviewPreferences.js';
@@ -182,18 +179,12 @@ import { IAgentHostTerminalService } from '../../../../terminal/browser/agentHos
 import { IAgentHostSandboxRepairService } from '../../../browser/agentSessions/agentHost/agentHostSandboxRepairService.js';
 import { IAgentHostSessionCreation, IAgentHostSessionWorkingDirectoryResolver } from '../../../browser/agentSessions/agentHost/agentHostSessionWorkingDirectoryResolver.js';
 import { IAgentHostSessionWorkingDirectorySynchronizer } from '../../../browser/agentSessions/agentHost/agentHostSessionWorkingDirectorySynchronizer.js';
-import { IAgentHostShellInitSynchronizer } from '../../../browser/agentSessions/agentHost/agentHostShellInitSynchronizer.js';
 import { IAgentHostUntitledProvisionalSessionService } from '../../../browser/agentSessions/agentHost/agentHostUntitledProvisionalSessionService.js';
 import { AgentHostImportConversationStore, IAgentHostImportConversationStore } from '../../../browser/agentSessions/agentHost/agentHostImportConversationStore.js';
 import { AgentHostNewSessionFolderService, IAgentHostNewSessionFolderService } from '../../../browser/agentSessions/agentHost/agentHostNewSessionFolderService.js';
-import { CLOUD_SANDBOX_SESSION_SCHEME, ICloudSandboxApiService } from '../../../../../../platform/agentHost/common/cloudSandboxAgentHost.js';
-import { IReplayedTaskHistory } from '../../../../../../platform/agentHost/common/taskEventReplay.js';
-import { CloudSandboxHistoryCache } from '../../../browser/remoteAgentHost/cloudSandboxHistoryCache.js';
-import { CloudSandboxSessionHandler } from '../../../browser/remoteAgentHost/cloudSandboxSessionHandler.js';
 import { OpenAgentHostFolderPickerAction } from '../../../browser/agentSessions/agentHost/agentHostChatInputPicker.contribution.js';
 import { MenuId, MenuRegistry, isIMenuItem, type IMenuItem } from '../../../../../../platform/actions/common/actions.js';
 import { ChatContextKeys } from '../../../common/actions/chatContextKeys.js';
-import { CHAT_SETUP_ACTION_ID } from '../../../browser/actions/chatActions.js';
 import { IAgentHostActiveClientService } from '../../../browser/agentSessions/agentHost/agentHostActiveClientService.js';
 import { toAgentHostClientCustomization } from '../../../common/agentHostSessionCustomizations.js';
 import { IAgentHostProtectedResourcesService } from '../../../browser/agentSessions/agentHost/agentHostProtectedResourcesService.js';
@@ -218,7 +209,6 @@ import { AgentHostSessionReferenceAttachmentDisplayKind, AgentHostSessionReferen
 import { IAgentHostEnablementService } from '../../../../../../platform/agentHost/common/agentHostEnablementService.js';
 import { CellUri } from '../../../../notebook/common/notebookCommon.js';
 import { mintedTestChatOwner } from '../../../../../../platform/agentHost/test/common/mintedChatUri.js';
-import { ICanvas } from '../../../../../common/canvasReference.js';
 import { testIWorkspace } from '../../../../../../platform/workspace/test/common/testWorkspace.js';
 import { stubChatViewSessionsListService } from '../../common/chatViewSessionsListServiceTestUtils.js';
 
@@ -290,6 +280,7 @@ class MockAgentHostService extends mock<IAgentHostService>() {
 
 	override resourceUris = identityAgentHostResourceUriMapper;
 	override clientConnectionKind: AgentHostClientConnectionKind | undefined;
+	override isRelayed = false;
 
 	private readonly _onDidAction = new Emitter<ActionEnvelope>();
 	override readonly onDidAction = this._onDidAction.event;
@@ -1035,7 +1026,6 @@ function createTestServices(disposables: DisposableStore, workingDirectoryResolv
 			return options?.preferLocal ? userHome : Promise.resolve(userHome);
 		}
 	}());
-	instantiationService.stub(ICopilotHomeService, new TestCopilotHomeService(URI.file('/home/test-user')));
 	instantiationService.stub(IRemoteAgentHostService, { connections: [], ...remoteAgentHostServiceOverride });
 	const modelService = new MockModelService(disposables);
 	const workingCopyService = new MockWorkingCopyService();
@@ -1291,10 +1281,6 @@ function createTestServices(disposables: DisposableStore, workingDirectoryResolv
 		register: () => toDisposable(() => { }),
 		reconcile: async () => { },
 	} as Partial<IAgentHostSessionWorkingDirectorySynchronizer> as IAgentHostSessionWorkingDirectorySynchronizer);
-	instantiationService.stub(IAgentHostShellInitSynchronizer, {
-		register: () => toDisposable(() => { }),
-		reconcile: async () => { },
-	});
 	instantiationService.stub(IWorkbenchEnvironmentService, { isSessionsWindow, untitledWorkspacesHome: URI.file('/untitled-workspaces') } as Partial<IWorkbenchEnvironmentService>);
 	stubChatViewSessionsListService(instantiationService);
 	instantiationService.stub(IWorkbenchAssignmentService, new NullWorkbenchAssignmentService());
@@ -1753,11 +1739,11 @@ suite('AgentHostChatContribution', () => {
 				workspaceHasVirtualContent.set(true);
 				instantiationService.stub(IWorkbenchEnvironmentService, { isSessionsWindow, remoteAuthority });
 				instantiationService.stub(ICustomizationHarnessService, {
-					activeSessionResource: constObservable(URI.parse('agent-host-copilotcli:/session')),
+					activeSessionResource: constObservable(URI.parse('agent-host-claude:/session')),
 					registerExternalHarness: () => toDisposable(() => { }),
 				});
 				agentHostService.setRootState({
-					agents: ['copilotcli', 'claude', 'codex'].map(provider => ({ provider, displayName: provider, description: 'test', models: [] })),
+					agents: ['claude', 'codex'].map(provider => ({ provider, displayName: provider, description: 'test', models: [] })),
 					activeSessions: 0,
 				});
 				disposables.add(instantiationService.createInstance(AgentHostContribution));
@@ -1775,40 +1761,12 @@ suite('AgentHostChatContribution', () => {
 				workspaceHasVirtualContent.set(false);
 				results.push({ isSessionsWindow, remoteAuthority, withVirtualContent, withoutVirtualContent: visible(), availabilityChanges });
 			}
-			const all = ['agent-host-copilotcli', 'agent-host-claude', 'agent-host-codex'];
-			const copilot = ['agent-host-copilotcli'];
+			const all = ['agent-host-claude', 'agent-host-codex'];
+			const copilot: string[] = [];
 			assert.deepStrictEqual(results, [
 				{ isSessionsWindow: false, remoteAuthority: undefined, withVirtualContent: copilot, withoutVirtualContent: all, availabilityChanges: [all] },
 				{ isSessionsWindow: false, remoteAuthority: 'ssh-remote+test', withVirtualContent: all, withoutVirtualContent: all, availabilityChanges: [] },
 				{ isSessionsWindow: true, remoteAuthority: undefined, withVirtualContent: all, withoutVirtualContent: all, availabilityChanges: [] },
-			]);
-		});
-
-		test('offers plugin source installation only when the management API supports it', () => {
-			const results = [];
-			for (const supported of [false, true]) {
-				const { instantiationService, agentHostService } = createTestServices(disposables);
-				const host: IAgentHostService = agentHostService;
-				host.installPlugin = supported ? async () => { } : undefined;
-				const harnesses: IHarnessDescriptor[] = [];
-				instantiationService.stub(ICustomizationHarnessService, {
-					activeSessionResource: constObservable(URI.parse('agent-host-copilotcli:/session')),
-					registerExternalHarness: (descriptor: IHarnessDescriptor) => {
-						harnesses.push(descriptor);
-						return toDisposable(() => { });
-					},
-				});
-				agentHostService.setRootState({
-					agents: [{ provider: 'copilotcli', displayName: 'Copilot', description: 'test', models: [] }],
-					activeSessions: 0,
-				});
-				disposables.add(instantiationService.createInstance(AgentHostContribution));
-				const harness = harnesses.find(descriptor => descriptor.id === 'agent-host-copilotcli');
-				results.push({ registered: !!harness, sourceInstallSupported: !!harness?.pluginInstallProvider });
-			}
-			assert.deepStrictEqual(results, [
-				{ registered: true, sourceInstallSupported: false },
-				{ registered: true, sourceInstallSupported: true },
 			]);
 		});
 
@@ -1851,133 +1809,6 @@ suite('AgentHostChatContribution', () => {
 		});
 	});
 
-	suite('canvases', () => {
-		test('projects subscribed canvases for the exact peer chat supplied by the provider', async () => {
-			const { sessionHandler, agentHostService } = createContribution(disposables, { provider: 'copilotcli' });
-			const backend = AgentSession.uri('copilotcli', 'canvas-owner');
-			const chat = URI.parse(buildChatUri(backend.toString(), 'peer'));
-			const summary: SessionSummary = {
-				resource: backend.toString(), provider: 'copilotcli', title: 'Canvases', status: SessionStatus.Idle,
-				createdAt: new Date().toISOString(), modifiedAt: new Date().toISOString(),
-			};
-			const defaultChat = buildDefaultChatUri(backend.toString());
-			const canvasResource = URI.parse('ahp-canvas:/opaque-peer-resource');
-			const peerSummary = createDefaultChatSummary(summary, chat.toString());
-			agentHostService.sessionStates.set(backend.toString(), {
-				...createSessionState(summary), lifecycle: SessionLifecycle.Ready, defaultChat,
-				chats: [createDefaultChatSummary(summary, defaultChat), peerSummary],
-			});
-			agentHostService.chatStates.set(chat.toString(), { ...createChatState(peerSummary), canvases: [{ resource: canvasResource.toString() }] });
-			const state: CanvasState = {
-				instanceId: 'preview', extensionId: 'project:preview', canvasId: 'preview', uri: 'https://example.test/canvas',
-			};
-			agentHostService.setCanvasState(canvasResource, state);
-			const provided = await sessionHandler.provideChatSessionContent(URI.from({ scheme: 'agent-host-copilot', path: '/canvas-owner', fragment: 'peer' }), CancellationToken.None);
-			disposables.add(provided);
-			const context = provided.canvasContext?.get();
-			assert.ok(context);
-			let canvases: readonly ICanvas[] | undefined;
-			disposables.add(autorun(reader => { canvases = context.canvases.read(reader); }));
-			const initial = canvases?.[0].source?.toString();
-			agentHostService.setCanvasState(canvasResource, { ...state, uri: 'https://example.test/replacement' });
-			assert.deepStrictEqual({
-				ownerChat: context.owner.chat.toString(), ownerSession: context.owner.session.toString(),
-				resource: canvases?.[0].resource.toString(), initial, updated: canvases?.[0].source?.toString(),
-			}, {
-				ownerChat: chat.toString(), ownerSession: backend.toString(), resource: canvasResource.toString(),
-				initial: 'https://example.test/canvas', updated: 'https://example.test/replacement',
-			});
-		});
-
-		test('publishes canvas context when the first request materializes a new chat', async () => {
-			const { sessionHandler, agentHostService, chatAgentService } = createContribution(disposables, {
-				provider: 'copilotcli',
-				workingDirectoryResolver: { resolve: () => URI.file('/workspace'), isNewSession: () => true },
-			});
-			const resource = URI.parse('agent-host-copilot:/first-canvas');
-			const provided = await sessionHandler.provideChatSessionContent(resource, CancellationToken.None);
-			disposables.add(provided);
-			const before = provided.canvasContext?.get();
-			const registered = chatAgentService.registeredAgents.get('agent-host-copilot');
-			assert.ok(registered);
-			const pending = registered.impl.invoke(makeRequest({ sessionResource: resource }), () => { }, [], CancellationToken.None);
-			await timeout(10);
-			const context = provided.canvasContext?.get();
-			assert.ok(context);
-			const dispatched = agentHostService.dispatchedActions.find(action => action.action.type === ActionType.ChatTurnStarted);
-			assert.ok(dispatched?.action.type === ActionType.ChatTurnStarted);
-			agentHostService.fireAction({ channel: dispatched.channel, action: dispatched.action, serverSeq: 1, origin: { clientId: dispatched.clientId, clientSeq: dispatched.clientSeq } });
-			const canvasResource = URI.parse('ahp-canvas:/opaque-first-turn');
-			agentHostService.setCanvasState(canvasResource, {
-				instanceId: 'preview', extensionId: 'project:preview', canvasId: 'preview', uri: 'https://example.test/canvas',
-			});
-			agentHostService.fireAction({ channel: dispatched.channel, action: { type: ActionType.ChatCanvasesChanged, canvases: [{ resource: canvasResource.toString() }] }, serverSeq: 2, origin: undefined });
-			agentHostService.fireAction({ channel: dispatched.channel, action: chatTurnComplete(dispatched.action.turnId, 1), serverSeq: 3, origin: undefined });
-			await pending;
-			assert.deepStrictEqual({ before, owner: context.owner.chat.toString(), count: context.canvases.get()?.length }, {
-				before: undefined, owner: dispatched.channel, count: 1,
-			});
-		});
-
-		test('waits for a provisional session to become ready before publishing canvas context', async () => {
-			const { sessionHandler, agentHostService } = createContribution(disposables, { provider: 'copilotcli' });
-			const backend = AgentSession.uri('copilotcli', 'provisional-canvas');
-			const defaultChat = URI.parse(buildDefaultChatUri(backend.toString()));
-			const summary: SessionSummary = {
-				resource: backend.toString(), provider: 'copilotcli', title: 'Canvases', status: SessionStatus.Idle,
-				createdAt: new Date().toISOString(), modifiedAt: new Date().toISOString(),
-			};
-			agentHostService.sessionStates.set(backend.toString(), {
-				...createSessionState(summary),
-				lifecycle: SessionLifecycle.Creating,
-				defaultChat: defaultChat.toString(),
-				chats: [createDefaultChatSummary(summary, defaultChat.toString())],
-			});
-			agentHostService.chatStates.set(defaultChat.toString(), createChatState(createDefaultChatSummary(summary, defaultChat.toString())));
-			const provided = await sessionHandler.provideChatSessionContent(URI.parse('agent-host-copilot:/provisional-canvas'), CancellationToken.None);
-			disposables.add(provided);
-			const before = provided.canvasContext?.get();
-
-			agentHostService.fireAction({
-				channel: backend.toString(),
-				action: { type: ActionType.SessionReady },
-				serverSeq: 1,
-				origin: undefined,
-			});
-
-			assert.deepStrictEqual({ before, owner: provided.canvasContext?.get()?.owner.session.toString() }, {
-				before: undefined,
-				owner: backend.toString(),
-			});
-		});
-
-		test('exposes a context only while canvas presentation is available', async () => {
-			const available = observableValue('available', false);
-			const { sessionHandler } = createContribution(disposables, { provider: 'copilotcli', canvasPresentationAvailable: available });
-			const provided = await sessionHandler.provideChatSessionContent(URI.parse('agent-host-copilot:/gated-canvases'), CancellationToken.None);
-			disposables.add(provided);
-			const contexts = [provided.canvasContext?.get()];
-			available.set(true, undefined);
-			contexts.push(provided.canvasContext?.get());
-			available.set(false, undefined);
-			contexts.push(provided.canvasContext?.get());
-			assert.deepStrictEqual(contexts.map(context => context?.owner.session.toString()), [undefined, AgentSession.uri('copilotcli', 'gated-canvases').toString(), undefined]);
-		});
-
-		test('does not expose a context for an unsupported provider', async () => {
-			const { sessionHandler } = createContribution(disposables);
-			const provided = await sessionHandler.provideChatSessionContent(URI.parse('agent-host-copilot:/no-canvases'), CancellationToken.None);
-			disposables.add(provided);
-			assert.strictEqual(provided.canvasContext?.get(), undefined);
-		});
-
-		test('accepts a host with no optional canvas membership without making canvas requests', async () => {
-			const { sessionHandler } = createContribution(disposables, { provider: 'copilotcli' });
-			const provided = await sessionHandler.provideChatSessionContent(URI.parse('agent-host-copilot:/no-membership'), CancellationToken.None);
-			disposables.add(provided);
-			assert.deepStrictEqual(provided.canvasContext?.get()?.canvases.get(), []);
-		});
-	});
 
 	suite('wire-to-feature', () => {
 		async function openWireSession(options?: { session?: Partial<SessionState>; chat?: Partial<ChatState>; languageModels?: ReadonlyMap<string, ILanguageModelChatMetadata>; resourceUris?: IAgentHostResourceUriMapper; agents?: AgentInfo[]; initializeMeta?: Record<string, unknown> }) {
@@ -2553,9 +2384,6 @@ suite('AgentHostChatContribution', () => {
 
 		const copilotMeta = { 'copilot.errorDetail': { errorCode: 'rateLimited', statusCode: 429, url: 'command:unsafe' } };
 		const vscodeMeta = { chatError: { fetchError: { type: 'rateLimited', retryAfter: 60 }, copilotPlan: 'free' } };
-		const copilotError: IChatResponseErrorDetails = {
-			message: 'Slow&nbsp;down', code: 'rateLimited', isRateLimited: true, isQuotaExceeded: false, isExpectedError: true,
-		};
 		const vscodeError: IChatResponseErrorDetails = {
 			code: 'rateLimited',
 			message: 'Sorry, your request was rate-limited. Please wait 60 seconds before trying again or consider switching to Auto. [Learn More](https://aka.ms/github-copilot-rate-limit-error)',
@@ -2563,10 +2391,8 @@ suite('AgentHostChatContribution', () => {
 			isRateLimited: true,
 		};
 		const cases: { name: string; meta?: Record<string, unknown>; expected: IChatResponseErrorDetails }[] = [
-			{ name: 'Copilot D error detail reaches the live Chat result without enabling command links', meta: copilotMeta, expected: copilotError },
 			{ name: 'VS Code forwarded errors retain their existing live presentation', meta: vscodeMeta, expected: vscodeError },
 			{ name: 'valid VS Code error detail wins when both styles are present', meta: { ...copilotMeta, ...vscodeMeta }, expected: vscodeError },
-			{ name: 'malformed VS Code error detail falls back to Copilot D', meta: { ...copilotMeta, chatError: { fetchError: {} } }, expected: copilotError },
 			{ name: 'missing optional metadata keeps the ordinary error fallback', expected: { message: 'Error: (rate_limit) Slow down' } },
 		];
 
@@ -2592,18 +2418,18 @@ suite('AgentHostChatContribution', () => {
 			});
 		}
 
-		for (const style of ['VS Code', 'Copilot D', 'Copilot D PTY'] as const) {
+		for (const style of ['VS Code'] as const) {
 			test(`${style} tool data reaches the live invocation without mixing output with arguments`, async () => {
 				const { startRequest, fire } = await openWireSession();
 				const { turnId, progress, finish } = await startRequest();
-				const meta = style === 'VS Code' ? { toolKind: 'terminal', language: 'shellscript' } : undefined;
+				const meta = { toolKind: 'terminal', language: 'shellscript' };
 				const input = '{"command":"echo output"}';
 				fire(chatToolCallStart(turnId, 'tool-1', 'shell', 'Shell', { _meta: meta }));
 				fire(chatToolCallReady(turnId, 'tool-1', 'Running shell', { toolInput: input, confirmed: ToolCallConfirmationReason.NotNeeded, _meta: meta }));
 				for (const output of ['first', ' second']) {
 					fire({
 						type: ActionType.ChatToolCallDelta, turnId, toolCallId: 'tool-1',
-						_meta: style === 'Copilot D PTY' ? { ptyTerminal: { output } } : { 'copilot.toolOutputDelta': output },
+						_meta: { ptyTerminal: { output } },
 					});
 				}
 				const invocation = progress.find((part): part is IChatToolInvocation => part.kind === 'toolInvocation');
@@ -2619,55 +2445,10 @@ suite('AgentHostChatContribution', () => {
 				fire(chatToolCallComplete(turnId, 'tool-1', { success: true, pastTenseMessage: 'Ran shell', content: [{ type: ToolResultContentType.Text, text: 'done' }] }, { _meta: meta }));
 				await finish();
 				assert.deepStrictEqual(observed, {
-					kind: style === 'Copilot D' ? 'simpleToolInvocation' : 'terminal',
-					output: style === 'VS Code' ? undefined : 'first second',
-					input: style === 'Copilot D' ? input : undefined,
+					kind: 'terminal',
+					output: undefined,
+					input: undefined,
 					terminalUri: undefined,
-				});
-			});
-		}
-
-		for (const key of ['promptRequest', 'permissionRequest'] as const) {
-			test(`Copilot D write ${key} identifies the file through the wire without changing approval options`, async () => {
-				const { startRequest, fire, peer, echo, chatUri } = await openWireSession();
-				const { turnId, progress, finish } = await startRequest();
-				const options = [
-					{ id: 'approve-once', label: 'Approve once', kind: ConfirmationOptionKind.Approve },
-					{ id: 'approve-for-session', label: 'Approve for this session', kind: ConfirmationOptionKind.Approve },
-				];
-				fire(chatToolCallStart(turnId, 'write-permission', 'edit', 'Edit'));
-				fire({
-					type: ActionType.ChatToolCallReady, turnId, toolCallId: 'write-permission',
-					invocationMessage: 'Edit file', confirmationTitle: 'Edit file', toolInput: '/workspaces/simple-server/index.js', options,
-					_meta: { [key]: { kind: 'write', intention: 'Edit file', fileName: '/workspaces/simple-server/index.js' } },
-				});
-				const invocation = progress.find((part): part is IChatToolInvocation => part.kind === 'toolInvocation');
-				assert.ok(invocation);
-				const messages = IChatToolInvocation.getConfirmationMessages(invocation);
-				const observed = {
-					message: textOf(invocation.invocationMessage),
-					title: textOf(messages?.title),
-					body: textOf(messages?.message),
-					options: messages?.customOptions,
-					state: invocation.state.get().type,
-				};
-				const confirmation = peer.nextDispatch(ActionType.ChatToolCallConfirmed);
-				IChatToolInvocation.confirmWith(invocation, { type: ToolConfirmKind.UserAction, selectedButton: 'approve-for-session' });
-				const sent = await confirmation;
-				echo(sent);
-				fire(chatToolCallComplete(turnId, 'write-permission', { success: true, pastTenseMessage: 'Edited file', content: [] }));
-				await finish();
-				const message = `Edit [](${toAgentHostUri(URI.file('/workspaces/simple-server/index.js'), agentHostAuthority('sandbox.example:443'))})`;
-				assert.deepStrictEqual({ ...observed, channel: sent.channel, action: sent.action }, {
-					message, title: 'Edit index.js', body: message, options,
-					state: IChatToolInvocation.StateKind.WaitingForConfirmation,
-					channel: chatUri,
-					action: {
-						type: ActionType.ChatToolCallConfirmed, turnId, toolCallId: 'write-permission', approved: true,
-						selectedOptionId: 'approve-for-session', confirmed: ToolCallConfirmationReason.UserAction,
-						// The host-assigned chat resolves through the session state that lists it, so the tool call's metadata is preserved.
-						_meta: { [key]: { kind: 'write', intention: 'Edit file', fileName: '/workspaces/simple-server/index.js' }, 'agentHost.permissionDecisionSource': 'human_response' },
-					},
 				});
 			});
 		}
@@ -2754,104 +2535,6 @@ suite('AgentHostChatContribution', () => {
 			]);
 		});
 
-		const appToolCases = [
-			{ name: 'grep', args: { pattern: 'auth' }, kind: 'search', running: 'Searching `auth`', completed: 'Searched `auth`' },
-			{ name: 'glob', args: { pattern: '*.ts' }, kind: 'search', running: 'Searching `*.ts`', completed: 'Searched `*.ts`' },
-			{ name: 'read_file', args: { file_path: '/remote/file.ts' }, kind: undefined, running: 'Reading `/remote/file.ts`', completed: 'Read `/remote/file.ts`' },
-			{ name: 'write_file', args: { path: '/remote/file.ts' }, kind: undefined, running: 'Creating file `/remote/file.ts`', completed: 'Created file `/remote/file.ts`' },
-			{ name: 'bash', args: { command: 'echo output', description: 'Check output' }, kind: 'terminal', running: 'Running command `Check output`', completed: undefined },
-			{ name: 'write_bash', args: {}, kind: undefined, running: 'Sending input to shell', completed: 'Sent input to shell' },
-			{ name: 'web_search', args: { query: 'auth' }, kind: undefined, running: 'Searching the web `auth`', completed: 'Searched the web `auth`' },
-			{ name: 'apply_patch', args: {}, kind: undefined, running: 'Applying patch', completed: 'Applied patch' },
-			{ name: 'sql', args: { description: 'Find active sessions' }, kind: undefined, running: 'Running SQL `Find active sessions`', completed: 'Ran SQL `Find active sessions`' },
-			{ name: 'update_todo', args: {}, kind: undefined, running: 'Updating todo list', completed: 'Updated todo list' },
-			{ name: 'run_dynamic_workflow', args: {}, kind: undefined, running: 'Running workflow', completed: 'Ran workflow' },
-			{ name: 'unknown_tool', args: {}, kind: undefined, running: 'Running unknown_tool', completed: 'Tool finished' },
-		];
-		for (const entry of appToolCases) {
-			test(`Copilot app name fallback renders ${entry.name} through the live handler and restored history`, async () => {
-				const { startRequest, fire } = await openWireSession();
-				const { turnId, progress, finish } = await startRequest();
-				const input = JSON.stringify(entry.args);
-				fire(chatToolCallStart(turnId, 'app-tool', entry.name, entry.name));
-				fire({ type: ActionType.ChatToolCallDelta, turnId, toolCallId: 'app-tool', content: input });
-				fire(chatToolCallReady(turnId, 'app-tool', `Running ${entry.name}`, { toolInput: input, confirmed: ToolCallConfirmationReason.NotNeeded }));
-				const invocation = progress.find((part): part is IChatToolInvocation => part.kind === 'toolInvocation');
-				assert.ok(invocation);
-				const running = textOf(invocation.invocationMessage);
-				fire(chatToolCallComplete(turnId, 'app-tool', { success: true, pastTenseMessage: 'Tool finished', content: [{ type: ToolResultContentType.Text, text: 'tool result' }] }));
-				await finish();
-				const sourceCall = {
-					status: ToolCallStatus.Completed as const, toolCallId: 'app-tool', toolName: entry.name, displayName: entry.name,
-					invocationMessage: `Running ${entry.name}`, toolInput: input, confirmed: ToolCallConfirmationReason.NotNeeded,
-					success: true, pastTenseMessage: 'Tool finished', content: [{ type: ToolResultContentType.Text as const, text: 'tool result' }],
-				};
-				const reopened = await openWireSession({
-					chat: {
-						turns: [{
-							id: 'restored-turn', state: TurnState.Complete, usage: undefined,
-							message: { text: 'Hello', origin: { kind: MessageKind.User } },
-							responseParts: [{ kind: ResponsePartKind.ToolCall, toolCall: sourceCall }],
-						}]
-					}
-				});
-				const response = reopened.chatSession.history.find(item => item.type === 'response');
-				const restoredTool = response?.type === 'response' ? response.parts.find((part): part is IChatToolInvocationSerialized => part.kind === 'toolInvocationSerialized') : undefined;
-				const terminal = invocation.toolSpecificData?.kind === 'terminal' && hasKey(invocation.toolSpecificData, { commandLine: true }) ? invocation.toolSpecificData : undefined;
-				assert.deepStrictEqual({
-					running,
-					completed: textOf(invocation.pastTenseMessage),
-					kind: invocation.toolSpecificData?.kind,
-					restored: restoredTool && { completed: textOf(restoredTool.pastTenseMessage), kind: restoredTool.toolSpecificData?.kind },
-					command: terminal?.commandLine.original, terminalUri: terminal?.terminalCommandUri,
-					sourceInput: sourceCall.toolInput,
-				}, {
-					running: entry.running,
-					completed: entry.completed,
-					kind: entry.kind,
-					restored: { completed: entry.completed, kind: entry.kind },
-					command: entry.name === 'bash' ? 'echo output' : undefined, terminalUri: undefined,
-					sourceInput: input,
-				});
-			});
-		}
-		test('Copilot app task completion shows its summary as response text through the live handler, restored history and reconnect', async () => {
-			const { startRequest, fire } = await openWireSession();
-			const { turnId, progress, finish } = await startRequest();
-			const summary = 'Fixed the parser.\n\n- **Tests:** `npm test` passes';
-			const input = JSON.stringify({ summary });
-			const content = [{ type: ToolResultContentType.Text as const, text: summary }];
-			const shape = (parts: readonly IChatProgress[]) => parts.flatMap(part => part.kind === 'toolInvocation' || part.kind === 'toolInvocationSerialized'
-				? [`tool: ${textOf(part.pastTenseMessage ?? part.invocationMessage)} (${part.presentation ?? 'shown'}${IChatToolInvocation.resultDetails(part) ? ', raw details' : ''})`]
-				: part.kind === 'markdownContent' ? [part.content.value] : []);
-			fire(chatToolCallStart(turnId, 'done', 'task_complete', 'task_complete'));
-			fire(chatToolCallReady(turnId, 'done', 'Running task_complete', { toolInput: input, confirmed: ToolCallConfirmationReason.NotNeeded }));
-			const running = shape(progress);
-			fire(chatToolCallComplete(turnId, 'done', { success: true, pastTenseMessage: 'Tool finished', content }));
-			await finish();
-			const message = { text: 'Hello', origin: { kind: MessageKind.User as const } };
-			const responseParts = [{
-				kind: ResponsePartKind.ToolCall as const,
-				toolCall: {
-					status: ToolCallStatus.Completed as const, toolCallId: 'done', toolName: 'task_complete', displayName: 'task_complete',
-					invocationMessage: 'Running task_complete', toolInput: input, confirmed: ToolCallConfirmationReason.NotNeeded,
-					success: true, pastTenseMessage: 'Tool finished', content,
-				},
-			}];
-			const restored = await openWireSession({ chat: { turns: [{ id: 'restored-turn', state: TurnState.Complete, usage: undefined, message, responseParts }] } });
-			const reconnected = await openWireSession({ chat: { activeTurn: { id: 'active-turn', startedAt: '2026-09-30T12:00:00.000Z', usage: undefined, message, responseParts } } });
-			const response = restored.chatSession.history.find(item => item.type === 'response');
-			const shown = ['tool: Task complete (hidden)', `\n\n**Task completed:**\n\n${summary}`];
-			assert.deepStrictEqual({
-				running,
-				live: shape(progress),
-				restored: response?.type === 'response' ? shape(response.parts) : undefined,
-				reconnected: shape(reconnected.chatSession.progressObs?.get() ?? []),
-			}, {
-				running: ['tool: Marking task complete (shown)'],
-				live: shown, restored: shown, reconnected: shown,
-			});
-		});
 		test('explicit VS Code search metadata keeps its messages even when the tool has a Copilot app alias', async () => {
 			const { startRequest, fire } = await openWireSession();
 			const { turnId, progress, finish } = await startRequest();
@@ -2863,44 +2546,6 @@ suite('AgentHostChatContribution', () => {
 			const invocation = progress.find((part): part is IChatToolInvocation => part.kind === 'toolInvocation');
 			assert.deepStrictEqual(invocation && { running: textOf(invocation.invocationMessage), completed: textOf(invocation.pastTenseMessage), kind: invocation.toolSpecificData?.kind }, {
 				running: 'Search native workspace', completed: 'Found 7 native matches', kind: 'search',
-			});
-		});
-		test('later host metadata replaces an inferred search card rather than leaving the fallback active', async () => {
-			const { startRequest, fire } = await openWireSession();
-			const { turnId, progress, finish } = await startRequest();
-			fire(chatToolCallStart(turnId, 'late-kind', 'grep', 'Grep'));
-			fire(chatToolCallReady(turnId, 'late-kind', 'Running Grep', { confirmed: ToolCallConfirmationReason.NotNeeded }));
-			const invocation = progress.find((part): part is IChatToolInvocation => part.kind === 'toolInvocation');
-			assert.ok(invocation);
-			const inferredKind = invocation.toolSpecificData?.kind;
-			fire({
-				type: ActionType.ChatToolCallComplete, turnId, toolCallId: 'late-kind', _meta: { toolKind: 'read' },
-				result: { success: true, pastTenseMessage: 'Read host resource', content: [] },
-			});
-			await finish();
-			assert.deepStrictEqual({ inferredKind, completedKind: invocation.toolSpecificData?.kind, message: textOf(invocation.pastTenseMessage) }, {
-				inferredKind: 'search', completedKind: undefined, message: 'Read host resource',
-			});
-		});
-
-		test('a generic confirmed tool receives Copilot output on the same live invocation card', async () => {
-			const { startRequest, fire, echo, peer } = await openWireSession();
-			const { turnId, progress, finish } = await startRequest();
-			fire(chatToolCallStart(turnId, 'query-1', 'query', 'Query'));
-			fire(chatToolCallReady(turnId, 'query-1', 'Run query', { toolInput: '{"query":"example"}' }));
-			const invocation = progress.find((part): part is IChatToolInvocation => part.kind === 'toolInvocation');
-			assert.ok(invocation);
-			assert.strictEqual(invocation.state.get().type, IChatToolInvocation.StateKind.WaitingForConfirmation);
-			const confirmation = peer.nextDispatch(ActionType.ChatToolCallConfirmed);
-			IChatToolInvocation.confirmWith(invocation, { type: ToolConfirmKind.UserAction });
-			echo(await confirmation);
-			fire({ type: ActionType.ChatToolCallDelta, turnId, toolCallId: 'query-1', _meta: { 'copilot.toolOutputDelta': 'first' } });
-			fire({ type: ActionType.ChatToolCallDelta, turnId, toolCallId: 'query-1', _meta: { 'copilot.toolOutputDelta': ' second' } });
-			const data = invocation.toolSpecificData;
-			fire(chatToolCallComplete(turnId, 'query-1', { success: true, pastTenseMessage: 'Ran query', content: [] }));
-			await finish();
-			assert.deepStrictEqual({ cards: progress.filter(part => part.kind === 'toolInvocation').length, data }, {
-				cards: 1, data: { kind: 'simpleToolInvocation', input: '{"query":"example"}', output: 'first second' },
 			});
 		});
 
@@ -2917,7 +2562,6 @@ suite('AgentHostChatContribution', () => {
 					{ category: 'User Context', label: 'Messages', percentageOfPrompt: 80 },
 				]
 			},
-			{ name: 'Copilot D latest-call diagnostics', meta: { 'copilot.usageDetail': { cost: 0.5, duration: 12 } }, credits: undefined, sessionCredits: undefined, latest: { cost: 0.5, duration: 12 }, attribution: undefined },
 			{ name: 'VS Code model call timing', meta: { 'vscode.modelCall': { schemaVersion: 1, sdkSessionId: 'sdk', eventId: 'event', durationMs: 5000, outputTokens: 300 } }, credits: undefined, sessionCredits: undefined, latest: { duration: 5000, outputTokens: 300 }, attribution: undefined },
 			{ name: 'VS Code model call without timing', meta: { 'vscode.modelCall': { schemaVersion: 1, sdkSessionId: 'sdk', eventId: 'event', outputTokens: 300 } }, credits: undefined, sessionCredits: undefined, latest: undefined, attribution: undefined },
 			{ name: 'mixed usage does not promote model multipliers to credits', meta: { cost: 0, 'copilot.usageDetail': { cost: 0.5, duration: 12 } }, credits: undefined, sessionCredits: undefined, latest: undefined, attribution: undefined },
@@ -2939,44 +2583,6 @@ suite('AgentHostChatContribution', () => {
 				});
 			});
 		}
-		test('session context updates reach the usage widget without changing turn tokens', async () => {
-			const context = { currentTokens: 200, tokenLimit: 1_000, messagesLength: 3 };
-			const { startRequest, fire, backendSession } = await openWireSession({ session: { _meta: { 'copilot.usageInfo': context } } });
-			const { turnId, progress, finish } = await startRequest();
-			fire({ type: ActionType.ChatUsage, turnId, usage: { inputTokens: 90, outputTokens: 10 } });
-			const before = progress.findLast((part): part is IChatUsage => part.kind === 'usage');
-			fire({ type: ActionType.SessionMetaChanged, _meta: { 'copilot.usageInfo': { ...context, currentTokens: 250 } } }, backendSession.toString());
-			const after = progress.findLast((part): part is IChatUsage => part.kind === 'usage');
-			await finish();
-			assert.deepStrictEqual([before, after].map(usage => usage && {
-				input: usage.promptTokens, output: usage.completionTokens, context: usage.contextUsage,
-			}), [
-				{ input: 90, output: 10, context: { currentTokens: 200, tokenLimit: 1_000 } },
-				{ input: 90, output: 10, context: { currentTokens: 250, tokenLimit: 1_000 } },
-			]);
-		});
-		test('reopened chats restore current occupancy only on the latest response and update it while idle', async () => {
-			const context = { currentTokens: 200, tokenLimit: 1_000, messagesLength: 3 };
-			const { chatSession, fire, backendSession } = await openWireSession({
-				session: { _meta: { 'copilot.usageInfo': context } },
-				chat: {
-					turns: ['older', 'latest'].map(id => ({
-						id, state: TurnState.Complete, message: { text: id, origin: { kind: MessageKind.User } },
-						responseParts: [], usage: { inputTokens: 90, outputTokens: 10 },
-					}))
-				},
-			});
-			const contextInHistory = () => chatSession.history.filter(item => item.type === 'response').map(item => item.parts.find((part): part is IChatUsage => part.kind === 'usage')?.contextUsage);
-			const initial = contextInHistory();
-			fire({ type: ActionType.SessionMetaChanged, _meta: { 'copilot.usageInfo': { ...context, currentTokens: 250 } } }, backendSession.toString());
-			const updated = contextInHistory();
-			fire({ type: ActionType.SessionMetaChanged, _meta: undefined }, backendSession.toString());
-			assert.deepStrictEqual([initial, updated, contextInHistory()], [
-				[undefined, { currentTokens: 200, tokenLimit: 1_000 }],
-				[undefined, { currentTokens: 250, tokenLimit: 1_000 }],
-				[undefined, undefined],
-			]);
-		});
 		test('VS Code context attribution wins over Copilot context during a live turn', async () => {
 			const { startRequest, fire } = await openWireSession({ session: { _meta: { 'copilot.usageInfo': { currentTokens: 200, tokenLimit: 1_000, messagesLength: 3 } } } });
 			const { turnId, progress, finish } = await startRequest();
@@ -3021,7 +2627,7 @@ suite('AgentHostChatContribution', () => {
 				attachments: [{ type: MessageAttachmentKind.Simple, label: '/compact', displayKind: 'command', _meta: commandMeta }],
 			});
 		});
-		test('selection attachments retain native VS Code ranges and add captured Copilot detail on the wire', async () => {
+		test('selection attachments retain native VS Code ranges and add captured detail on the wire', async () => {
 			const { startRequest, modelService } = await openWireSession();
 			const uri = URI.file('/workspace/file.ts');
 			modelService.setModelContent(uri, 'first\ncaptured\nlast');
@@ -3034,7 +2640,7 @@ suite('AgentHostChatContribution', () => {
 				type: MessageAttachmentKind.Resource, label: 'file.ts', uri: uri.toString(), displayKind: 'selection',
 				selection: { range: { start: { line: 1, character: 0 }, end: { line: 1, character: 8 } } },
 				_meta: {
-					opaque: false, 'copilot.attachmentDetail': {
+					opaque: false, 'vscode.attachmentDetail': {
 						type: 'selection', filePath: uri.fsPath, text: 'captured', displayName: 'file.ts',
 						selection: { start: { line: 1, character: 0 }, end: { line: 1, character: 8 } },
 					}
@@ -3068,7 +2674,7 @@ suite('AgentHostChatContribution', () => {
 					range: { start: { line: 0, character: 8 }, end: { line: 0, character: 16 } },
 					selection: { range: { start: { line: 1, character: 0 }, end: { line: 1, character: 8 } } },
 					_meta: {
-						'copilot.attachmentDetail': {
+						'vscode.attachmentDetail': {
 							type: 'selection', filePath: hostUri.fsPath, text: 'captured', displayName: 'run',
 							selection: { start: { line: 1, character: 0 }, end: { line: 1, character: 8 } },
 						},
@@ -3103,13 +2709,10 @@ suite('AgentHostChatContribution', () => {
 			});
 		}
 
-		for (const style of ['VS Code', 'Copilot D'] as const) {
+		for (const style of ['VS Code'] as const) {
 			test(`${style} restored message and attachments survive edit and resend through the handler`, async () => {
-				const detail = { type: 'github_reference', url: 'https://github.com/o/r/issues/7', number: 7, future: { value: false } };
-				const metadata = style === 'VS Code' ? { 'vscode.chat.requestHiddenFromTranscript': false } : { 'copilot.visibility': 'internal', opaque: 0 };
-				const attachment: MessageAttachment = style === 'VS Code'
-					? { type: MessageAttachmentKind.Resource, uri: 'file:///workspace/file.ts', label: 'file.ts', displayKind: 'document', _meta: { opaque: false } }
-					: { type: MessageAttachmentKind.Simple, label: 'Issue', _meta: { 'copilot.attachmentDetail': detail, browserView: null } };
+				const metadata = { 'vscode.chat.requestHiddenFromTranscript': false };
+				const attachment: MessageAttachment = { type: MessageAttachmentKind.Resource, uri: 'file:///workspace/file.ts', label: 'file.ts', displayKind: 'document', _meta: { opaque: false } };
 				const { chatSession, startRequest } = await openWireSession({
 					chat: {
 						turns: [{ id: 'old-turn', state: TurnState.Complete, message: { text: 'display prompt', origin: { kind: MessageKind.User }, _meta: metadata, attachments: [attachment] }, responseParts: [], usage: undefined }],
@@ -3126,14 +2729,13 @@ suite('AgentHostChatContribution', () => {
 				await finish();
 				assert.deepStrictEqual({
 					restored, text: sent.action.message.text,
-					metadata: style === 'Copilot D' ? sent.action.message._meta : undefined,
-					attachmentMetadata: sent.action.message.attachments?.[0]._meta,
+										attachmentMetadata: sent.action.message.attachments?.[0]._meta,
 					attachmentUri: sent.action.message.attachments?.[0].type === MessageAttachmentKind.Resource ? sent.action.message.attachments[0].uri : undefined,
 				}, {
-					restored: { text: 'display prompt', hidden: style === 'Copilot D' ? true : undefined, attachmentKind: style === 'VS Code' ? 'file' : 'generic' },
-					text: 'display prompt edited', metadata: style === 'Copilot D' ? metadata : undefined,
+					restored: { text: 'display prompt', hidden: undefined, attachmentKind: 'file' },
+					text: 'display prompt edited',
 					attachmentMetadata: attachment._meta,
-					attachmentUri: style === 'VS Code' ? URI.file('/workspace/file.ts').toString() : undefined,
+					attachmentUri: URI.file('/workspace/file.ts').toString(),
 				});
 			});
 		}
@@ -5088,7 +4690,7 @@ suite('AgentHostChatContribution', () => {
 				await timeout(500);
 				const outgoing = sender.agentHostService.dispatchedActions.flatMap(entry => entry.action.type === ActionType.ChatDraftChanged ? [entry.action.draft] : []).at(-1);
 				assert.ok(outgoing);
-				const sharedDraft = { ...outgoing, _meta: { 'copilot.opaque': false, 'host.opaque': 0 } };
+				const sharedDraft = outgoing;
 				fireRemoteDraft(sender.agentHostService, backendSession, sharedDraft);
 
 				const createPeer = async () => {
@@ -10682,8 +10284,6 @@ suite('AgentHostChatContribution', () => {
 			AgentHostClientConnectionKind.SSH,
 			AgentHostClientConnectionKind.WSL,
 			AgentHostClientConnectionKind.RemoteExtensionHost,
-			AgentHostClientConnectionKind.WebPubSub,
-			AgentHostClientConnectionKind.MissionControl,
 			AgentHostClientConnectionKind.Unknown,
 		]) {
 			test(`first response telemetry preserves connection kind and correlation (${connectionKind})`, () => runWithFakedTimers({ useFakeTimers: true }, async () => {
@@ -11458,46 +11058,7 @@ suite('AgentHostChatContribution', () => {
 			}));
 		}
 
-		for (const cancelled of [false, true]) {
-			test(`Fusion response footer keeps the selected workflow model (cancelled: ${cancelled})`, () => runWithFakedTimers({ useFakeTimers: true }, async () => {
-				const languageModels = new Map<string, ILanguageModelChatMetadata>([
-					['agent-host-copilot:hydrafusion', upcastPartial<ILanguageModelChatMetadata>({ name: 'Copilot Fusion High' })],
-					['agent-host-copilot:gpt-5.6-sol', upcastPartial<ILanguageModelChatMetadata>({ name: 'GPT-5.6 Sol' })],
-				]);
-				const { sessionHandler, agentHostService, chatAgentService } = createContribution(disposables, { languageModels, provider: 'copilotcli' });
-				const cts = disposables.add(new CancellationTokenSource());
-				const { turnPromise, session, turnId, fire, collected } = await startTurn(sessionHandler, agentHostService, chatAgentService, disposables, {
-					userSelectedModelId: 'agent-host-copilot:hydrafusion', cancellationToken: cts.token,
-				});
-				fire({ type: 'chat/usage', session, turnId, usage: { model: 'gpt-5.6-sol', inputTokens: 100, outputTokens: 20, _meta: { copilotUsage: { totalNanoAiu: 15_500_000_000 } } } } as ChatAction);
-				if (cancelled) {
-					cts.cancel();
-				} else {
-					fire({ type: 'chat/turnComplete', endedAt: '2025-01-01T00:00:00.000Z', session, turnId } as ChatAction);
-				}
-				const result = await turnPromise;
-				const usage = collected.flat().findLast(part => part.kind === 'usage');
-				assert.deepStrictEqual({
-					details: result.details, actualModelId: usage?.actualModelId, credits: usage?.copilotCredits,
-				}, {
-					details: 'Copilot Fusion High • 15.5 credits', actualModelId: 'agent-host-copilot:gpt-5.6-sol', credits: 15.5,
-				});
-			}));
-		}
 
-		for (const cost of [undefined, 2]) {
-			test(`Fusion footer uses registered model metadata and preserves pricing (cost: ${cost})`, () => runWithFakedTimers({ useFakeTimers: true }, async () => {
-				const languageModels = new Map<string, ILanguageModelChatMetadata>([
-					['agent-host-copilot:hydrafusion', upcastPartial<ILanguageModelChatMetadata>({ name: 'HydraFusion Preview', pricing: '2x', multiplierNumeric: 2 })],
-					['agent-host-copilot:gpt-5.6-sol', upcastPartial<ILanguageModelChatMetadata>({ name: 'GPT-5.6 Sol', pricing: '1x', multiplierNumeric: 1 })],
-				]);
-				const { sessionHandler, agentHostService, chatAgentService } = createContribution(disposables, { languageModels, provider: 'copilotcli' });
-				const { turnPromise, session, turnId, fire } = await startTurn(sessionHandler, agentHostService, chatAgentService, disposables, { userSelectedModelId: 'agent-host-copilot:hydrafusion' });
-				fire({ type: 'chat/usage', session, turnId, usage: { model: 'gpt-5.6-sol', inputTokens: 100, _meta: cost === undefined ? {} : { copilotUsage: { totalNanoAiu: cost * 1_000_000_000 } } } } as ChatAction);
-				fire({ type: 'chat/turnComplete', endedAt: '2025-01-01T00:00:00.000Z', session, turnId } as ChatAction);
-				assert.strictEqual((await turnPromise).details, cost === undefined ? 'HydraFusion Preview · 2x' : 'HydraFusion Preview • 2 credits');
-			}));
-		}
 
 		test('live BYOK turn prefixes a groupless model with its provider', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
 			const byok = createByokLanguageModelTestData();
@@ -11528,14 +11089,6 @@ suite('AgentHostChatContribution', () => {
 		}));
 
 		for (const { name, provider, byokModelId, hostModelId, expected } of [
-			{
-				name: 'live Copilot BYOK turn reporting its bare model id is not attributed to a host model with the same id', provider: 'copilotcli', byokModelId: 'gpt-6-luna', hostModelId: 'gpt-6-luna',
-				expected: { details: 'OpenRouter/My Model', actualModelId: 'agent-host-copilot:openrouter/gpt-6-luna', tokenRows: ['My Model'] },
-			},
-			{
-				name: 'live Copilot BYOK turn reporting its bare model id is not attributed to a host model with its dotted id', provider: 'copilotcli', byokModelId: 'claude-haiku-5-5', hostModelId: 'claude-haiku-5.5',
-				expected: { details: 'OpenRouter/My Model', actualModelId: 'agent-host-copilot:openrouter/claude-haiku-5-5', tokenRows: ['My Model'] },
-			},
 			{
 				name: 'live turn of another agent is attributed to the model it reported, also when that is the tail of the model it selected', provider: 'claude', byokModelId: 'gpt-6-luna', hostModelId: 'gpt-6-luna',
 				expected: { details: 'Host Model', actualModelId: 'agent-host-copilot:gpt-6-luna', tokenRows: ['Host Model'] },
@@ -12064,114 +11617,6 @@ suite('AgentHostChatContribution', () => {
 
 			assert.strictEqual(collected.length, 1);
 			assert.strictEqual((collected[0][0] as IChatMarkdownContent).content.value, 'right');
-		}));
-
-		function copilotPlanRequest(): ChatInputRequest {
-			return JSON.parse(JSON.stringify({
-				id: 'opaque-plan-request',
-				message: '# Remote plan\nImplement the feature.',
-				questions: [
-					{
-						id: 'selectedAction', kind: ChatInputQuestionKind.SingleSelect, message: 'Choose how to exit plan mode.', required: true,
-						options: ['interactive', 'autopilot', 'autopilot_fleet', 'exit_only'].map(id => ({ id, label: id, recommended: id === 'interactive' })),
-					},
-					{ id: 'feedback', kind: ChatInputQuestionKind.Text, message: 'Optional feedback for the agent.' },
-				],
-			}));
-		}
-
-		const copilotPlanDecisions: { name: string; result: IChatPlanReviewResult | undefined; response: ChatInputResponseKind; selected?: string; feedback?: string }[] = [
-			{ name: 'interactive approval', result: { rejected: false, actionId: 'interactive' }, response: ChatInputResponseKind.Accept, selected: 'interactive' },
-			{ name: 'autopilot approval', result: { rejected: false, actionId: 'autopilot' }, response: ChatInputResponseKind.Accept, selected: 'autopilot' },
-			{ name: 'fleet approval', result: { rejected: false, actionId: 'autopilot_fleet' }, response: ChatInputResponseKind.Accept, selected: 'autopilot_fleet' },
-			{ name: 'plan-only approval', result: { rejected: false, actionId: 'exit_only' }, response: ChatInputResponseKind.Accept, selected: 'exit_only' },
-			{ name: 'revision', result: { rejected: false, feedback: 'Please add tests' }, response: ChatInputResponseKind.Decline, feedback: 'Please add tests' },
-			{ name: 'approval with feedback', result: { rejected: false, actionId: 'interactive', feedback: 'Please add tests' }, response: ChatInputResponseKind.Accept, selected: 'interactive', feedback: 'Please add tests' },
-			{ name: 'rejection', result: { rejected: true }, response: ChatInputResponseKind.Decline },
-			{ name: 'cancellation', result: undefined, response: ChatInputResponseKind.Cancel },
-		];
-		for (const decision of copilotPlanDecisions) {
-			test(`Copilot host plan-review ${decision.name} uses the host answer convention`, () => runWithFakedTimers({ useFakeTimers: true }, async () => {
-				const { sessionHandler, agentHostService, chatAgentService } = createContribution(disposables);
-				const { turnPromise, collected, session, turnId, fire } = await startTurn(sessionHandler, agentHostService, chatAgentService, disposables);
-				fire({ type: ActionType.ChatInputRequested, request: copilotPlanRequest() } as ChatAction);
-				await timeout(10);
-				const review = collected.flat().find(part => part.kind === 'planReview');
-				assert.ok(review instanceof ChatPlanReviewData);
-				const presentation = {
-					content: review.content,
-					planUri: review.planUri,
-					actions: review.actions.map(action => ({ id: action.id, label: action.label, permissionLevel: action.permissionLevel })),
-					carousel: collected.flat().some(part => part.kind === 'questionCarousel'),
-				};
-				agentHostService.dispatchedActions.length = 0;
-				review.completion.complete(decision.result);
-				await timeout(10);
-				const answers: Record<string, ChatInputAnswer> = {};
-				if (decision.selected) {
-					answers.selectedAction = { state: ChatInputAnswerState.Submitted, value: { kind: ChatInputAnswerValueKind.Selected, value: decision.selected } };
-				}
-				if (decision.feedback) {
-					answers.feedback = { state: ChatInputAnswerState.Submitted, value: { kind: ChatInputAnswerValueKind.Text, value: decision.feedback } };
-				}
-				assert.deepStrictEqual({
-					presentation,
-					dispatched: agentHostService.dispatchedActions.map(entry => ({ channel: entry.channel.toString(), action: entry.action })),
-				}, {
-					presentation: {
-						content: '# Remote plan\nImplement the feature.',
-						planUri: undefined,
-						actions: [
-							{ id: 'interactive', label: 'Implement Plan', permissionLevel: undefined },
-							{ id: 'autopilot', label: 'Implement with Autopilot', permissionLevel: undefined },
-							{ id: 'autopilot_fleet', label: 'Implement with Autopilot Fleet', permissionLevel: undefined },
-							{ id: 'exit_only', label: 'Approve Plan Only', permissionLevel: undefined },
-						],
-						carousel: false,
-					},
-					dispatched: [{
-						channel: session,
-						action: {
-							type: ActionType.ChatInputCompleted,
-							requestId: 'opaque-plan-request',
-							response: decision.response,
-							...(Object.keys(answers).length ? { answers } : {}),
-						},
-					}],
-				});
-				fire({ type: ActionType.ChatTurnComplete, turnId, endedAt: '2025-01-01T00:00:00.000Z' } as ChatAction);
-				await turnPromise;
-			}));
-		}
-
-		test('Copilot host plan-review completion from another client preserves feedback without redispatching', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
-			const { sessionHandler, agentHostService, chatAgentService } = createContribution(disposables);
-			const { turnPromise, collected, turnId, fire } = await startTurn(sessionHandler, agentHostService, chatAgentService, disposables);
-			fire({ type: ActionType.ChatInputRequested, request: copilotPlanRequest() } as ChatAction);
-			await timeout(10);
-			const review = collected.flat().find(part => part.kind === 'planReview');
-			assert.ok(review instanceof ChatPlanReviewData);
-			agentHostService.dispatchedActions.length = 0;
-			fire({
-				type: ActionType.ChatInputCompleted,
-				requestId: 'opaque-plan-request',
-				response: ChatInputResponseKind.Decline,
-				answers: { feedback: { state: ChatInputAnswerState.Submitted, value: { kind: ChatInputAnswerValueKind.Text, value: 'Please add tests' } } },
-			} as ChatAction);
-			await timeout(10);
-			assert.deepStrictEqual({
-				isUsed: review.isUsed,
-				data: review.data,
-				completion: await review.completion.p,
-				dispatched: agentHostService.dispatchedActions,
-			}, {
-				isUsed: true,
-				data: { rejected: false, feedback: 'Please add tests', feedbackOverall: 'Please add tests' },
-				completion: { rejected: false, feedback: 'Please add tests', feedbackOverall: 'Please add tests' },
-				dispatched: [],
-			});
-			fire({ type: ActionType.ChatTurnComplete, turnId, endedAt: '2025-01-01T00:00:00.000Z' } as ChatAction);
-			await turnPromise;
 		}));
 
 		test('plan-review input request renders a plan review instead of a question carousel', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
@@ -13189,16 +12634,15 @@ suite('AgentHostChatContribution', () => {
 			await turnPromise;
 		}));
 
-		for (const [connection, connectionKind, hasAnswerRequest] of [
-			['a Web PubSub relay', AgentHostClientConnectionKind.WebPubSub, true],
-			['a Mission Control relay', AgentHostClientConnectionKind.MissionControl, true],
-			['a connection without the answer request', undefined, false],
+		for (const [connection, isRelayed] of [
+			['a relayed connection', true],
+			['a connection without the answer request', false],
 		] as const) {
 			test(`offers only to cancel a shell prompt over ${connection}`, () => runWithFakedTimers({ useFakeTimers: true }, async () => {
 				const { sessionHandler, agentHostService, chatAgentService } = createContribution(disposables);
-				agentHostService.clientConnectionKind = connectionKind;
+				agentHostService.isRelayed = isRelayed;
 				const answered: string[] = [];
-				if (hasAnswerRequest) {
+				if (isRelayed) {
 					agentHostService.answerShellAuthentication = async (_chat, requestId) => {
 						answered.push(requestId);
 						return true;
@@ -14799,246 +14243,6 @@ suite('AgentHostChatContribution', () => {
 			});
 		});
 
-		suite('cloud sandbox promotion', () => {
-			async function createSandbox(options?: { cached?: boolean; peer?: boolean; newSession?: boolean }) {
-				const { instantiationService, agentHostService, chatService } = createTestServices(disposables, {
-					resolve: () => undefined,
-					isNewSession: () => options?.newSession === true,
-				});
-				instantiationService.stub(IChatService, { ...chatService, onDidSubmitRequest: Event.None, setSessionTitle: () => { } });
-				const releasedSessions: string[] = [];
-				instantiationService.stub(IAgentHostSessionWorkingDirectorySynchronizer, {
-					register: options => toDisposable(() => releasedSessions.push(options.session.toString())),
-					reconcile: async () => { },
-				});
-				const backend = AgentSession.uri(CLOUD_SANDBOX_SESSION_SCHEME, 'sandbox');
-				const mainChat = 'custom-chat:/sandbox-main';
-				const peerChat = 'custom-chat:/sandbox-peer';
-				const resource = URI.from({
-					scheme: 'agent-host-copilot', path: '/sandbox',
-					query: options?.peer ? new URLSearchParams({ [CHAT_SUBAGENT_RESOURCE_QUERY_PARAM]: peerChat }).toString() : undefined,
-				});
-				const summary: SessionSummary = {
-					resource: backend.toString(), provider: 'copilot', title: 'Sandbox', status: SessionStatus.Idle,
-					createdAt: new Date(0).toISOString(), modifiedAt: new Date(0).toISOString(),
-				};
-				const chats = [mainChat, peerChat].map(chat => createDefaultChatSummary(summary, chat));
-				const state = { ...createSessionState(summary), defaultChat: mainChat, chats, lifecycle: SessionLifecycle.Ready };
-				const history: IReplayedTaskHistory = {
-					truncated: false,
-					sessions: [{
-						session: backend.toString(), state, defaultChat: mainChat, modifiedAt: summary.modifiedAt,
-						chats: new Map(chats.map(summary => [summary.resource, {
-							...createChatState(summary),
-							turns: [{
-								id: 'recorded-turn', message: { text: 'Recorded request', origin: { kind: MessageKind.User } },
-								responseParts: [], usage: undefined, state: TurnState.Complete,
-							}],
-						}])),
-					}],
-				};
-				agentHostService.seedSessionMetadata(backend, 'copilot');
-				agentHostService.sessionStates.set(backend.toString(), state);
-				for (const [uri, chat] of history.sessions[0].chats) {
-					const liveChat = structuredClone(chat);
-					liveChat.turns[0].message.text = 'Live request';
-					agentHostService.chatStates.set(uri, liveChat);
-				}
-				const provider = disposables.add(instantiationService.createInstance(AgentHostSessionHandler, {
-					provider: 'copilot', backendSessionScheme: CLOUD_SANDBOX_SESSION_SCHEME,
-					agentId: 'agent-host-copilot', sessionType: 'agent-host-copilot',
-					fullName: 'Sandbox', description: 'test', connection: agentHostService, connectionAuthority: 'local',
-				}));
-				const cache = disposables.add(new CloudSandboxHistoryCache());
-				if (options?.cached !== false) {
-					await cache.load('task', CancellationToken.None, async () => ({ account: 'account', fetch: async () => history }));
-				}
-				const fresh = new DeferredPromise<IReplayedTaskHistory | undefined>();
-				const historyTokens: CancellationToken[] = [];
-				const invalidations: boolean[] = [];
-				instantiationService.stub(ICloudSandboxApiService, new class extends mock<ICloudSandboxApiService>() {
-					override getSessionHistory(_taskId: string, token: CancellationToken, _diagnosticId?: string, onCachedHistory?: (history: IReplayedTaskHistory) => void, canCacheHistory?: (history: IReplayedTaskHistory | undefined) => boolean) {
-						historyTokens.push(token);
-						return cache.load('task', token, async () => ({
-							account: 'account',
-							fetch: async () => fresh.p,
-						}), onCachedHistory, canCacheHistory);
-					}
-					override invalidateSessionHistory(_taskId: string, preserveCached = false): void {
-						invalidations.push(preserveCached);
-						cache.invalidate('task', false, preserveCached);
-					}
-				}());
-				const handler = disposables.add(instantiationService.createInstance(CloudSandboxSessionHandler, {
-					taskId: 'task', agentId: 'agent-host-copilot', connectionAuthority: 'local',
-				}));
-				const liveResults: { session: IChatSession; disposed: boolean }[] = [];
-				const attachLive = () => handler.setLiveProvider({
-					provideChatSessionContent: async (resource, token) => {
-						const session = await provider.provideChatSessionContent(resource, token);
-						const result = { session, disposed: false };
-						liveResults.push(result);
-						disposables.add(session.onWillDispose(() => result.disposed = true));
-						return session;
-					},
-				});
-				return { handler, provider, agentHostService, cache, resource, backend, chat: options?.peer ? peerChat : mainChat, history, fresh, historyTokens, invalidations, liveResults, releasedSessions, attachLive };
-			}
-
-			for (const failure of ['session', 'default chat', 'peer chat', 'missing session'] as const) {
-				test(`retains recorded history and retries a fulfilled ${failure} hydration failure`, async () => {
-					const sandbox = await createSandbox({ peer: failure === 'peer chat' });
-					const { handler, agentHostService, resource, backend, chat, fresh, history, liveResults, historyTokens, invalidations, cache } = sandbox;
-					const channel = failure === 'session' || failure === 'missing session' ? backend.toString() : chat;
-					const error = failure === 'missing session' ? new ProtocolError(AHP_NOT_FOUND, 'Session unavailable') : new Error('Snapshot unavailable');
-					agentHostService.failNextSubscriptionFor.add(channel);
-					agentHostService.failNextSubscriptionError.set(channel, error);
-					const session = disposables.add(await handler.provideChatSessionContent(resource, CancellationToken.None));
-					const recorded = session.history;
-					sandbox.attachLive();
-					await timeout(0);
-					assert.deepStrictEqual({
-						retained: session.history === recorded, readOnly: session.isReadOnly?.get(),
-						action: session.historyStatus?.get()?.action?.label, invalidations,
-						historyCancelled: historyTokens[0].isCancellationRequested, disposed: liveResults[0]?.disposed,
-						releasedSessions: sandbox.releasedSessions,
-					}, {
-						retained: true, readOnly: true, action: 'Retry', invalidations: [], historyCancelled: false, disposed: true,
-						releasedSessions: [backend.toString()],
-					});
-
-					const probeToken = disposables.add(new CancellationTokenSource());
-					let cached: IReplayedTaskHistory | undefined;
-					const probe = cache.load('task', probeToken.token, async () => { throw new Error('Expected the pending shared read'); }, value => cached = value);
-					const cancelled = assert.rejects(probe, isCancellationError);
-					await timeout(0);
-					probeToken.cancel();
-					await cancelled;
-					assert.deepStrictEqual(cached, history);
-
-					const refreshed = Event.toPromise(session.onDidChangeHistory!);
-					await fresh.complete(history);
-					await refreshed;
-					const retry = session.historyStatus?.get()?.action;
-					assert.ok(retry);
-					await retry.run();
-					assert.deepStrictEqual({
-						prompts: session.history.filter(item => item.type === 'request').map(item => item.prompt),
-						attempts: liveResults.length, firstDisposed: liveResults[0].disposed, secondDisposed: liveResults[1].disposed,
-						readOnly: session.isReadOnly?.get(), status: session.historyStatus?.get(),
-					}, {
-						prompts: ['Live request'], attempts: 2, firstDisposed: true, secondDisposed: false, readOnly: false, status: undefined,
-					});
-				});
-			}
-
-			test('keeps a cold recorded read running when live hydration fails first', async () => {
-				const sandbox = await createSandbox({ cached: false });
-				sandbox.agentHostService.failNextSubscriptionFor.add(sandbox.chat);
-				sandbox.attachLive();
-				let opened = false;
-				const opening = sandbox.handler.provideChatSessionContent(sandbox.resource, CancellationToken.None).then(session => {
-					opened = true;
-					return disposables.add(session);
-				});
-				await timeout(0);
-				const beforeHistory = { opened, cancelled: sandbox.historyTokens[0].isCancellationRequested };
-				await sandbox.fresh.complete(sandbox.history);
-				const session = await opening;
-				assert.deepStrictEqual({
-					beforeHistory, prompts: session.history.filter(item => item.type === 'request').map(item => item.prompt),
-					readOnly: session.isReadOnly?.get(), action: session.historyStatus?.get()?.action?.label,
-				}, {
-					beforeHistory: { opened: false, cancelled: false },
-					prompts: ['Recorded request'], readOnly: true, action: 'Retry',
-				});
-			});
-
-			for (const outcome of ['empty', 'failed turn', 'new session'] as const) {
-				test(`accepts successfully loaded ${outcome} history`, async () => {
-					const sandbox = await createSandbox({ cached: false, newSession: outcome === 'new session' });
-					const chat = sandbox.agentHostService.chatStates.get(sandbox.chat)!;
-					if (outcome === 'failed turn') {
-						chat.turns[0].state = TurnState.Error;
-						chat.turns[0].responseParts = [createErrorResponsePart({ errorType: 'test', message: 'Earlier request failed' })];
-					} else {
-						chat.turns.length = 0;
-					}
-					sandbox.attachLive();
-					const session = disposables.add(await sandbox.handler.provideChatSessionContent(sandbox.resource, CancellationToken.None));
-					assert.deepStrictEqual({
-						items: session.history.length, readOnly: session.isReadOnly?.get(),
-						status: session.historyStatus?.get(), historyCancelled: sandbox.historyTokens[0].isCancellationRequested,
-						liveDisposed: sandbox.liveResults[0].disposed,
-					}, {
-						items: outcome === 'failed turn' ? 2 : 0, readOnly: false,
-						status: undefined, historyCancelled: true, liveDisposed: false,
-					});
-				});
-			}
-
-			for (const recorded of ['empty', 'existing', 'unavailable', 'truncated', 'truncated other session'] as const) {
-				test(`handles a missing root session only after checking ${recorded} recorded history`, async () => {
-					const sandbox = await createSandbox({ cached: false });
-					sandbox.agentHostService.failNextSubscriptionFor.add(sandbox.backend.toString());
-					sandbox.agentHostService.failNextSubscriptionError.set(sandbox.backend.toString(), new ProtocolError(AHP_NOT_FOUND, 'Session unavailable'));
-					sandbox.attachLive();
-					let opened = false;
-					const opening = sandbox.handler.provideChatSessionContent(sandbox.resource, CancellationToken.None).then(session => {
-						opened = true;
-						return disposables.add(session);
-					});
-					await timeout(0);
-					const beforeHistory = { opened, cancelled: sandbox.historyTokens[0].isCancellationRequested };
-					if (recorded === 'unavailable') {
-						await sandbox.fresh.error(new Error('History unavailable'));
-					} else if (recorded === 'truncated' || recorded === 'truncated other session') {
-						const otherSession = AgentSession.uri(CLOUD_SANDBOX_SESSION_SCHEME, 'other').toString();
-						const original = sandbox.history.sessions[0];
-						await sandbox.fresh.complete({
-							truncated: true,
-							sessions: recorded === 'truncated' ? [] : [{ ...original, session: otherSession, state: original.state }],
-						});
-					} else {
-						await sandbox.fresh.complete(recorded === 'existing' ? sandbox.history : undefined);
-					}
-					const session = await opening;
-					await timeout(0);
-					assert.deepStrictEqual({
-						beforeHistory, readOnly: session.isReadOnly?.get(), action: session.historyStatus?.get()?.action?.label,
-						liveDisposed: sandbox.liveResults[0].disposed,
-						prompts: session.history.filter(item => item.type === 'request').map(item => item.prompt),
-					}, {
-						beforeHistory: { opened: false, cancelled: false }, readOnly: recorded !== 'empty',
-						action: recorded === 'empty' ? undefined : 'Retry', liveDisposed: recorded !== 'empty',
-						prompts: recorded === 'existing' ? ['Recorded request'] : recorded === 'empty' ? [] : [''],
-					});
-				});
-			}
-
-			test('releases a missing-root result cancelled while recorded history is pending', async () => {
-				const sandbox = await createSandbox({ cached: false });
-				sandbox.agentHostService.failNextSubscriptionFor.add(sandbox.backend.toString());
-				sandbox.agentHostService.failNextSubscriptionError.set(sandbox.backend.toString(), new ProtocolError(AHP_NOT_FOUND, 'Session unavailable'));
-				sandbox.attachLive();
-				const cancellation = disposables.add(new CancellationTokenSource());
-				const opening = sandbox.handler.provideChatSessionContent(sandbox.resource, cancellation.token);
-				const cancelled = assert.rejects(opening, isCancellationError);
-				await timeout(0);
-				cancellation.cancel();
-				await cancelled;
-				await timeout(0);
-				assert.deepStrictEqual({
-					liveDisposed: sandbox.liveResults[0].disposed,
-					releasedSessions: sandbox.releasedSessions,
-					historyCancelled: sandbox.historyTokens[0].isCancellationRequested,
-					invalidations: sandbox.invalidations,
-				}, {
-					liveDisposed: true, releasedSessions: [sandbox.backend.toString()], historyCancelled: true, invalidations: [],
-				});
-			});
-		});
-
 		for (const restored of [false, true]) {
 			test(`reports live background shells from the advertised chat without provider metadata (restored=${restored})`, async () => {
 				const { sessionHandler, agentHostService } = createContribution(disposables);
@@ -15729,142 +14933,9 @@ suite('AgentHostChatContribution', () => {
 			});
 		}
 
-		test('usage hover names unpublished HydraFusion token totals as Copilot Fusion only for Copilot CLI', async () => {
-			const modelTotals = async (provider: string) => {
-				const { sessionHandler, agentHostService } = createContribution(disposables, { languageModels: new Map(), provider });
-				const sessionUri = AgentSession.uri(provider, 'sess-fusion-usage-hover');
-				agentHostService.sessionStates.set(sessionUri.toString(), {
-					...createSessionState({
-						resource: sessionUri.toString(), provider, title: 'Test',
-						status: SessionStatus.Idle, createdAt: new Date().toISOString(), modifiedAt: new Date().toISOString(),
-					}),
-					lifecycle: SessionLifecycle.Ready,
-					turns: [{
-						id: 'fusion',
-						message: { text: 'Request', origin: { kind: MessageKind.User }, model: { id: 'hydrafusion-max' } },
-						responseParts: [],
-						usage: {
-							model: 'hydrafusion-max', inputTokens: 100, outputTokens: 20,
-							_meta: { turnTokenTotals: [{ model: 'hydrafusion-max', inputTokens: 100, cachedTokens: 0, outputTokens: 20 }] },
-						},
-						state: TurnState.Complete,
-					}],
-				});
-				const session = await sessionHandler.provideChatSessionContent(URI.from({ scheme: 'agent-host-copilot', path: '/sess-fusion-usage-hover' }), CancellationToken.None);
-				disposables.add(toDisposable(() => session.dispose()));
-				const response = session.history.find(item => item.type === 'response');
-				const usage = response?.type === 'response' ? response.parts.find((part): part is IChatUsage => part.kind === 'usage') : undefined;
-				return usage?.modelTotals?.map(total => total.model);
-			};
-			assert.deepStrictEqual({ copilotCli: await modelTotals('copilotcli'), other: await modelTotals('claude') }, {
-				copilotCli: ['Copilot Fusion Max'],
-				other: ['hydrafusion-max'],
-			});
-		});
 
-		test('restored Fusion response footers keep their workflow label independently of other turns, only for Copilot CLI', async () => {
-			const footers = async (provider: string) => {
-				const languageModels = new Map<string, ILanguageModelChatMetadata>([
-					['agent-host-copilot:gpt-5.6-sol', upcastPartial<ILanguageModelChatMetadata>({ name: 'GPT-5.6 Sol' })],
-				]);
-				const { sessionHandler, agentHostService } = createContribution(disposables, { languageModels, provider });
-				const sessionUri = AgentSession.uri(provider, 'sess-fusion-footers');
-				const usage = { model: 'gpt-5.6-sol', inputTokens: 100, outputTokens: 20, _meta: { copilotUsage: { totalNanoAiu: 15_500_000_000 } } };
-				const fusionMessage = { text: 'Fusion request', origin: { kind: MessageKind.User }, model: { id: 'hydrafusion' } } as const;
-				agentHostService.sessionStates.set(sessionUri.toString(), {
-					...createSessionState({
-						resource: sessionUri.toString(), provider, title: 'Test',
-						status: SessionStatus.Idle, createdAt: new Date().toISOString(), modifiedAt: new Date().toISOString(),
-					}),
-					lifecycle: SessionLifecycle.Ready,
-					turns: [
-						{ id: 'fusion', message: fusionMessage, responseParts: [], usage, state: TurnState.Complete },
-						{ id: 'ordinary', message: { ...fusionMessage, model: { id: 'gpt-5.6-sol' } }, responseParts: [], usage, state: TurnState.Complete },
-						{ id: 'max', message: { ...fusionMessage, model: { id: 'hydrafusion-max' } }, responseParts: [], usage, state: TurnState.Complete },
-					],
-					activeTurn: { id: 'active-fusion', startedAt: '2025-01-01T00:00:00.000Z', message: fusionMessage, responseParts: [], usage },
-				});
-				const session = await sessionHandler.provideChatSessionContent(URI.from({ scheme: 'agent-host-copilot', path: '/sess-fusion-footers' }), CancellationToken.None);
-				disposables.add(toDisposable(() => session.dispose()));
-				return {
-					details: session.history.filter(item => item.type === 'response').map(item => item.details),
-					activeActualModel: session.progressObs?.get().find(part => part.kind === 'usage')?.actualModelId,
-				};
-			};
-			assert.deepStrictEqual({ copilotCli: await footers('copilotcli'), other: await footers('claude') }, {
-				copilotCli: {
-					details: ['Copilot Fusion High • 15.5 credits', 'GPT-5.6 Sol • 15.5 credits', 'Copilot Fusion Max • 15.5 credits', 'Copilot Fusion High • 15.5 credits'],
-					activeActualModel: 'agent-host-copilot:gpt-5.6-sol',
-				},
-				other: {
-					details: ['GPT-5.6 Sol • 15.5 credits', 'GPT-5.6 Sol • 15.5 credits', 'GPT-5.6 Sol • 15.5 credits', 'GPT-5.6 Sol • 15.5 credits'],
-					activeActualModel: 'agent-host-copilot:gpt-5.6-sol',
-				},
-			});
-		});
 
-		test('Fusion response footers name the Fusion tier they ran as', async () => {
-			const footers = async () => {
-				const languageModels = new Map<string, ILanguageModelChatMetadata>([
-					['agent-host-copilot:auto', upcastPartial<ILanguageModelChatMetadata>({
-						name: 'Copilot Fusion', autoModelFusion: true,
-						configurationSchema: {
-							properties: {
-								tier: { type: 'string', enum: ['balance', 'hydrafusion', 'hydrafusion-max'], enumItemLabels: ['Standard', 'High', 'Max'] },
-							},
-						},
-						autoModelProviderTiers: true,
-					})],
-				]);
-				const { sessionHandler, agentHostService } = createContribution(disposables, { languageModels, provider: 'copilotcli' });
-				const sessionUri = AgentSession.uri('copilotcli', 'sess-fusion-footers');
-				const usage = { model: 'gpt-5.6-sol', inputTokens: 100, outputTokens: 20, _meta: { copilotUsage: { totalNanoAiu: 15_500_000_000 } } };
-				const message = (model: string) => ({ text: 'Fusion request', origin: { kind: MessageKind.User }, model: { id: model } } as const);
-				agentHostService.sessionStates.set(sessionUri.toString(), {
-					...createSessionState({
-						resource: sessionUri.toString(), provider: 'copilotcli', title: 'Test',
-						status: SessionStatus.Idle, createdAt: new Date().toISOString(), modifiedAt: new Date().toISOString(),
-					}),
-					lifecycle: SessionLifecycle.Ready,
-					turns: [
-						{ id: 'max', message: message('hydrafusion-max'), responseParts: [], usage, state: TurnState.Complete },
-						{ id: 'balance', message: message('hydrafusion'), responseParts: [], usage, state: TurnState.Complete },
-					],
-				});
-				const session = await sessionHandler.provideChatSessionContent(URI.from({ scheme: 'agent-host-copilot', path: '/sess-fusion-footers' }), CancellationToken.None);
-				disposables.add(toDisposable(() => session.dispose()));
-				return session.history.filter(item => item.type === 'response').map(item => item.details);
-			};
-			assert.deepStrictEqual(await footers(), ['Copilot Fusion Max • 15.5 credits', 'Copilot Fusion High • 15.5 credits']);
-		});
 
-		test('restored Copilot turns reporting the same bare model id are each attributed to the model they selected', async () => {
-			const { sessionHandler, agentHostService } = createContribution(disposables, { ...createClashingByokLanguageModelTestData('gpt-6-luna', 'gpt-6-luna'), provider: 'copilotcli' });
-			const sessionUri = AgentSession.uri('copilotcli', 'sess-byok-clash');
-			const turn = (id: string, model: string | undefined): Turn => ({
-				id, state: TurnState.Complete, responseParts: [], usage: { model: 'gpt-6-luna', inputTokens: 100 },
-				message: { text: id, origin: { kind: MessageKind.User }, ...(model ? { model: { id: model } } : {}) },
-			});
-			agentHostService.sessionStates.set(sessionUri.toString(), {
-				...createSessionState({
-					resource: sessionUri.toString(), provider: 'copilotcli', title: 'Test',
-					status: SessionStatus.Idle, createdAt: new Date().toISOString(), modifiedAt: new Date().toISOString(),
-				}),
-				lifecycle: SessionLifecycle.Ready,
-				turns: [turn('unselected', undefined), turn('host', 'gpt-6-luna'), turn('byok', 'openrouter/gpt-6-luna')],
-			});
-
-			const session = await sessionHandler.provideChatSessionContent(URI.from({ scheme: 'agent-host-copilot', path: '/sess-byok-clash' }), CancellationToken.None);
-			disposables.add(toDisposable(() => session.dispose()));
-
-			assert.deepStrictEqual(session.history.flatMap(item => item.type === 'response' ? [{
-				details: item.details, actualModelId: item.parts.find(part => part.kind === 'usage')?.actualModelId,
-			}] : []), [
-				{ details: 'Host Model', actualModelId: 'agent-host-copilot:gpt-6-luna' },
-				{ details: 'Host Model', actualModelId: 'agent-host-copilot:gpt-6-luna' },
-				{ details: 'OpenRouter/My Model', actualModelId: 'agent-host-copilot:openrouter/gpt-6-luna' },
-			]);
-		});
 
 		test('history requests get per-turn model selection from usage or message model', async () => {
 			const languageModels = new Map<string, ILanguageModelChatMetadata>([
@@ -17439,68 +16510,6 @@ suite('AgentHostChatContribution', () => {
 			}
 		});
 
-		test('names a subagent billed to an unpublished HydraFusion model as Copilot Fusion only for Copilot CLI', async () => {
-			const subagentModelName = async (provider: string) => {
-				const { sessionHandler, agentHostService } = createContribution(disposables, { languageModels: new Map(), provider });
-				const sessionUri = AgentSession.uri(provider, 'subagent-unpublished-fusion');
-				const defaultChatUri = buildDefaultChatUri(sessionUri.toString());
-				const childChatUri = buildSubagentChatUri(sessionUri.toString(), 'tc-subagent');
-				const summary = { resource: sessionUri.toString(), provider, title: 'Test', status: SessionStatus.Idle, createdAt: new Date().toISOString(), modifiedAt: new Date().toISOString() };
-				agentHostService.sessionStates.set(sessionUri.toString(), {
-					...createSessionState(summary),
-					lifecycle: SessionLifecycle.Ready,
-					defaultChat: defaultChatUri,
-					chats: [{
-						resource: childChatUri,
-						title: 'Research',
-						status: SessionStatus.InProgress,
-						modifiedAt: new Date().toISOString(),
-						origin: { kind: ChatOriginKind.Tool, chat: defaultChatUri, toolCallId: 'tc-subagent' },
-						interactivity: ChatInteractivity.ReadOnly,
-					}],
-					turns: [{
-						id: 'turn-1',
-						message: { text: 'research', origin: { kind: MessageKind.User } },
-						state: TurnState.Complete,
-						responseParts: [{
-							kind: ResponsePartKind.ToolCall,
-							toolCall: {
-								status: ToolCallStatus.Completed,
-								toolCallId: 'tc-subagent',
-								toolName: 'task',
-								displayName: 'Delegating task',
-								invocationMessage: 'Delegating task',
-								confirmed: ToolCallConfirmationReason.NotNeeded,
-								success: true,
-								content: [{ type: ToolResultContentType.Subagent, resource: buildSubagentSessionUri(sessionUri.toString(), 'tc-subagent'), title: 'Research' }],
-							},
-						}],
-						usage: undefined,
-					}],
-				} as SessionState);
-				agentHostService.sessionStates.set(childChatUri, {
-					...createSessionState({ ...summary, resource: childChatUri, title: 'Research' }),
-					lifecycle: SessionLifecycle.Ready,
-					turns: [],
-					activeTurn: {
-						id: 'child-turn-active',
-						startedAt: '2025-01-01T00:00:00.000Z',
-						message: { text: 'research', origin: { kind: MessageKind.User } },
-						responseParts: [],
-						usage: { model: 'hydrafusion' },
-					},
-				} as SessionState);
-				const chatSession = await sessionHandler.provideChatSessionContent(URI.from({ scheme: 'agent-host-copilot', path: '/subagent-unpublished-fusion' }), CancellationToken.None);
-				disposables.add(toDisposable(() => chatSession.dispose()));
-				const response = chatSession.history[1];
-				const toolPart = response?.type === 'response' ? response.parts[0] as IChatToolInvocation : undefined;
-				return toolPart?.toolSpecificData?.kind === 'subagent' ? toolPart.toolSpecificData.modelName : undefined;
-			};
-			assert.deepStrictEqual({ copilotCli: await subagentModelName('copilotcli'), other: await subagentModelName('claude') }, {
-				copilotCli: 'Copilot Fusion High',
-				other: 'hydrafusion',
-			});
-		});
 
 		test('restores failed subagent calls from the chat catalog when tool metadata was lost', async () => {
 			const byok = createByokLanguageModelTestData();
@@ -18555,57 +17564,6 @@ suite('AgentHostChatContribution', () => {
 			}));
 		}
 
-		for (const implicit of [false, true]) {
-			for (const { name, uri, dirty, text, expected } of [
-				{ name: 'untitled editor', uri: URI.from({ scheme: Schemas.untitled, path: '/Untitled-1' }), dirty: false, text: 'draft', expected: 'embedded' },
-				{ name: 'dirty saved editor', uri: URI.file('/workspace/test.ts'), dirty: true, text: 'edited but not saved', expected: 'embedded' },
-				{ name: 'clean saved editor', uri: URI.file('/workspace/test.ts'), dirty: false, text: 'saved', expected: 'resource' },
-				{ name: 'oversized untitled editor', uri: URI.from({ scheme: Schemas.untitled, path: '/Untitled-1' }), dirty: false, text: 'x'.repeat(1024 * 1024 + 1), expected: 'none' },
-				{ name: 'oversized dirty saved editor', uri: URI.file('/workspace/test.ts'), dirty: true, text: 'x'.repeat(1024 * 1024 + 1), expected: 'resource' },
-			]) {
-				test(`sandbox Copilot handles ${implicit ? 'implicit' : 'explicit'} ${name} attachments`, () => runWithFakedTimers({ useFakeTimers: true }, async () => {
-					const { instantiationService, agentHostService, chatAgentService, chatWidgetService, modelService, workingCopyService } = createTestServices(disposables);
-					const sessionType = 'remote-cloudsandbox_environment-one-copilot';
-					const sessionResource = URI.from({ scheme: sessionType, path: '/session-one' });
-					agentHostService.seedSessionMetadata(AgentSession.uri('ahp-session', 'session-one'), 'copilot');
-					const sessionHandler = disposables.add(instantiationService.createInstance(AgentHostSessionHandler, {
-						provider: 'copilot',
-						backendSessionScheme: 'ahp-session',
-						agentId: 'agent-host-copilot',
-						sessionType,
-						fullName: 'Copilot [Sandbox session title]',
-						description: 'Sandbox Copilot',
-						connection: agentHostService,
-						connectionAuthority: 'cloudsandbox_environment-one',
-					}));
-					modelService.setModelContent(uri, text);
-					workingCopyService.setDirty(uri, dirty);
-					if (implicit) {
-						chatWidgetService.setWidgetForSession(sessionResource, [
-							{ kind: 'implicit', id: 'vscode.implicit.file', name: 'test', isSelection: false, uri, value: uri },
-						]);
-					}
-					const { turnPromise, session, turnId, fire } = await startTurn(sessionHandler, agentHostService, chatAgentService, disposables, {
-						message: 'check this file',
-						sessionResource,
-						variables: { variables: implicit ? [] : [{ kind: 'file', id: 'v-file', name: 'test', value: uri }] },
-					});
-					fire({ type: 'chat/turnComplete', endedAt: '2025-01-01T00:00:00.000Z', session, turnId } as ChatAction);
-					await turnPromise;
-
-					const turnAction = agentHostService.turnActions[0].action as ITurnStartedAction;
-					assert.deepStrictEqual({ session, attachments: turnAction.message.attachments }, {
-						session: buildDefaultChatUri(AgentSession.uri('ahp-session', 'session-one').toString()),
-						attachments: expected === 'embedded'
-							? [{ type: MessageAttachmentKind.EmbeddedResource, label: 'test', displayKind: 'document', data: encodeBase64(VSBuffer.fromString(text)), contentType: 'text/plain' }]
-							: expected === 'resource'
-								? [{ type: MessageAttachmentKind.Resource, uri: uri.toString(), label: 'test', displayKind: 'document' }]
-								: undefined,
-					});
-				}));
-			}
-		}
-
 		test('file variable with file:// URI becomes file attachment', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
 			const { sessionHandler, agentHostService, chatAgentService } = createContribution(disposables);
 
@@ -18682,7 +17640,7 @@ suite('AgentHostChatContribution', () => {
 			]);
 		}));
 
-		for (const metadata of [undefined, { 'copilot.attachmentDetail': { type: 'terminal_selection' } }]) {
+		for (const metadata of [undefined, { 'vscode.attachmentDetail': { type: 'terminal_selection' } }]) {
 			test(`terminal selection becomes a model-readable attachment ${metadata ? 'with' : 'without'} metadata`, () => runWithFakedTimers({ useFakeTimers: true }, async () => {
 				const { sessionHandler, agentHostService, chatAgentService } = createContribution(disposables);
 				const selection = '$ echo hello\nhello';
@@ -18810,62 +17768,6 @@ suite('AgentHostChatContribution', () => {
 			]);
 		}));
 
-		test('local agent host Copilot CLI session reference becomes simple and trajectory attachments', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
-			const { sessionHandler, agentHostService, chatAgentService } = createContribution(disposables);
-			const sessionReference = URI.from({ scheme: 'agent-host-copilotcli', path: '/session-123' });
-			const trajectoryUri = URI.file('/home/test-user/.copilot/session-state/session-123/events.jsonl');
-
-			const { turnPromise, session, turnId, fire } = await startTurn(sessionHandler, agentHostService, chatAgentService, disposables, {
-				message: 'continue #review',
-				variables: {
-					variables: [
-						upcastPartial({
-							kind: 'sessionReference',
-							id: sessionReference.toString(),
-							name: 'Review session',
-							value: sessionReference,
-							range: { start: 9, endExclusive: 16 },
-							_meta: { source: 'test' },
-						}),
-					],
-				},
-			});
-			fire({ type: 'chat/turnComplete', endedAt: '2025-01-01T00:00:00.000Z', session, turnId } as ChatAction);
-			await turnPromise;
-
-			assert.strictEqual(agentHostService.turnActions.length, 1);
-			const turnAction = agentHostService.turnActions[0].action as ITurnStartedAction;
-			assert.deepStrictEqual(turnAction.message.attachments, [{
-				type: MessageAttachmentKind.Simple,
-				label: 'Review session',
-				modelRepresentation: toSessionReferenceModelRepresentation('Review session', sessionReference, trajectoryUri.fsPath),
-				displayKind: AgentHostSessionReferenceAttachmentDisplayKind,
-				range: {
-					start: { line: 0, character: 9 },
-					end: { line: 0, character: 16 },
-				},
-				_meta: {
-					source: 'test',
-					[AgentHostSessionReferenceAttachmentMetadataKey]: {
-						sessionResource: sessionReference.toString(),
-						sessionID: sessionReference.toString(),
-					},
-				},
-			}, {
-				type: MessageAttachmentKind.Resource,
-				uri: trajectoryUri.toString(),
-				label: 'Review session trajectory',
-				displayKind: AgentHostSessionReferenceTrajectoryAttachmentDisplayKind,
-				_meta: {
-					source: 'test',
-					[AgentHostSessionReferenceAttachmentMetadataKey]: {
-						sessionResource: sessionReference.toString(),
-						sessionID: sessionReference.toString(),
-					},
-				},
-			}]);
-		}));
-
 		test('chat reference variable entry becomes a chat attachment', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
 			const { sessionHandler, agentHostService, chatAgentService } = createContribution(disposables);
 			// The entry already holds the opaque backend chat URI, so send is pure
@@ -18942,88 +17844,6 @@ suite('AgentHostChatContribution', () => {
 			// the inline `#chat:` highlight is not lost on the next send.
 			const restored = messageAttachmentsToVariableData([outgoingAttachment], 'test', message)?.variables[0];
 			assert.deepStrictEqual(restored?.range, { start, endExclusive });
-		}));
-
-		test('extension host Copilot CLI session reference becomes simple and trajectory attachments', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
-			const { sessionHandler, agentHostService, chatAgentService } = createContribution(disposables);
-			const sessionReference = URI.from({ scheme: 'copilotcli', path: '/session-123' });
-			const trajectoryUri = URI.file('/home/test-user/.copilot/session-state/session-123/events.jsonl');
-
-			const { turnPromise, session, turnId, fire } = await startTurn(sessionHandler, agentHostService, chatAgentService, disposables, {
-				message: 'continue #review',
-				variables: {
-					variables: [
-						upcastPartial({
-							kind: 'sessionReference',
-							id: sessionReference.toString(),
-							name: 'Review session',
-							value: sessionReference,
-						}),
-					],
-				},
-			});
-			fire({ type: 'chat/turnComplete', endedAt: '2025-01-01T00:00:00.000Z', session, turnId } as ChatAction);
-			await turnPromise;
-
-			const turnAction = agentHostService.turnActions[0].action as ITurnStartedAction;
-			assert.deepStrictEqual(turnAction.message.attachments, [{
-				type: MessageAttachmentKind.Simple,
-				label: 'Review session',
-				modelRepresentation: toSessionReferenceModelRepresentation('Review session', sessionReference, trajectoryUri.fsPath),
-				displayKind: AgentHostSessionReferenceAttachmentDisplayKind,
-				_meta: {
-					[AgentHostSessionReferenceAttachmentMetadataKey]: {
-						sessionResource: sessionReference.toString(),
-						sessionID: sessionReference.toString(),
-					},
-				},
-			}, {
-				type: MessageAttachmentKind.Resource,
-				uri: trajectoryUri.toString(),
-				label: 'Review session trajectory',
-				displayKind: AgentHostSessionReferenceTrajectoryAttachmentDisplayKind,
-				_meta: {
-					[AgentHostSessionReferenceAttachmentMetadataKey]: {
-						sessionResource: sessionReference.toString(),
-						sessionID: sessionReference.toString(),
-					},
-				},
-			}]);
-		}));
-
-		test('remote agent host Copilot CLI session reference becomes simple and trajectory attachments', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
-			const { sessionHandler, agentHostService, chatAgentService } = createContribution(disposables, {
-				remoteAgentHostServiceOverride: {
-					connections: [upcastPartial({ address: 'remote.example', name: 'remote.example', clientId: 'remote-client', status: { kind: 'connected' }, defaultDirectory: '/home/remote-user' })],
-				},
-			});
-			const sessionReference = URI.from({ scheme: 'remote-remote.example-copilotcli', path: '/session-123' });
-			const trajectoryPath = '/home/remote-user/.copilot/session-state/session-123/events.jsonl';
-
-			const { turnPromise, session, turnId, fire } = await startTurn(sessionHandler, agentHostService, chatAgentService, disposables, {
-				message: 'continue #review',
-				variables: {
-					variables: [
-						upcastPartial({
-							kind: 'sessionReference',
-							id: sessionReference.toString(),
-							name: 'Remote review session',
-							value: sessionReference,
-						}),
-					],
-				},
-			});
-			fire({ type: 'chat/turnComplete', endedAt: '2025-01-01T00:00:00.000Z', session, turnId } as ChatAction);
-			await turnPromise;
-
-			const turnAction = agentHostService.turnActions[0].action as ITurnStartedAction;
-			const attachment = turnAction.message.attachments?.[0];
-			assert.strictEqual(attachment?.type, MessageAttachmentKind.Simple);
-			assert.strictEqual(attachment.modelRepresentation, toSessionReferenceModelRepresentation('Remote review session', sessionReference, trajectoryPath));
-			const trajectoryAttachment = turnAction.message.attachments?.[1];
-			assert.strictEqual(trajectoryAttachment?.type, MessageAttachmentKind.Resource);
-			assert.strictEqual(trajectoryAttachment.uri, URI.file(trajectoryPath).toString());
-			assert.strictEqual(trajectoryAttachment.displayKind, AgentHostSessionReferenceTrajectoryAttachmentDisplayKind);
 		}));
 
 		test('unsupported session reference variable is dropped', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
@@ -19445,8 +18265,8 @@ suite('AgentHostChatContribution', () => {
 			assert.strictEqual(turnAction.message.attachments, undefined);
 		}));
 
-		test('active editor implicit context for an untitled editor is inlined for the Copilot CLI backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
-			const { sessionHandler, agentHostService, chatAgentService, chatWidgetService, modelService } = createContribution(disposables, { provider: 'copilotcli' });
+		test('active editor implicit context for an untitled editor is inlined for the Codex backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
+			const { sessionHandler, agentHostService, chatAgentService, chatWidgetService, modelService } = createContribution(disposables, { provider: 'codex' });
 			const sessionResource = URI.from({ scheme: 'agent-host-copilot', path: '/copilot-implicit-untitled' });
 			const untitledUri = URI.from({ scheme: 'untitled', path: '/Untitled-1' });
 			modelService.setModelContent(untitledUri, 'console.log("draft")');
@@ -19468,8 +18288,8 @@ suite('AgentHostChatContribution', () => {
 			]);
 		}));
 
-		test('active editor implicit context for a dirty saved file is inlined for the Copilot CLI backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
-			const { sessionHandler, agentHostService, chatAgentService, chatWidgetService, modelService, workingCopyService } = createContribution(disposables, { provider: 'copilotcli' });
+		test('active editor implicit context for a dirty saved file is inlined for the Codex backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
+			const { sessionHandler, agentHostService, chatAgentService, chatWidgetService, modelService, workingCopyService } = createContribution(disposables, { provider: 'codex' });
 			const sessionResource = URI.from({ scheme: 'agent-host-copilot', path: '/copilot-implicit-dirty' });
 			const fileUri = URI.file('/workspace/foo.ts');
 			modelService.setModelContent(fileUri, 'edited but not saved');
@@ -19492,8 +18312,8 @@ suite('AgentHostChatContribution', () => {
 			]);
 		}));
 
-		test('active editor implicit selection in an unsaved editor preserves the selection range when inlined for the Copilot CLI backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
-			const { sessionHandler, agentHostService, chatAgentService, chatWidgetService, modelService, workingCopyService } = createContribution(disposables, { provider: 'copilotcli' });
+		test('active editor implicit selection in an unsaved editor preserves the selection range when inlined for the Codex backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
+			const { sessionHandler, agentHostService, chatAgentService, chatWidgetService, modelService, workingCopyService } = createContribution(disposables, { provider: 'codex' });
 			const sessionResource = URI.from({ scheme: 'agent-host-copilot', path: '/copilot-implicit-dirty-selection' });
 			const fileUri = URI.file('/workspace/foo.ts');
 			modelService.setModelContent(fileUri, 'first line\nsecond line\nthird line\nfourth line content');
@@ -19516,8 +18336,8 @@ suite('AgentHostChatContribution', () => {
 			]);
 		}));
 
-		test('active editor implicit context for a clean saved file is forwarded as a path for the Copilot CLI backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
-			const { sessionHandler, agentHostService, chatAgentService, chatWidgetService, modelService } = createContribution(disposables, { provider: 'copilotcli' });
+		test('active editor implicit context for a clean saved file is forwarded as a path for the Codex backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
+			const { sessionHandler, agentHostService, chatAgentService, chatWidgetService, modelService } = createContribution(disposables, { provider: 'codex' });
 			const sessionResource = URI.from({ scheme: 'agent-host-copilot', path: '/copilot-implicit-clean' });
 			const fileUri = URI.file('/workspace/foo.ts');
 			modelService.setModelContent(fileUri, 'saved content');
@@ -19539,8 +18359,8 @@ suite('AgentHostChatContribution', () => {
 			]);
 		}));
 
-		test('active editor implicit context over the size cap is dropped for an untitled editor on the Copilot CLI backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
-			const { sessionHandler, agentHostService, chatAgentService, chatWidgetService, modelService } = createContribution(disposables, { provider: 'copilotcli' });
+		test('active editor implicit context over the size cap is dropped for an untitled editor on the Codex backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
+			const { sessionHandler, agentHostService, chatAgentService, chatWidgetService, modelService } = createContribution(disposables, { provider: 'codex' });
 			const sessionResource = URI.from({ scheme: 'agent-host-copilot', path: '/copilot-implicit-untitled-toolarge' });
 			const untitledUri = URI.from({ scheme: 'untitled', path: '/Untitled-1' });
 			modelService.setModelContent(untitledUri, 'x'.repeat(1024 * 1024 + 1));
@@ -19560,8 +18380,8 @@ suite('AgentHostChatContribution', () => {
 			assert.strictEqual(turnAction.message.attachments, undefined);
 		}));
 
-		test('active editor implicit context over the size cap falls back to a path for a dirty saved file on the Copilot CLI backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
-			const { sessionHandler, agentHostService, chatAgentService, chatWidgetService, modelService, workingCopyService } = createContribution(disposables, { provider: 'copilotcli' });
+		test('active editor implicit context over the size cap falls back to a path for a dirty saved file on the Codex backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
+			const { sessionHandler, agentHostService, chatAgentService, chatWidgetService, modelService, workingCopyService } = createContribution(disposables, { provider: 'codex' });
 			const sessionResource = URI.from({ scheme: 'agent-host-copilot', path: '/copilot-implicit-dirty-toolarge' });
 			const fileUri = URI.file('/workspace/foo.ts');
 			modelService.setModelContent(fileUri, 'x'.repeat(1024 * 1024 + 1));
@@ -19606,8 +18426,8 @@ suite('AgentHostChatContribution', () => {
 			]);
 		}));
 
-		test('explicitly attached untitled editor is inlined for the Copilot CLI backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
-			const { sessionHandler, agentHostService, chatAgentService, modelService } = createContribution(disposables, { provider: 'copilotcli' });
+		test('explicitly attached untitled editor is inlined for the Codex backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
+			const { sessionHandler, agentHostService, chatAgentService, modelService } = createContribution(disposables, { provider: 'codex' });
 			const untitledUri = URI.from({ scheme: 'untitled', path: '/Untitled-1' });
 			modelService.setModelContent(untitledUri, 'console.log("draft")');
 
@@ -19629,8 +18449,8 @@ suite('AgentHostChatContribution', () => {
 			]);
 		}));
 
-		test('explicitly attached dirty saved file is inlined for the Copilot CLI backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
-			const { sessionHandler, agentHostService, chatAgentService, modelService, workingCopyService } = createContribution(disposables, { provider: 'copilotcli' });
+		test('explicitly attached dirty saved file is inlined for the Codex backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
+			const { sessionHandler, agentHostService, chatAgentService, modelService, workingCopyService } = createContribution(disposables, { provider: 'codex' });
 			const fileUri = URI.file('/workspace/foo.ts');
 			modelService.setModelContent(fileUri, 'edited but not saved');
 			workingCopyService.setDirty(fileUri, true);
@@ -19653,8 +18473,8 @@ suite('AgentHostChatContribution', () => {
 			]);
 		}));
 
-		test('explicitly attached clean saved file is forwarded as a path for the Copilot CLI backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
-			const { sessionHandler, agentHostService, chatAgentService, modelService } = createContribution(disposables, { provider: 'copilotcli' });
+		test('explicitly attached clean saved file is forwarded as a path for the Codex backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
+			const { sessionHandler, agentHostService, chatAgentService, modelService } = createContribution(disposables, { provider: 'codex' });
 			const fileUri = URI.file('/workspace/foo.ts');
 			modelService.setModelContent(fileUri, 'saved content');
 
@@ -19676,8 +18496,8 @@ suite('AgentHostChatContribution', () => {
 			]);
 		}));
 
-		test('explicitly attached unsaved file is not duplicated by the active editor for the Copilot CLI backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
-			const { sessionHandler, agentHostService, chatAgentService, chatWidgetService, modelService, workingCopyService } = createContribution(disposables, { provider: 'copilotcli' });
+		test('explicitly attached unsaved file is not duplicated by the active editor for the Codex backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
+			const { sessionHandler, agentHostService, chatAgentService, chatWidgetService, modelService, workingCopyService } = createContribution(disposables, { provider: 'codex' });
 			const sessionResource = URI.from({ scheme: 'agent-host-copilot', path: '/copilot-explicit-implicit-dedup' });
 			const fileUri = URI.file('/workspace/foo.ts');
 			modelService.setModelContent(fileUri, 'edited but not saved');
@@ -19705,7 +18525,7 @@ suite('AgentHostChatContribution', () => {
 			]);
 		}));
 
-		for (const provider of ['copilotcli', 'copilot', 'codex']) {
+		for (const provider of ['codex']) {
 			test(`inlined unsaved attachment preserves _meta and selection for ${provider}`, () => runWithFakedTimers({ useFakeTimers: true }, async () => {
 				const { sessionHandler, agentHostService, chatAgentService, modelService, workingCopyService } = createContribution(disposables, { provider });
 				const fileUri = URI.file('/workspace/foo.ts');
@@ -19767,8 +18587,8 @@ suite('AgentHostChatContribution', () => {
 			}
 		}
 
-		test('dirty non-file resource that cannot be inlined is dropped for the Copilot CLI backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
-			const { sessionHandler, agentHostService, chatAgentService, workingCopyService } = createContribution(disposables, { provider: 'copilotcli' });
+		test('dirty non-file resource that cannot be inlined is dropped for the Codex backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
+			const { sessionHandler, agentHostService, chatAgentService, workingCopyService } = createContribution(disposables, { provider: 'codex' });
 			// A dirty resource with no loaded text model (e.g. a notebook cell or remote URI) can't be inlined; for the
 			// CLI a non-file path is unreadable, so it must be dropped rather than forwarded as a broken path.
 			const remoteUri = URI.from({ scheme: 'vscode-remote', authority: 'ssh-remote+host', path: '/remote/foo.ts' });
@@ -21433,56 +20253,6 @@ suite('AgentHostChatContribution', () => {
 				},
 			};
 		}
-
-		test('reconnects to a pending Copilot host plan review and responds on the advertised chat', async () => {
-			const { sessionHandler, agentHostService } = createContribution(disposables, { backendSessionScheme: 'unused-allocation-scheme' });
-			const sessionUri = URI.parse('ahp-session:/opaque-plan-session');
-			const chatUri = 'ahp-chat:/host-chosen-plan-chat';
-			const state = makeSessionStateWithActiveTurn(sessionUri.toString());
-			agentHostService.seedSessionMetadata(sessionUri, 'copilot');
-			agentHostService.sessionStates.set(sessionUri.toString(), {
-				...state,
-				defaultChat: chatUri,
-				chats: [{ resource: chatUri, title: state.title, status: SessionStatus.InputNeeded, modifiedAt: '2025-01-01T00:00:00.000Z', origin: { kind: ChatOriginKind.User } }],
-				activeTurn: {
-					...state.activeTurn!,
-					responseParts: [{
-						kind: ResponsePartKind.InputRequest,
-						request: {
-							id: 'opaque-plan-request',
-							message: '# Plan after reconnect',
-							questions: [
-								{ id: 'selectedAction', kind: ChatInputQuestionKind.SingleSelect, message: 'Choose an action', required: true, options: [{ id: 'exit_only', label: 'exit_only' }] },
-								{ id: 'feedback', kind: ChatInputQuestionKind.Text, message: 'Optional feedback' },
-							],
-						},
-					}],
-				},
-			});
-			const session = await sessionHandler.provideChatSessionContent(URI.parse('agent-host-copilot:/opaque-plan-session'), CancellationToken.None);
-			disposables.add(toDisposable(() => session.dispose()));
-			const review = session.progressObs?.get().find(part => part.kind === 'planReview');
-			assert.ok(review instanceof ChatPlanReviewData);
-			agentHostService.dispatchedActions.length = 0;
-			await review.completion.complete({ rejected: false, actionId: 'exit_only' });
-			assert.deepStrictEqual({
-				content: review.content,
-				actions: review.actions.map(action => ({ id: action.id, label: action.label })),
-				completions: agentHostService.dispatchedActions.filter(entry => entry.action.type === ActionType.ChatInputCompleted).map(entry => ({ channel: entry.channel.toString(), action: entry.action })),
-			}, {
-				content: '# Plan after reconnect',
-				actions: [{ id: 'exit_only', label: 'Approve Plan Only' }],
-				completions: [{
-					channel: chatUri,
-					action: {
-						type: ActionType.ChatInputCompleted,
-						requestId: 'opaque-plan-request',
-						response: ChatInputResponseKind.Accept,
-						answers: { selectedAction: { state: ChatInputAnswerState.Submitted, value: { kind: ChatInputAnswerValueKind.Selected, value: 'exit_only' } } },
-					},
-				}],
-			});
-		});
 
 		test('reconnects to an empty MCP form confirmation on the advertised chat', async () => {
 			const { sessionHandler, agentHostService } = createContribution(disposables, { backendSessionScheme: 'unused-allocation-scheme' });
@@ -24907,45 +23677,6 @@ suite('AgentHostChatContribution', () => {
 			assert.deepStrictEqual(content.history.map(item => item.type), ['request', 'response']);
 		});
 
-		test('keeps virtual working directories unchanged only for local Copilot CLI editor sessions', async () => {
-			const workingDirectory = URI.parse('vscode-vfs://github/microsoft/vscode?ref=main');
-			const results = [];
-			for (const kind of agentHostConnectionKinds) {
-				const directories: (string[] | undefined)[] = [];
-				for (const { provider, isSessionsWindow } of [
-					{ provider: 'copilotcli', isSessionsWindow: false },
-					{ provider: 'claude', isSessionsWindow: false },
-					{ provider: 'copilotcli', isSessionsWindow: true },
-				]) {
-					const { instantiationService, agentHostService, chatAgentService } = createTestServices(disposables, { resolve: () => workingDirectory });
-					instantiationService.stub(IWorkbenchEnvironmentService, { isSessionsWindow });
-					agentHostService.resourceUris = kind.resourceUris;
-					agentHostService.clientConnectionKind = kind.name === 'local' ? AgentHostClientConnectionKind.Local : AgentHostClientConnectionKind.DirectWebSocket;
-					agentHostService.setInitializeResult({ defaultDirectory: 'file:///workspaces/vscode' });
-					const agentId = `agent-host-${provider}`;
-					const sessionHandler = disposables.add(instantiationService.createInstance(AgentHostSessionHandler, {
-						provider,
-						agentId,
-						sessionType: agentId,
-						fullName: provider,
-						description: 'test',
-						connection: agentHostService,
-						connectionAuthority: kind.name === 'local' ? LOCAL_AGENT_HOST_AUTHORITY : 'remote-test',
-					}));
-					const { turnPromise, session, turnId, fire } = await startTurn(sessionHandler, agentHostService, chatAgentService, disposables, { agentId });
-					fire({ type: 'chat/turnComplete', endedAt: '2025-01-01T00:00:00.000Z', session, turnId } as ChatAction);
-					await turnPromise;
-					directories.push(agentHostService.createSessionCalls.at(-1)?.workingDirectories?.map(directory => directory.toString()));
-				}
-				results.push({ connection: kind.name, directories });
-			}
-			assert.deepStrictEqual(results, [
-				{ connection: 'local', directories: [[workingDirectory.toString()], undefined, undefined] },
-				{ connection: 'remote agent host', directories: [undefined, undefined, undefined] },
-				{ connection: 'editor remote', directories: [undefined, undefined, undefined] },
-				{ connection: 'strict', directories: [undefined, undefined, undefined] },
-			]);
-		});
 
 		test('drops a working directory the host cannot address, letting it choose its own', async () => {
 			// The workspace is the remote repo, but the agent runs against the local checkout.
@@ -27519,53 +26250,6 @@ suite('AgentHostChatContribution', () => {
 			assert.deepStrictEqual(agentHostService.authenticateCalls.map(call => call.resource), [a.resource, c.resource]);
 		});
 
-		([undefined, 'github', 'm365'] as const).forEach(remembered => test(`an unnamed Copilot service is not sent once the host names several services, and the remembered one is (${remembered ?? 'none'} remembered)`, async () => {
-			const services = [...copilotEntraResources].map(([audience, resource]): ProtectedResourceMetadata => ({
-				resource,
-				resource_name: `Service ${audience}`,
-				authorization_servers: [copilotEntraAuthorizationServer],
-				scopes_supported: [`${audience}/.default`],
-				required: false,
-			}));
-			const discovery: ProtectedResourceMetadata = {
-				resource: copilotEntraDiscoveryResource,
-				authorization_servers: [copilotEntraAuthorizationServer],
-				scopes_supported: ['User.Read'],
-				required: false,
-			};
-			// The round that went stale holds the challenge for a service that is not the remembered one.
-			const { resource_name, ...unnamed } = services.find(service => copilotServiceForResource(service.resource) !== remembered)!;
-			const microsoftAuthService: Partial<IAuthenticationService> = {
-				onDidChangeSessions: Event.None,
-				getOrActivateProviderIdForServer: async () => 'microsoft',
-				getSessions: (async (_providerId: string, scopes?: ReadonlyArray<string>) => [{
-					id: 'selected',
-					account: { id: 'selected', label: 'Selected' },
-					scopes: scopes ? [...scopes] : [],
-					accessToken: `token-${scopes?.join(',')}`,
-				}]) as unknown as IAuthenticationService['getSessions'],
-			};
-			const { agentHostService } = createContribution(disposables, {
-				authServiceOverride: microsoftAuthService,
-				defaultAccountOverride: {
-					currentDefaultAccount: { authenticationProvider: { id: 'microsoft', name: 'Microsoft', enterprise: false }, sessionId: 'selected', accountName: 'Selected', enterprise: false, copilotService: remembered },
-				},
-			});
-			const gates = holdSends(agentHostService, discovery);
-
-			agentHostService.setRootState({ agents: agentsWith(discovery, unnamed), activeSessions: 0 });
-			await timeout(0);
-			agentHostService.setRootState({ agents: agentsWith(discovery, ...services), activeSessions: 0 });
-			await timeout(0);
-			gates.get(discovery.resource)!.complete();
-			await timeout(0);
-
-			assert.deepStrictEqual(agentHostService.authenticateCalls.map(call => call.resource), [
-				discovery.resource,
-				...services.filter(service => copilotServiceForResource(service.resource) === remembered).map(service => service.resource),
-			]);
-		}));
-
 		test('an equal list republished during a round sends every credential once', async () => {
 			const { agentHostService } = createContribution(disposables, { authServiceOverride: tokenAuthService({ current: 'tok-1' }) });
 			const [a, b] = ['a', 'b'].map(roundResource);
@@ -27733,8 +26417,15 @@ suite('AgentHostChatContribution', () => {
 
 		test('prompts once and forwards after a second completed same-token challenge', async () => {
 			const tokenRef = { current: 'tok-1' };
-			const { instantiationService, agentHostService, commandService } = createTestServices(disposables, undefined, tokenAuthService(tokenRef));
-			commandService.result = { success: true, dialogSkipped: false };
+			const { instantiationService, agentHostService } = createTestServices(disposables, undefined, tokenAuthService(tokenRef));
+			let signInCalls = 0;
+			instantiationService.stub(IDefaultAccountService, 'signIn', async () => {
+				signInCalls++;
+				return {
+					authenticationProvider: { id: 'github', name: 'GitHub', enterprise: false },
+					accountName: 'Account', sessionId: 'session', enterprise: false,
+				};
+			});
 			disposables.add(instantiationService.createInstance(AgentHostContribution));
 			const sessionResource: ProtectedResourceMetadata = {
 				resource: 'https://api.github.com/session',
@@ -27748,10 +26439,10 @@ suite('AgentHostChatContribution', () => {
 			await timeout(0);
 
 			assert.deepStrictEqual({
-				commandCalls: commandService.calls.length,
+				signInCalls,
 				authenticateCalls: agentHostService.authenticateCalls,
 			}, {
-				commandCalls: 1,
+				signInCalls: 1,
 				authenticateCalls: [
 					{ resource: 'https://api.github.com/session', scopes: ['session:read'], token: 'tok-1' },
 					{ resource: 'https://api.github.com/session', scopes: ['session:read'], token: 'tok-1' },
@@ -27795,7 +26486,7 @@ suite('AgentHostChatContribution', () => {
 
 		test('forwards and records the post-sign-in token when authentication repopulates the cache during setup', async () => {
 			const tokenRef = { current: 'tok-1' };
-			const { instantiationService, agentHostService, commandService } = createTestServices(disposables, undefined, tokenAuthService(tokenRef));
+			const { instantiationService, agentHostService } = createTestServices(disposables, undefined, tokenAuthService(tokenRef));
 			const contribution = disposables.add(instantiationService.createInstance(AgentHostContribution));
 			const sessionResource: ProtectedResourceMetadata = {
 				resource: 'https://api.github.com/session',
@@ -27803,7 +26494,7 @@ suite('AgentHostChatContribution', () => {
 				scopes_supported: ['session:read'],
 			};
 			let promptCount = 0;
-			commandService.executeCommand = async <R>() => {
+			instantiationService.stub(IDefaultAccountService, 'signIn', async () => {
 				promptCount++;
 				tokenRef.current = 'tok-2';
 				await (contribution as unknown as { readonly _authTokenCache: AgentHostAuthTokenCache })._authTokenCache.authenticate(
@@ -27812,8 +26503,11 @@ suite('AgentHostChatContribution', () => {
 					tokenRef.current,
 					() => agentHostService.authenticate({ resource: sessionResource.resource, scopes: sessionResource.scopes_supported, token: tokenRef.current }),
 				);
-				return { success: true, dialogSkipped: false } as R;
-			};
+				return {
+					authenticationProvider: { id: 'github', name: 'GitHub', enterprise: false },
+					accountName: 'Account', sessionId: 'session', enterprise: false,
+				};
+			});
 
 			agentHostService.fireNotification(authRequiredNotification(sessionResource, AuthRequiredReason.Expired));
 			await timeout(0);
@@ -27867,8 +26561,12 @@ suite('AgentHostChatContribution', () => {
 
 		test('does not claim or retry a dismissed interactive authentication', async () => {
 			const tokenRef = { current: 'tok-1' };
-			const { instantiationService, agentHostService, commandService } = createTestServices(disposables, undefined, tokenAuthService(tokenRef));
-			commandService.result = undefined;
+			const { instantiationService, agentHostService } = createTestServices(disposables, undefined, tokenAuthService(tokenRef));
+			let signInCalls = 0;
+			instantiationService.stub(IDefaultAccountService, 'signIn', async () => {
+				signInCalls++;
+				return null;
+			});
 			disposables.add(instantiationService.createInstance(AgentHostContribution));
 			const sessionResource: ProtectedResourceMetadata = {
 				resource: 'https://api.github.com/session',
@@ -27884,10 +26582,10 @@ suite('AgentHostChatContribution', () => {
 			await timeout(0);
 
 			assert.deepStrictEqual({
-				commandCalls: commandService.calls.length,
+				signInCalls,
 				authenticateCalls: agentHostService.authenticateCalls,
 			}, {
-				commandCalls: 1,
+				signInCalls: 1,
 				authenticateCalls: [{ resource: 'https://api.github.com/session', scopes: ['session:read'], token: 'tok-1' }],
 			});
 		});
@@ -27978,8 +26676,12 @@ suite('AgentHostChatContribution', () => {
 				getOrActivateProviderIdForServer: async () => 'github',
 				getSessions: (async () => []) as IAuthenticationService['getSessions'],
 			};
-			const { instantiationService, agentHostService, chatAgentService, commandService } = createTestServices(disposables, undefined, authService);
-			commandService.result = { success: false, dialogSkipped: false, error: new Error('Bad credentials') };
+			const { instantiationService, agentHostService, chatAgentService } = createTestServices(disposables, undefined, authService);
+			const signInScopes: (readonly string[] | undefined)[] = [];
+			instantiationService.stub(IDefaultAccountService, 'signIn', async (options?: Parameters<IDefaultAccountService['signIn']>[0]) => {
+				signInScopes.push(options?.additionalScopes);
+				throw new Error('Bad credentials');
+			});
 			disposables.add(instantiationService.createInstance(AgentHostContribution));
 			agentHostService.setRootState({ agents: protectedAgents(), activeSessions: 0 });
 			await timeout(0);
@@ -28000,20 +26702,10 @@ suite('AgentHostChatContribution', () => {
 			);
 
 			assert.deepStrictEqual({
-				commandCalls: commandService.calls,
+				signInScopes,
 				turnActions: agentHostService.turnActions,
 			}, {
-				commandCalls: [{
-					commandId: CHAT_SETUP_ACTION_ID,
-					args: [undefined, {
-						telemetrySource: 'agentHost',
-						forceSignInDialog: true,
-						additionalScopes: ['read:user'],
-						dialogTitle: 'Sign in to use GitHub Copilot',
-						disableChatViewReveal: true,
-						returnResult: true,
-					}],
-				}],
+				signInScopes: [['read:user']],
 				turnActions: [],
 			});
 		});

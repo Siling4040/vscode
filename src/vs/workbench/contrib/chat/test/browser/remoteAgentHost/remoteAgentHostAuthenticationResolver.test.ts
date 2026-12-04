@@ -11,7 +11,6 @@ import { mock } from '../../../../../../base/test/common/mock.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../../base/test/common/utils.js';
 import { URI } from '../../../../../../base/common/uri.js';
 import { AgentHostAuthenticationPendingError } from '../../../../../../platform/agentHost/common/agentHostAdvertisedAuthentication.js';
-import { copilotEntraAuthorizationServer, copilotEntraDiscoveryResource } from '../../../../../../platform/agentHost/common/copilotEntraAuthentication.js';
 import { readAgentEntitlementHint } from '../../../../../../platform/agentHost/common/meta/agentEntitlementHintMeta.js';
 import type { AgentInfo } from '../../../../../../platform/agentHost/common/state/sessionState.js';
 import { IConfigurationService } from '../../../../../../platform/configuration/common/configuration.js';
@@ -25,6 +24,9 @@ import { IExtensionService } from '../../../../../services/extensions/common/ext
 import { authenticateProtectedResources } from '../../../browser/agentSessions/agentHost/agentHostAuth.js';
 import { RemoteAgentHostAuthenticationResolver } from '../../../browser/remoteAgentHost/remoteAgentHostAuthenticationResolver.js';
 import { IRemoteAgentHostConnectionCustomizationService } from '../../../browser/remoteAgentHost/remoteAgentHostConnectionCustomization.js';
+
+const microsoftAuthorizationServer = 'https://login.microsoftonline.com/organizations';
+const microsoftDiscoveryResource = 'https://graph.microsoft.com';
 
 suite('RemoteAgentHostAuthenticationResolver', () => {
 	const store = ensureNoDisposablesAreLeakedInTestSuite();
@@ -109,7 +111,7 @@ suite('RemoteAgentHostAuthenticationResolver', () => {
 	test('acquires initial Microsoft scopes from ordinary advertised resources without a private capability', async () => {
 		const { resolver, instantiationService, extensions, state } = fixture({ providerId: 'microsoft', accountOnlyEnumeration: true });
 		await extensions.complete(true);
-		const microsoft = { ...session, scopes: ['User.Read'], authorizationServer: URI.parse(copilotEntraAuthorizationServer) };
+		const microsoft = { ...session, scopes: ['User.Read'], authorizationServer: URI.parse(microsoftAuthorizationServer) };
 		state.sessions = [microsoft];
 		instantiationService.stub(IDefaultAccountService, {
 			currentDefaultAccount: {
@@ -119,7 +121,7 @@ suite('RemoteAgentHostAuthenticationResolver', () => {
 		});
 		const advertised = [{
 			provider: 'conforming-host', displayName: 'Provider', description: '', models: [],
-			protectedResources: [{ resource: copilotEntraDiscoveryResource, authorization_servers: [copilotEntraAuthorizationServer], scopes_supported: ['User.Read'] }],
+			protectedResources: [{ resource: microsoftDiscoveryResource, authorization_servers: [microsoftAuthorizationServer], scopes_supported: ['User.Read'] }],
 		}];
 		const requests = await resolver.resolve(advertised);
 		assert.deepStrictEqual({

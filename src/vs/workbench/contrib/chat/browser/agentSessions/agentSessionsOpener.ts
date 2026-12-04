@@ -4,8 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { IDisposable } from '../../../../../base/common/lifecycle.js';
-import { AgentSessionStatus, IAgentSession, isLocalAgentSessionItem } from './agentSessionsModel.js';
-import { getAgentSessionProviderIcon, getAgentSessionProviderName } from './agentSessions.js';
+import { IAgentSession, isLocalAgentSessionItem } from './agentSessionsModel.js';
 import { ServicesAccessor } from '../../../../../editor/browser/editorExtensions.js';
 import { IChatEditorOptions } from '../widgetHosts/editor/chatEditor.js';
 import { ChatViewPaneTarget, IChatWidget, IChatWidgetService, isIChatViewViewContext } from '../chat.js';
@@ -23,13 +22,7 @@ import { toErrorMessage } from '../../../../../base/common/errorMessage.js';
 import { ILogService } from '../../../../../platform/log/common/log.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { IAgentSessionsService } from './agentSessionsService.js';
-import { IAgentHostConnectionsService } from '../../../../../platform/agentHost/common/agentHostConnectionsService.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
-import { ITelemetryService } from '../../../../../platform/telemetry/common/telemetry.js';
-import { IProgressService, ProgressLocation } from '../../../../../platform/progress/common/progress.js';
-import { migratedCopilotCliResource } from '../copilotCliEventsUri.js';
-import { adoptLegacyCopilotCliResource, canOpenLegacyCopilotCliResource, LEGACY_MIGRATION_OPEN_TIMEOUT_MS, reportLegacyMigrationOpen } from './agentHost/agentHostLegacyMigration.js';
-import { SESSION_META_EHCLI_ADOPTABLE_KEY } from '../../../../../platform/agentHost/common/state/sessionState.js';
 
 //#region Session Opener Registry
 
@@ -66,125 +59,9 @@ export const sessionOpenerRegistry = new SessionOpenerRegistry();
 
 //#endregion
 
-/**
- * The agent-host session a legacy chat was just migrated into is not in the list
- * until its provider is refreshed, so a lookup straight after adoption misses and
- * the caller would fall back to opening the legacy session it just migrated away
- * from. Refresh that one provider and look again.
- */
-async function resolveMigratedSession(agentSessionsService: IAgentSessionsService, migrated: URI, onError?: (error: unknown) => void): Promise<IAgentSession | undefined> {
-	const existing = agentSessionsService.getSession(migrated);
-	if (existing) {
-		return existing;
-	}
-	await agentSessionsService.model.resolve(getChatSessionType(migrated), onError);
-	return agentSessionsService.getSession(migrated);
-}
-
-/**
- * For an explicit open, redirect a superseded legacy resource to its adopted twin and
- * return the migrated session to open in its place (or `undefined` to open the original).
- *
- * Migration is invisible to the user — they always just open "their chat". So the whole
- * adopt-and-surface step runs under a subtle status-bar progress hint and a generous
- * budget, which keeps the *same* session opening in place instead of ever swapping in the
- * pre-migration view. A declined/external session resolves quickly, so only a still-warming
- * host actually waits.
- */
-async function resolveMigratedSessionForOpen(accessor: ServicesAccessor, resource: URI): Promise<IAgentSession | undefined> {
-	// Only a superseded legacy resource can redirect; skip the progress wrapper for every
-	// normal open so they stay overhead-free.
-	const twin = migratedCopilotCliResource(resource);
-	if (!twin) {
-		return undefined;
-	}
-
-	const logService = accessor.get(ILogService);
-	const agentSessionsService = accessor.get(IAgentSessionsService);
-	const telemetryService = accessor.get(ITelemetryService);
-	const connection = accessor.get(IAgentHostConnectionsService).ambientConnection;
-
-	// External sessions (origin "other") are never migrated — the host declines
-	// to adopt them. But discovery still surfaces them under their agent-host
-	// twin, so once surfaced we open that twin directly and skip the adopt probe
-	// entirely (it would waste a round-trip only to be declined, and the EH
-	// resource can no longer be resolved once the extension provider is retired).
-	// A still-adoptable session carries the marker and must keep migrating.
-	// External sessions (origin "other") are never migrated — the host declines
-	// to adopt them. But discovery still surfaces them under their agent-host
-	// twin, so once surfaced we open that twin directly and skip the adopt probe
-	// entirely (it would waste a round-trip only to be declined, and the EH
-	// resource can no longer be resolved once the extension provider is retired).
-	// A still-adoptable session carries the marker and must keep migrating.
-	const surfacedTwin = agentSessionsService.getSession(twin);
-	if (surfacedTwin && !surfacedTwin.metadata?.[SESSION_META_EHCLI_ADOPTABLE_KEY]) {
-		return surfacedTwin;
-	}
-
-	return accessor.get(IProgressService).withProgress(
-		{ location: ProgressLocation.Window, title: localize('chat.openingSession', "Opening chat…") },
-		async () => {
-			const migrated = await adoptLegacyCopilotCliResource(connection, resource, logService, telemetryService, 'open', LEGACY_MIGRATION_OPEN_TIMEOUT_MS);
-			if (!migrated) {
-				// Not adopted. This also covers timeout/failure/no-connection, so
-				// re-check the marker on the refreshed result: only an external
-				// (or already-adopted) twin opens as-is while the legacy provider
-				// still lists the original resource; once the legacy session is
-				// absent (extension provider retired), redirect to the twin.
-				const fallback = await resolveMigratedSession(agentSessionsService, twin);
-				return fallback && (!fallback.metadata?.[SESSION_META_EHCLI_ADOPTABLE_KEY] || !agentSessionsService.getSession(resource)) ? fallback : undefined;
-			}
-			let surfaced: IAgentSession | undefined;
-			let resolveError: unknown;
-			try {
-				surfaced = await resolveMigratedSession(agentSessionsService, migrated, error => resolveError ??= error);
-			} catch (error) {
-				reportLegacyMigrationOpen(telemetryService, 'open', migrated, false, error);
-				throw error;
-			}
-			reportLegacyMigrationOpen(telemetryService, 'open', migrated, !!surfaced, resolveError);
-			if (!surfaced) {
-				logService.warn(`[AgentHost] migrated ${resource.toString()} to ${migrated.toString()} but it is not in this window's list after refreshing provider '${getChatSessionType(migrated)}'; opening the legacy session instead.`);
-			}
-			return surfaced;
-		},
-	);
-}
-
-function createFallbackAgentSession(resource: URI): IAgentSession {
-	const providerType = getChatSessionType(resource);
-	return {
-		resource,
-		providerType,
-		providerLabel: getAgentSessionProviderName(providerType),
-		icon: getAgentSessionProviderIcon(providerType),
-		label: resource.path.replace(/^\//, ''),
-		timing: { created: Date.now(), lastRequestStarted: undefined, lastRequestEnded: undefined },
-		status: AgentSessionStatus.Completed,
-		isArchived: () => false,
-		setArchived: () => { },
-		isPinned: () => false,
-		setPinned: () => { },
-		isRead: () => true,
-		isMarkedUnread: () => false,
-		setRead: () => { },
-	};
-}
-
 export async function openSessionByResource(accessor: ServicesAccessor, resource: URI, openOptions?: ISessionOpenOptions): Promise<IChatWidget | undefined> {
 	const instantiationService = accessor.get(IInstantiationService);
 	const logService = accessor.get(ILogService);
-	const chatSessionsService = accessor.get(IChatSessionsService);
-
-	const twin = migratedCopilotCliResource(resource);
-	// A superseded legacy resource is redirected (and adopted) before anything
-	// looks it up, so opening by URI migrates instead of reaching the old provider.
-	const migratedSession = await resolveMigratedSessionForOpen(accessor, resource);
-	if (migratedSession) {
-		resource = migratedSession.resource;
-	} else if (twin && (!instantiationService.invokeFunction(accessor => accessor.get(IAgentSessionsService).getSession(resource)) || !await canOpenLegacyCopilotCliResource(chatSessionsService, resource))) {
-		resource = twin;
-	}
 
 	for (const participant of sessionOpenerRegistry.getParticipants()) {
 		if (!participant.handleOpenSessionResource) {
@@ -201,14 +78,12 @@ export async function openSessionByResource(accessor: ServicesAccessor, resource
 		}
 	}
 
-	const session = migratedSession
-		?? instantiationService.invokeFunction(accessor => accessor.get(IAgentSessionsService).getSession(resource))
-		?? (twin && resource === twin ? createFallbackAgentSession(twin) : undefined);
+	const session = instantiationService.invokeFunction(accessor => accessor.get(IAgentSessionsService).getSession(resource));
 	if (!session) {
 		throw new Error(`Chat session not found: ${resource.toString()}`);
 	}
 
-	return instantiationService.invokeFunction(openSession, session, openOptions, /* alreadyResolved */ true);
+	return instantiationService.invokeFunction(openSession, session, openOptions);
 }
 
 /**
@@ -221,25 +96,11 @@ export function shouldRevealSessionEditor(chatWidgetService: IChatWidgetService,
 	return !existingWidget || !isIChatViewViewContext(existingWidget.viewContext);
 }
 
-export async function openSession(accessor: ServicesAccessor, session: IAgentSession, openOptions?: ISessionOpenOptions, alreadyResolved?: boolean): Promise<IChatWidget | undefined> {
+export async function openSession(accessor: ServicesAccessor, session: IAgentSession, openOptions?: ISessionOpenOptions): Promise<IChatWidget | undefined> {
 	const instantiationService = accessor.get(IInstantiationService);
 	const logService = accessor.get(ILogService);
-	const chatSessionsService = accessor.get(IChatSessionsService);
 
 	logService.trace(`[AgentSessions] openSession start: ${session.resource.toString()}`);
-
-	// List and picker clicks arrive here with a resolved session, so the redirect
-	// has to happen on this path too or those opens never migrate. A no-op for
-	// anything that is not a superseded legacy resource.
-	if (!alreadyResolved) {
-		const twin = migratedCopilotCliResource(session.resource);
-		const migratedSession = await resolveMigratedSessionForOpen(accessor, session.resource);
-		if (migratedSession) {
-			session = migratedSession;
-		} else if (twin && !await canOpenLegacyCopilotCliResource(chatSessionsService, session.resource)) {
-			session = { ...session, resource: twin, providerType: getChatSessionType(twin) };
-		}
-	}
 
 	// First, give registered participants a chance to handle the session
 	for (const participant of sessionOpenerRegistry.getParticipants()) {

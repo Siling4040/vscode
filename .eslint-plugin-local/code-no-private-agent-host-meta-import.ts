@@ -9,7 +9,7 @@ import { createImportRuleListener } from './utils.ts';
 
 const metadataDirectory = 'src/vs/platform/agentHost/common/meta';
 const metadataPathPattern = new RegExp(`(?:^|/)${metadataDirectory}/(.*)$`);
-const privateDirectories = new Set(['copilotd', 'vscode']);
+const privateDirectories = new Set(['vscode']);
 const repositoryRoot = normalizePath(`${import.meta.dirname}/..`);
 
 function normalizePath(value: string): string {
@@ -42,7 +42,6 @@ export default new class NoPrivateAgentHostMetaImport implements CreateRule {
 
 		// Raw parsing/vector tests and the schema generator exercise the private wire format.
 		if (/(?:^|\/)test\//.test(relativeFilename)
-			|| relativeFilename === 'build/agentHost/generateCopilotMetadata.ts'
 			|| (importerMetadataPath !== undefined && !importerMetadataPath.includes('/') && importerMetadataPath.endsWith('.ts'))) {
 			return {};
 		}

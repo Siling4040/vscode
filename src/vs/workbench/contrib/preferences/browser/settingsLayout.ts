@@ -279,7 +279,6 @@ export const tocData: ITOCEntry<string> = {
 					label: localize('chatMiscellaneous', "Miscellaneous"),
 					settings: [
 						ChatAIDisabledSettingId,
-						'chat.allowAnonymousAccess'
 					]
 				},
 			]

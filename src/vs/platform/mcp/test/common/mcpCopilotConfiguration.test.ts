@@ -4,10 +4,8 @@
  *--------------------------------------------------------------------------------------------*/
 
 import assert from 'assert';
-import { URI } from '../../../../base/common/uri.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
 import { fromCopilotMcpServerConfiguration, toCopilotMcpServerConfiguration } from '../../common/mcpCopilotConfiguration.js';
-import { getCopilotGlobalMcpConfigurationResource } from '../../common/mcpCopilotGlobalConfiguration.js';
 import { McpServerType } from '../../common/mcpPlatformTypes.js';
 
 suite('McpCopilotConfiguration', () => {
@@ -40,32 +38,6 @@ suite('McpCopilotConfiguration', () => {
 			{ type: 'stdio', command: 'node', cwd: '/repo' },
 			{ type: 'http', transport: 'sse', url: 'https://example.com/sse', oauth: { clientId: 'client' } },
 			null, null,
-		]);
-	});
-
-	test('uses the discovery host and Copilot home override', () => {
-		const homedir = URI.file('/home/me');
-		assert.deepStrictEqual([
-			getCopilotGlobalMcpConfigurationResource({ homedir }).path,
-			getCopilotGlobalMcpConfigurationResource({ homedir, copilotHome: URI.file('/custom') }).path,
-		], ['/home/me/.copilot/mcp-config.json', '/custom/mcp-config.json']);
-	});
-
-	test('preserves the remote discovery scheme and authority for default and custom Copilot homes', () => {
-		const resources = ['/home/remote', '/c:/Users/remote'].flatMap(path => {
-			const homedir = URI.parse(`vscode-remote://ssh-remote+test${path}`);
-			const copilotHome = URI.parse('vscode-remote://ssh-remote+test/custom/copilot');
-			return [
-				getCopilotGlobalMcpConfigurationResource({ homedir }).toString(),
-				getCopilotGlobalMcpConfigurationResource({ homedir, copilotHome }).toString(),
-			];
-		});
-
-		assert.deepStrictEqual(resources, [
-			URI.parse('vscode-remote://ssh-remote+test/home/remote/.copilot/mcp-config.json').toString(),
-			URI.parse('vscode-remote://ssh-remote+test/custom/copilot/mcp-config.json').toString(),
-			URI.parse('vscode-remote://ssh-remote+test/c:/Users/remote/.copilot/mcp-config.json').toString(),
-			URI.parse('vscode-remote://ssh-remote+test/custom/copilot/mcp-config.json').toString(),
 		]);
 	});
 });

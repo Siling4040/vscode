@@ -5,7 +5,7 @@
 
 import { raceCancellationError } from '../../../../base/common/async.js';
 import { CancellationToken, cancelOnDispose } from '../../../../base/common/cancellation.js';
-import { isCancellationError, onUnexpectedError } from '../../../../base/common/errors.js';
+import { isCancellationError } from '../../../../base/common/errors.js';
 import { Event } from '../../../../base/common/event.js';
 import { Disposable, DisposableStore, toDisposable } from '../../../../base/common/lifecycle.js';
 import { generateUuid } from '../../../../base/common/uuid.js';
@@ -18,8 +18,6 @@ import { AnonymousClient } from '../anonymous/anonymousClient.js';
 import { ApiRequest, ApiResponse, BufferedApiRequestProvider } from '../client/request.js';
 import { withGitHubCredentialDeadline } from '../githubCredentialService.js';
 import { GitHubAuthorizationContext, GitHubRequestError } from '../githubTypes.js';
-import { MutationUncertainError, missionControlRequestPolicy } from '../missionControl/missionControlClient.js';
-import { RequestError } from '../types.js';
 import { ApiRequestMessage, ApiRequestTarget, ClientResponse, IGitHubCredentialBroker, ISharedProcessGitHubService, parseAuthorization, parseBodyText, parseRequestEnvelope } from './ipc.js';
 import { deserializeGitHubError, parseApiResponse, parseClientResponse, serializeGitHubError } from './serialization.js';
 
@@ -61,7 +59,6 @@ export class GitHubChannelClient implements ISharedProcessGitHubService {
 			const rawContent = new RemoteApiRequestProvider(this.channel, clientId, 'rawContent', clientToken);
 			const client = resolved ? new AccountClient(resolved, {
 				rest: provider, graphql, rawContent,
-				missionControl: new RemoteApiRequestProvider(this.channel, clientId, 'missionControl', clientToken),
 				connectors: new RemoteApiRequestProvider(this.channel, clientId, 'connectors', clientToken),
 				onDidInvalidate: this.channel.listen('onDidInvalidate', { clientId }),
 				onDidChangeCredentials: this.channel.listen('onDidChangeCredentials', { clientId }),
@@ -135,49 +132,13 @@ export class RemoteApiRequestProvider extends BufferedApiRequestProvider {
 		super(clientToken);
 	}
 
-	protected override checkResponseCancellation(request: Omit<ApiRequest, 'body'>, cancellationToken: CancellationToken): void {
-		if (cancellationToken.isCancellationRequested && this.tracksOutcome && missionControlRequestPolicy(request).mutation) {
-			throw new MutationUncertainError('unknown');
-		}
-		CancellationToken.throwIfCanceled(cancellationToken);
-	}
-
-	private get tracksOutcome(): boolean {
-		return this.target === 'missionControl';
-	}
-
 	protected async execute(request: Omit<ApiRequest, 'body'>, cancellationToken: CancellationToken, bodyText?: string): Promise<ApiResponse<string | undefined>> {
-		const lifetime = new DisposableStore();
-		let sent = false;
-		let received = false;
-		try {
-			const token = cancellationToken;
-			const requestId = this.tracksOutcome ? generateUuid() : undefined;
-			const message: ApiRequestMessage = [parseRequestEnvelope({ clientId: this.clientId, target: this.target, request, requestId }), parseBodyText(bodyText)];
-			if (requestId) {
-				lifetime.add(token.onCancellationRequested(() => {
-					void this.channel.call('cancelRequest', { clientId: this.clientId, requestId }).catch(error => {
-						if (!isCancellationError(error)) {
-							onUnexpectedError(error);
-						}
-					});
-				}));
-			}
-			sent = true;
-			const [metadata, responseText] = parseApiResponse(await this.channel.call('request', message, requestId ? CancellationToken.None : token));
-			received = true;
-			if (metadata.type === 'error') {
-				throw deserializeGitHubError(metadata.error, responseText);
-			}
-			this.checkResponseCancellation(request, cancellationToken);
-			return { data: responseText, status: metadata.status, ...(metadata.metadata ? { metadata: metadata.metadata } : {}) };
-		} catch (error) {
-			if (this.tracksOutcome && sent && !received && missionControlRequestPolicy(request).mutation) {
-				throw new MutationUncertainError(error instanceof RequestError ? error.kind : 'unknown');
-			}
-			throw error;
-		} finally {
-			lifetime.dispose();
+		const message: ApiRequestMessage = [parseRequestEnvelope({ clientId: this.clientId, target: this.target, request }), parseBodyText(bodyText)];
+		const [metadata, responseText] = parseApiResponse(await this.channel.call('request', message, cancellationToken));
+		if (metadata.type === 'error') {
+			throw deserializeGitHubError(metadata.error, responseText);
 		}
+		this.checkResponseCancellation(request, cancellationToken);
+		return { data: responseText, status: metadata.status, ...(metadata.metadata ? { metadata: metadata.metadata } : {}) };
 	}
 }

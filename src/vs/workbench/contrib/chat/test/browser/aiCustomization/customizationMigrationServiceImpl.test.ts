@@ -29,14 +29,13 @@ import { InMemoryFileSystemProvider } from '../../../../../../platform/files/com
 import { createInMemoryFileService } from '../../../../../../platform/files/test/common/inMemoryFileService.js';
 import { ILogService, ILoggerService, NullLogService, NullLoggerService } from '../../../../../../platform/log/common/log.js';
 import { TestInstantiationService } from '../../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
-import { IMcpServerConfiguration, McpServerType } from '../../../../../../platform/mcp/common/mcpPlatformTypes.js';
+import { McpServerType } from '../../../../../../platform/mcp/common/mcpPlatformTypes.js';
 import { TestNotificationService } from '../../../../../../platform/notification/test/common/testNotificationService.js';
 import { IWorkspaceContextService, WorkspaceFolder } from '../../../../../../platform/workspace/common/workspace.js';
 import { Workspace } from '../../../../../../platform/workspace/test/common/testWorkspace.js';
 import { IOutputService } from '../../../../../services/output/common/output.js';
 import { AbstractVariableResolverService } from '../../../../../services/configurationResolver/common/variableResolver.js';
 import { CustomizationMigrationService as BaseCustomizationMigrationService } from '../../../browser/aiCustomization/customizationMigrationServiceImpl.js';
-import { CustomizationMigrationCategoryId, getCustomizationMigrationCategory } from '../../../browser/aiCustomization/customizationMigrationCategories.js';
 import { IAgentHostActiveClientService } from '../../../browser/agentSessions/agentHost/agentHostActiveClientService.js';
 import { IAgentHostCustomizationService, WorkbenchAgentHostCustomizationService } from '../../../browser/agentSessions/agentHost/agentHostCustomizationService.js';
 import { AgentHostMcpServerMigrationProvider } from '../../../browser/agentSessions/agentHost/agentHostMcpServerMigrationProvider.js';
@@ -50,7 +49,6 @@ import { CustomizationMigrationType, McpServerCustomizationMigrationFailureReaso
 import { ChatConfiguration } from '../../../common/constants.js';
 import { IPromptPath, IPromptsService, PromptsStorage } from '../../../common/promptSyntax/service/promptsService.js';
 import { IMcpService } from '../../../../mcp/common/mcpTypes.js';
-import { IMcpCopilotGlobalConfigurationService } from '../../../../mcp/common/mcpCopilotGlobalConfigurationService.js';
 import { TestEnablementModel, TestMcpService } from '../../../../mcp/test/common/testMcpService.js';
 import { ContributionEnablementState } from '../../../common/enablement.js';
 import { MockPromptsService } from '../../common/promptSyntax/service/mockPromptsService.js';
@@ -252,12 +250,9 @@ class CustomizationMigrationService extends BaseCustomizationMigrationService {
 		configurationService: TestConfigurationService,
 		configurationResolverService: TestConfigurationResolverService,
 		mcpService = new TestMcpService(),
-		copilotGlobalConfigurationService: IMcpCopilotGlobalConfigurationService = new class extends mock<IMcpCopilotGlobalConfigurationService>() {
-			override async getConfigurationResource() { return undefined; }
-		}(),
 		workspaceContextService: IWorkspaceContextService = createWorkspaceContextService(),
 	) {
-		super(promptsService, harnessService, configurationService, mcpService, new TestMigrationChatAgentService(), new TestMigrationToolsService(), migrationProductService, fileService);
+		super(promptsService, harnessService, configurationService, mcpService, new TestMigrationChatAgentService(), new TestMigrationToolsService(), migrationProductService);
 		harnessService.mcpServerMigrationProvider = this._register(new AgentHostMcpServerMigrationProvider(
 			harnessService,
 			activeClientService,
@@ -267,7 +262,6 @@ class CustomizationMigrationService extends BaseCustomizationMigrationService {
 			configurationService,
 			configurationResolverService,
 			mcpService,
-			copilotGlobalConfigurationService,
 			workspaceContextService,
 			this._register(new TestSecretStorageService()),
 		));
@@ -407,9 +401,7 @@ suite('CustomizationMigrationService', () => {
 			new TestMcpService(),
 			new TestMigrationChatAgentService(),
 			new TestMigrationToolsService(),
-			migrationProductService,
-			{} as IFileService,
-		));
+			migrationProductService));
 		let changeCount = 0;
 		store.add(service.onDidChangeCustomizations(() => changeCount++));
 
@@ -469,8 +461,7 @@ suite('CustomizationMigrationService', () => {
 		const configuration = store.add(createMigrationConfiguration());
 		const files: IPromptPath[] = [];
 		const service = store.add(new BaseCustomizationMigrationService(
-			store.add(new TestPromptsService(files)), harness, configuration, new TestMcpService(), agents, tools, migrationProductService, {} as IFileService,
-		));
+			store.add(new TestPromptsService(files)), harness, configuration, new TestMcpService(), agents, tools, migrationProductService));
 		const session = harness.activeSessionResource.get();
 		const participants = await service.computeMigration(session, CustomizationMigrationType.ChatParticipants);
 		const toolSets = await service.computeMigration(session, CustomizationMigrationType.ToolSets);
@@ -523,8 +514,7 @@ suite('CustomizationMigrationService', () => {
 		const tools = new TestMigrationToolsService();
 		const harness = new TestCustomizationHarnessService();
 		const service = store.add(new BaseCustomizationMigrationService(
-			store.add(new TestPromptsService([])), harness, store.add(createMigrationConfiguration()), new TestMcpService(), agents, tools, migrationProductService, {} as IFileService,
-		));
+			store.add(new TestPromptsService([])), harness, store.add(createMigrationConfiguration()), new TestMcpService(), agents, tools, migrationProductService));
 		let changes = 0;
 		store.add(service.onDidChangeCustomizations(() => changes++));
 		changed.fire(undefined);
@@ -535,60 +525,6 @@ suite('CustomizationMigrationService', () => {
 		}, { changes: 2, hint: undefined });
 	});
 
-	test('lists only the user\'s own Local-format hook files for agent migration', async () => {
-		const fileService = createInMemoryFileService(store, Schemas.file);
-		const localFormat = JSON.stringify({ hooks: { PreToolUse: [{ type: 'command', command: 'node guard.mjs' }] } });
-		const files: Record<string, string> = {
-			'/workspace/.github/hooks/local.json': localFormat,
-			'/workspace/.github/hooks/half-migrated.json': JSON.stringify({ version: 1, hooks: { Stop: [{ type: 'command', bash: 'node stop.mjs' }] } }),
-			'/workspace/.github/hooks/native.json': JSON.stringify({ version: 1, hooks: { preToolUse: [{ type: 'command', bash: 'node guard.mjs' }] } }),
-			'/workspace/.claude/settings.json': localFormat,
-			'/home/.copilot/hooks/user.json': localFormat,
-			'/plugins/guards/hooks.json': localFormat,
-		};
-		for (const [path, content] of Object.entries(files)) {
-			await fileService.writeFile(URI.file(path), VSBuffer.fromString(content));
-		}
-		const hookFile = (path: string, storage: PromptsStorage): IPromptPath => storage === PromptsStorage.plugin
-			? { uri: URI.file(path), type: PromptsType.hook, storage, pluginUri: URI.file('/plugins/guards'), source: PromptFileSource.Plugin }
-			: { uri: URI.file(path), type: PromptsType.hook, storage } as IPromptPath;
-		const harness = new TestCustomizationHarnessService();
-		const service = store.add(new BaseCustomizationMigrationService(
-			store.add(new TestPromptsService([
-				hookFile('/workspace/.github/hooks/local.json', PromptsStorage.local),
-				hookFile('/workspace/.github/hooks/half-migrated.json', PromptsStorage.local),
-				hookFile('/workspace/.github/hooks/native.json', PromptsStorage.local),
-				hookFile('/workspace/.claude/settings.json', PromptsStorage.local),
-				hookFile('/home/.copilot/hooks/user.json', PromptsStorage.user),
-				hookFile('/plugins/guards/hooks.json', PromptsStorage.plugin),
-			])),
-			harness, store.add(createMigrationConfiguration()), new TestMcpService(), new TestMigrationChatAgentService(), new TestMigrationToolsService(), migrationProductService, fileService,
-		));
-		const session = harness.activeSessionResource.get();
-
-		const migration = await service.computeMigration(session, CustomizationMigrationType.Hooks);
-		const hint = await service.computeMigrationHint(session);
-		const claudeHarness = new TestCustomizationHarnessService(SessionType.AgentHostClaude, 'Claude');
-		const claudeService = store.add(new BaseCustomizationMigrationService(
-			store.add(new TestPromptsService([hookFile('/workspace/.github/hooks/local.json', PromptsStorage.local)])),
-			claudeHarness, store.add(createMigrationConfiguration()), new TestMcpService(), new TestMigrationChatAgentService(), new TestMigrationToolsService(), migrationProductService, fileService,
-		));
-		const claudeMigration = await claudeService.computeMigration(claudeHarness.activeSessionResource.get(), CustomizationMigrationType.Hooks);
-
-		assert.deepStrictEqual({
-			candidates: migration.candidates.map(candidate => ({ path: candidate.uri.path, type: candidate.type, storage: candidate.storage, workspaceGroupId: candidate.workspaceGroupId })),
-			hintCounts: hint?.counts,
-			claudeCandidates: claudeMigration.candidates.length,
-		}, {
-			candidates: [
-				{ path: '/workspace/.github/hooks/local.json', type: PromptsType.hook, storage: PromptsStorage.local, workspaceGroupId: 'workspace' },
-				{ path: '/workspace/.github/hooks/half-migrated.json', type: PromptsType.hook, storage: PromptsStorage.local, workspaceGroupId: 'workspace' },
-				{ path: '/home/.copilot/hooks/user.json', type: PromptsType.hook, storage: PromptsStorage.user, workspaceGroupId: undefined },
-			],
-			hintCounts: [{ type: CustomizationMigrationType.Hooks, count: 3 }],
-			claudeCandidates: 0,
-		});
-	});
 
 	test('copies configured plugin marketplaces without removing Local harness configuration', async () => {
 		const addedSources: string[] = [];
@@ -655,9 +591,7 @@ suite('CustomizationMigrationService', () => {
 			new TestMcpService(),
 			new TestMigrationChatAgentService(),
 			new TestMigrationToolsService(),
-			migrationProductService,
-			{} as IFileService,
-		));
+			migrationProductService));
 		const sessionResource = harnessService.activeSessionResource.get();
 
 		const migration = await service.computeMigration(sessionResource, CustomizationMigrationType.PluginMarketplaces);
@@ -756,9 +690,7 @@ suite('CustomizationMigrationService', () => {
 			new TestMcpService(),
 			new TestMigrationChatAgentService(),
 			new TestMigrationToolsService(),
-			migrationProductService,
-			{} as IFileService,
-		));
+			migrationProductService));
 		const sessionResource = harnessService.activeSessionResource.get();
 
 		const emptyMigration = await service.computeMigration(sessionResource, CustomizationMigrationType.PluginMarketplaces);
@@ -841,9 +773,7 @@ suite('CustomizationMigrationService', () => {
 			new TestMcpService(),
 			agents,
 			tools,
-			migrationProductService,
-			{} as IFileService,
-		));
+			migrationProductService));
 		const sessionResource = harnessService.activeSessionResource.get();
 		const guidanceIgnored = [
 			{ type: CustomizationMigrationType.ToolSets, storage: PromptsStorage.user },
@@ -1093,8 +1023,8 @@ suite('CustomizationMigrationService', () => {
 			},
 			localHint: undefined,
 			requestedTypes: [
-				PromptsType.agent, PromptsType.instructions, PromptsType.prompt, PromptsType.agent, PromptsType.instructions, PromptsType.skill, PromptsType.hook,
-				PromptsType.agent, PromptsType.instructions, PromptsType.prompt, PromptsType.agent, PromptsType.instructions, PromptsType.skill, PromptsType.hook,
+				PromptsType.agent, PromptsType.instructions, PromptsType.prompt, PromptsType.agent, PromptsType.instructions, PromptsType.skill,
+				PromptsType.agent, PromptsType.instructions, PromptsType.prompt, PromptsType.agent, PromptsType.instructions, PromptsType.skill,
 			],
 			requestedSourceFolderTypes: [
 				PromptsType.agent, PromptsType.agent, PromptsType.agent, PromptsType.agent,
@@ -1180,311 +1110,6 @@ suite('CustomizationMigrationService', () => {
 			migrationFlowId: 'test-migration-flow-id',
 			message: '1 user customization needs an update to keep working.',
 			counts: [{ type: CustomizationMigrationType.UserData, count: 1 }],
-		});
-	});
-
-	for (const sessionType of [SessionType.AgentHostCopilot, SessionType.AgentHostClaude]) {
-		test(`offers profile MCP migration only for the window's Copilot host (${sessionType})`, async () => {
-			const sourceUri = URI.from({ scheme: Schemas.vscodeUserData, path: '/profile/mcp.json' });
-			const targetUri = URI.file('/custom-copilot/mcp-config.json');
-			let currentTarget = targetUri;
-			const fileService = createInMemoryFileService(store, Schemas.vscodeUserData);
-			store.add(fileService.registerProvider(Schemas.file, store.add(new InMemoryFileSystemProvider())));
-			await fileService.writeFile(sourceUri, VSBuffer.fromString('{"servers":{"server":{"command":"node"},"null-env":{"command":"node","env":{"REMOVE_ME":null}}}}'));
-			const workspaceSnapshot = createWorkspaceMcpSupportSnapshot(URI.file('/workspace'));
-			const snapshot: IAgentHostMcpServerSupportSnapshot = {
-				...workspaceSnapshot,
-				servers: workspaceSnapshot.servers.flatMap(server => [{
-					...server,
-					source: { ...server.source, kind: AgentHostMcpServerSourceKind.UserProfile, collectionUri: sourceUri },
-					enablement: { enabled: false, state: AgentHostMcpServerEnablementState.DisabledProfile },
-				}, {
-					...server,
-					id: 'mcp.config.usrlocal.null-env',
-					name: 'null-env',
-					source: { ...server.source, kind: AgentHostMcpServerSourceKind.UserProfile, collectionUri: sourceUri },
-					enablement: { enabled: false, state: AgentHostMcpServerEnablementState.DisabledProfile },
-					projectedConfiguration: { type: McpServerType.LOCAL, command: 'node', env: { REMOVE_ME: null } },
-				}]),
-			};
-			const harnessService = new TestCustomizationHarnessService(sessionType);
-			const supportScope = new MutableMcpServerSupportScope(snapshot);
-			const activeClientService = new class extends mock<IAgentHostActiveClientService>() {
-				override acquireMcpServerSupportScope() { return supportScope; }
-			}();
-			const customizationService = new class extends mock<IAgentHostCustomizationService>() {
-				override readonly onDidChangeCustomizations = Event.None;
-				override getClientWorkingDirectoryUris() { return []; }
-			}();
-			const globalConfigurationService = new class extends mock<IMcpCopilotGlobalConfigurationService>() {
-				override async getConfigurationResource() { return currentTarget; }
-			}();
-			const service = store.add(new CustomizationMigrationService(store.add(new TestPromptsService([])), harnessService, activeClientService, customizationService, fileService, new NullLogService(), store.add(createMigrationConfiguration()), configurationResolverService, new TestMcpService(), globalConfigurationService));
-			const session = harnessService.activeSessionResource.get();
-			const migration = await service.computeMigration(session, CustomizationMigrationType.McpServers);
-			const hint = await service.computeMigrationHint(session);
-			currentTarget = URI.file('/changed-copilot/mcp-config.json');
-			const staleResult = await service.migrateMcpServers(session, migration.candidates);
-			currentTarget = targetUri;
-			const result = await service.migrateMcpServers(session, migration.candidates);
-			const copilot = sessionType === SessionType.AgentHostCopilot;
-
-			assert.deepStrictEqual({
-				candidates: migration.candidates.map(candidate => [candidate.storage, candidate.sourceUri.toString(), candidate.targetUri.toString()]),
-				exclusions: migration.exclusions.map(exclusion => [exclusion.name, exclusion.details]),
-				hint: hint?.message,
-				staleFailures: staleResult.failures.map(failure => failure.reason),
-				result,
-				target: await fileService.exists(targetUri) ? JSON.parse((await fileService.readFile(targetUri)).value.toString()) : undefined,
-				source: JSON.parse((await fileService.readFile(sourceUri)).value.toString()),
-			}, {
-				candidates: copilot ? [[PromptsStorage.user, sourceUri.toString(), targetUri.toString()]] : [],
-				exclusions: copilot ? [['null-env', ['Environment variables with null values are not supported in the destination MCP configuration. Remove or replace the null value to migrate this server.']]] : [],
-				hint: copilot ? '1 user customization needs an update to keep working.' : undefined,
-				staleFailures: copilot ? ['noLongerEligible'] : [],
-				result: { migratedCount: copilot ? 1 : 0, failures: [] },
-				target: copilot ? { mcpServers: { server: { type: 'stdio', command: 'node', args: [], tools: ['*'] } } } : undefined,
-				source: copilot
-					? { servers: { 'null-env': { command: 'node', env: { REMOVE_ME: null } } } }
-					: { servers: { server: { command: 'node' }, 'null-env': { command: 'node', env: { REMOVE_ME: null } } } },
-			});
-		});
-	}
-
-	test('migrates profile MCP servers with ${env:} references and explains unsupported ones', async () => {
-		const sourceUri = URI.from({ scheme: Schemas.vscodeUserData, path: '/profile/mcp.json' });
-		const targetUri = URI.file('/custom-copilot/mcp-config.json');
-		const fileService = createInMemoryFileService(store, Schemas.vscodeUserData);
-		store.add(fileService.registerProvider(Schemas.file, store.add(new InMemoryFileSystemProvider())));
-		await fileService.writeFile(sourceUri, VSBuffer.fromString('{"servers":{"server":{"command":"node","env":{"TOKEN":"${env:TOKEN}"}},"header-name":{"type":"http","url":"https://example.com/mcp","headers":{"${env:HEADER}":"value"}}}}'));
-		const [workspaceServer] = createWorkspaceMcpSupportSnapshot(URI.file('/workspace')).servers;
-		const userServer = (name: string, projectedConfiguration: IMcpServerConfiguration) => ({
-			...workspaceServer,
-			id: `mcp.config.usrlocal.${name}`,
-			name,
-			source: { ...workspaceServer.source, kind: AgentHostMcpServerSourceKind.UserProfile, collectionUri: sourceUri },
-			delivery: AgentHostMcpServerDelivery.NotDelivered,
-			compatibility: { kind: 'unsupported' as const, reasons: [AgentHostMcpSupportReason.UnresolvedConfiguration] },
-			projectedConfiguration,
-		});
-		const snapshot: IAgentHostMcpServerSupportSnapshot = {
-			servers: [
-				userServer('server', { type: McpServerType.LOCAL, command: 'node', env: { TOKEN: '${env:TOKEN}' } }),
-				userServer('header-name', { type: McpServerType.REMOTE, url: 'https://example.com/mcp', headers: { '${env:HEADER}': 'value' } }),
-			],
-			discoveryComplete: true,
-			coverage: { restrictedByMcpAccess: false, restrictedByCustomizationPolicy: false },
-		};
-		const harnessService = new TestCustomizationHarnessService(SessionType.AgentHostCopilot);
-		const supportScope = new MutableMcpServerSupportScope(snapshot);
-		const activeClientService = new class extends mock<IAgentHostActiveClientService>() {
-			override acquireMcpServerSupportScope() { return supportScope; }
-		}();
-		const customizationService = new class extends mock<IAgentHostCustomizationService>() {
-			override readonly onDidChangeCustomizations = Event.None;
-			override getClientWorkingDirectoryUris() { return []; }
-		}();
-		const globalConfigurationService = new class extends mock<IMcpCopilotGlobalConfigurationService>() {
-			override async getConfigurationResource() { return targetUri; }
-		}();
-		const service = store.add(new CustomizationMigrationService(store.add(new TestPromptsService([])), harnessService, activeClientService, customizationService, fileService, new NullLogService(), store.add(createMigrationConfiguration()), configurationResolverService, new TestMcpService(), globalConfigurationService));
-		const session = harnessService.activeSessionResource.get();
-		const migration = await service.computeMigration(session, CustomizationMigrationType.McpServers);
-		const staleResult = await service.migrateMcpServers(session, migration.candidates.map(candidate => ({ ...candidate, migratedConfiguration: undefined })));
-		const result = await service.migrateMcpServers(session, migration.candidates);
-
-		assert.deepStrictEqual({
-			candidates: migration.candidates.map(candidate => [candidate.name, candidate.migratedConfiguration]),
-			exclusions: migration.exclusions.map(exclusion => [exclusion.name, exclusion.reason, exclusion.details]),
-			staleFailures: staleResult.failures.map(failure => failure.reason),
-			result,
-			target: JSON.parse((await fileService.readFile(targetUri)).value.toString()),
-		}, {
-			candidates: [['server', { type: McpServerType.LOCAL, command: 'node', env: { TOKEN: '${TOKEN}' } }]],
-			exclusions: [['header-name', 'environmentVariableInName', ['Variables (\'${env:...}\', \'${input:...}\' or \'${config:...}\') in environment variable or header names are not supported in the destination MCP configuration. Use a fixed name to migrate this server.']]],
-			staleFailures: ['noLongerEligible'],
-			result: { migratedCount: 1, failures: [] },
-			target: { mcpServers: { server: { type: 'stdio', command: 'node', args: [], env: { TOKEN: '${TOKEN}' }, tools: ['*'] } } },
-		});
-	});
-
-	test('migrates profile MCP servers with ${input:} references, and explains unsupported ones', async () => {
-		const sourceUri = URI.from({ scheme: Schemas.vscodeUserData, path: '/profile/mcp.json' });
-		const targetUri = URI.file('/custom-copilot/mcp-config.json');
-		const fileService = createInMemoryFileService(store, Schemas.vscodeUserData);
-		store.add(fileService.registerProvider(Schemas.file, store.add(new InMemoryFileSystemProvider())));
-		const servers = {
-			server: { command: 'node', env: { TOKEN: '${input:token}' } },
-			password: { command: 'node', args: ['${input:secret}'] },
-			digit: { command: 'node', args: ['${input:1st}'] },
-			collision: { command: 'node', args: ['${input:api-key}', '${env:API_KEY}'] },
-			default: { command: 'node', args: ['${input:level}'] },
-			command: { command: '${command:extension.pick}', args: ['${input:token}'] },
-			setting: { command: '${config:mcp.missing}' },
-		};
-		await fileService.writeFile(sourceUri, VSBuffer.fromString(JSON.stringify({
-			inputs: [
-				{ id: 'token', type: 'promptString', description: 'Token' },
-				{ id: 'secret', type: 'promptString', description: 'Secret', password: true },
-				{ id: '1st', type: 'promptString', description: 'First' },
-				{ id: 'api-key', type: 'promptString', description: 'API key' },
-				{ id: 'level', type: 'pickString', description: 'Level', options: ['info', 'debug'], default: 'trace' },
-			],
-			servers,
-		})));
-		const [workspaceServer] = createWorkspaceMcpSupportSnapshot(URI.file('/workspace')).servers;
-		const snapshot: IAgentHostMcpServerSupportSnapshot = {
-			servers: Object.entries(servers).map(([name, server]) => ({
-				...workspaceServer,
-				id: `mcp.config.usrlocal.${name}`,
-				name,
-				source: { ...workspaceServer.source, kind: AgentHostMcpServerSourceKind.UserProfile, collectionUri: sourceUri },
-				delivery: AgentHostMcpServerDelivery.NotDelivered,
-				compatibility: { kind: 'unsupported' as const, reasons: [AgentHostMcpSupportReason.RequiresUserInteraction] },
-				projectedConfiguration: { type: McpServerType.LOCAL, ...server },
-			})),
-			discoveryComplete: true,
-			coverage: { restrictedByMcpAccess: false, restrictedByCustomizationPolicy: false },
-		};
-		const harnessService = new TestCustomizationHarnessService(SessionType.AgentHostCopilot);
-		const supportScope = new MutableMcpServerSupportScope(snapshot);
-		const activeClientService = new class extends mock<IAgentHostActiveClientService>() {
-			override acquireMcpServerSupportScope() { return supportScope; }
-		}();
-		const customizationService = new class extends mock<IAgentHostCustomizationService>() {
-			override readonly onDidChangeCustomizations = Event.None;
-			override getClientWorkingDirectoryUris() { return []; }
-		}();
-		const globalConfigurationService = new class extends mock<IMcpCopilotGlobalConfigurationService>() {
-			override async getConfigurationResource() { return targetUri; }
-		}();
-		const service = store.add(new CustomizationMigrationService(store.add(new TestPromptsService([])), harnessService, activeClientService, customizationService, fileService, new NullLogService(), store.add(createMigrationConfiguration()), configurationResolverService, new TestMcpService(), globalConfigurationService));
-		const session = harnessService.activeSessionResource.get();
-		const migration = await service.computeMigration(session, CustomizationMigrationType.McpServers);
-		const result = await service.migrateMcpServers(session, migration.candidates);
-
-		assert.deepStrictEqual({
-			candidates: migration.candidates.map(candidate => candidate.name),
-			exclusions: migration.exclusions.map(exclusion => [exclusion.name, exclusion.reason, exclusion.details]),
-			result,
-			source: JSON.parse((await fileService.readFile(sourceUri)).value.toString()).inputs.map((input: { id: string }) => input.id),
-			target: JSON.parse((await fileService.readFile(targetUri)).value.toString()),
-		}, {
-			// The setting is not set, so it migrates to an empty variable.
-			candidates: ['server', 'digit', 'setting'],
-			exclusions: [
-				['password', 'unsupportedInputType', ['Inputs are migrated to environment variables, except password and command inputs, and inputs that are not fully declared in the \'inputs\' of the same file. Use an environment variable (\'${env:...}\') instead to migrate this server.']],
-				['collision', 'variableNameCollision', ['Inputs and settings are migrated to environment variables named after their IDs or keys, and an input or setting of this server would use the same environment variable as a different input, setting or environment variable reference (\'${env:...}\') in the same file, or as an entry of its \'env\'. Rename the input or use a different setting to migrate this server.']],
-				['default', 'unsupportedInputDefault', ['The default value of an input contains a variable or cannot be represented in the destination MCP configuration, or the default of a pick input is not one of its options. Change the default value to migrate this server.']],
-				// Its inputs are fine, so the reason names the variable that isn't, not the inputs.
-				['command', 'unsupportedVariable', ['This server uses a variable that cannot be migrated, such as a command variable, or a workspace variable in a user configuration. Replace it with a fixed value or an environment variable (\'${env:...}\') to migrate this server.']],
-			],
-			result: { migratedCount: 3, failures: [] },
-			source: ['token', 'secret', 'api-key', 'level'],
-			target: {
-				mcpServers: {
-					server: { type: 'stdio', command: 'node', args: [], env: { TOKEN: '' }, tools: ['*'] },
-					digit: { type: 'stdio', command: 'node', args: ['${MCP_1ST}'], env: { MCP_1ST: '' }, tools: ['*'] },
-					setting: { type: 'stdio', command: '${MCP_MISSING}', args: [], env: { MCP_MISSING: '' }, tools: ['*'] },
-				},
-			},
-		});
-	});
-
-	test('migrates profile MCP servers with ${config:} references to their current values, and explains unsupported ones', async () => {
-		const sourceUri = URI.from({ scheme: Schemas.vscodeUserData, path: '/profile/mcp.json' });
-		const targetUri = URI.file('/custom-copilot/mcp-config.json');
-		const fileService = createInMemoryFileService(store, Schemas.vscodeUserData);
-		store.add(fileService.registerProvider(Schemas.file, store.add(new InMemoryFileSystemProvider())));
-		const servers = {
-			local: { command: '${config:mcp.command}', args: ['--level=${input:level}'], env: { PORT: '${config:mcp.port}', TOKEN: '${env:TOKEN}' } },
-			remote: { type: 'http', url: 'https://example.com/mcp', headers: { 'X-Host': '${config:mcp.host}' } },
-			changed: { command: 'node', args: ['--timeout=${config:mcp.timeout}'] },
-			// These settings have no usable value, so they become empty variables.
-			unset: { command: '${config:mcp.missing}' },
-			structured: { command: 'node', args: ['${config:mcp.options}'] },
-			// Rare, so migrated even though the `}` ends the `${NAME:-value}` default early.
-			brace: { type: 'http', url: 'https://example.com/mcp', headers: { 'X-Brace': '${config:mcp.brace}' } },
-			collision: { command: 'node', args: ['${config:api.key}', '${env:API_KEY}'] },
-		};
-		await fileService.writeFile(sourceUri, VSBuffer.fromString(JSON.stringify({
-			inputs: [{ id: 'level', type: 'promptString', description: 'Level', default: 'info' }],
-			servers,
-		})));
-		const configurationService = store.add(createMigrationConfiguration());
-		for (const [key, value] of Object.entries({ 'mcp.command': 'npx', 'mcp.port': 8080, 'mcp.host': 'localhost', 'mcp.timeout': 30, 'mcp.options': { verbose: true }, 'api.key': 'key', 'mcp.brace': 'a}b' })) {
-			await configurationService.setUserConfiguration(key, value);
-		}
-		const [workspaceServer] = createWorkspaceMcpSupportSnapshot(URI.file('/workspace')).servers;
-		const snapshot: IAgentHostMcpServerSupportSnapshot = {
-			servers: Object.entries(servers).map(([name, server]) => ({
-				...workspaceServer,
-				id: `mcp.config.usrlocal.${name}`,
-				name,
-				source: { ...workspaceServer.source, kind: AgentHostMcpServerSourceKind.UserProfile, collectionUri: sourceUri },
-				delivery: AgentHostMcpServerDelivery.NotDelivered,
-				compatibility: { kind: 'unsupported' as const, reasons: [AgentHostMcpSupportReason.UnresolvedConfiguration] },
-				projectedConfiguration: name === 'remote' || name === 'brace'
-					? { type: McpServerType.REMOTE, url: 'https://example.com/mcp', headers: (server as { headers: Record<string, string> }).headers }
-					: { type: McpServerType.LOCAL, ...server as { command: string } },
-			})),
-			discoveryComplete: true,
-			coverage: { restrictedByMcpAccess: false, restrictedByCustomizationPolicy: false },
-		};
-		const harnessService = new TestCustomizationHarnessService(SessionType.AgentHostCopilot);
-		const supportScope = new MutableMcpServerSupportScope(snapshot);
-		const activeClientService = new class extends mock<IAgentHostActiveClientService>() {
-			override acquireMcpServerSupportScope() { return supportScope; }
-		}();
-		const customizationService = new class extends mock<IAgentHostCustomizationService>() {
-			override readonly onDidChangeCustomizations = Event.None;
-			override getClientWorkingDirectoryUris() { return []; }
-		}();
-		const globalConfigurationService = new class extends mock<IMcpCopilotGlobalConfigurationService>() {
-			override async getConfigurationResource() { return targetUri; }
-		}();
-		const service = store.add(new CustomizationMigrationService(store.add(new TestPromptsService([])), harnessService, activeClientService, customizationService, fileService, new NullLogService(), configurationService, new TestConfigurationResolverService(configurationService), new TestMcpService(), globalConfigurationService));
-		const session = harnessService.activeSessionResource.get();
-		const migration = await service.computeMigration(session, CustomizationMigrationType.McpServers);
-		// The value the user confirmed is no longer current.
-		await configurationService.setUserConfiguration('mcp.timeout', 60);
-		const result = await service.migrateMcpServers(session, migration.candidates);
-		const category = getCustomizationMigrationCategory(CustomizationMigrationCategoryId.McpServers);
-
-		assert.deepStrictEqual({
-			candidates: migration.candidates.map(candidate => [candidate.name, candidate.settingVariables?.map(setting => [setting.name, setting.value]), category.getCandidateWarnings?.(candidate, 'Copilot')]),
-			exclusions: migration.exclusions.map(exclusion => [exclusion.name, exclusion.reason, exclusion.details]),
-			result: { migratedCount: result.migratedCount, failures: result.failures.map(failure => [failure.name, failure.reason]) },
-			source: Object.keys(JSON.parse((await fileService.readFile(sourceUri)).value.toString()).servers),
-			target: JSON.parse((await fileService.readFile(targetUri)).value.toString()),
-		}, {
-			candidates: [
-				['local', [['MCP_COMMAND', 'npx'], ['MCP_PORT', '8080']], [
-					'Inputs will become environment variables. Configure them in the MCP server details after migrating.',
-					'Configs will become environment variables. Later changes won\'t apply.',
-					'VS Code will ask you to trust this server again after migration.',
-				]],
-				['remote', [['MCP_HOST', 'localhost']], ['Configs will become environment variables. Later changes won\'t apply.', 'VS Code will ask you to trust this server again after migration.']],
-				['changed', [['MCP_TIMEOUT', '30']], ['Configs will become environment variables. Later changes won\'t apply.', 'VS Code will ask you to trust this server again after migration.']],
-				['unset', [['MCP_MISSING', '']], ['Configs will become environment variables. Later changes won\'t apply.', 'VS Code will ask you to trust this server again after migration.']],
-				['structured', [['MCP_OPTIONS', '']], ['Configs will become environment variables. Later changes won\'t apply.', 'VS Code will ask you to trust this server again after migration.']],
-				['brace', [['MCP_BRACE', 'a}b']], ['Configs will become environment variables. Later changes won\'t apply.', 'VS Code will ask you to trust this server again after migration.']],
-			],
-			exclusions: [
-				['collision', 'variableNameCollision', ['Inputs and settings are migrated to environment variables named after their IDs or keys, and an input or setting of this server would use the same environment variable as a different input, setting or environment variable reference (\'${env:...}\') in the same file, or as an entry of its \'env\'. Rename the input or use a different setting to migrate this server.']],
-			],
-			result: { migratedCount: 5, failures: [['changed', McpServerCustomizationMigrationFailureReason.SourceChanged]] },
-			source: ['changed', 'collision'],
-			target: {
-				mcpServers: {
-					local: { type: 'stdio', command: '${MCP_COMMAND}', args: ['--level=${LEVEL}'], env: { PORT: '8080', TOKEN: '${TOKEN}', LEVEL: 'info', MCP_COMMAND: 'npx' }, tools: ['*'] },
-					remote: { type: 'http', url: 'https://example.com/mcp', headers: { 'X-Host': '${MCP_HOST:-localhost}' }, tools: ['*'] },
-					unset: { type: 'stdio', command: '${MCP_MISSING}', args: [], env: { MCP_MISSING: '' }, tools: ['*'] },
-					structured: { type: 'stdio', command: 'node', args: ['${MCP_OPTIONS}'], env: { MCP_OPTIONS: '' }, tools: ['*'] },
-					// Written as is, even though the `}` ends the default early.
-					brace: { type: 'http', url: 'https://example.com/mcp', headers: { 'X-Brace': '${MCP_BRACE:-a}b}' }, tools: ['*'] },
-				},
-			},
 		});
 	});
 
@@ -1931,7 +1556,6 @@ suite('CustomizationMigrationService', () => {
 			enabledRequestedTypes: [
 				PromptsType.agent, PromptsType.instructions, PromptsType.prompt,
 				PromptsType.agent, PromptsType.instructions, PromptsType.skill,
-				PromptsType.hook,
 			],
 			enabledSourceFolderTypes: [
 				PromptsType.skill, PromptsType.agent, PromptsType.agent, PromptsType.skill,
@@ -2297,7 +1921,7 @@ suite('CustomizationMigrationService', () => {
 			onDidChangeCustomizations: Event.None,
 			getClientWorkingDirectoryUris: () => [roots[1], roots[0]],
 		} as Partial<IAgentHostCustomizationService> as IAgentHostCustomizationService;
-		const service = store.add(new CustomizationMigrationService(store.add(new TestPromptsService([])), harnessService, activeClientService, agentHostCustomizationService, fileService, new NullLogService(), store.add(createMigrationConfiguration()), configurationResolverService, mcpService, undefined, createWorkspaceContextService(...roots)));
+		const service = store.add(new CustomizationMigrationService(store.add(new TestPromptsService([])), harnessService, activeClientService, agentHostCustomizationService, fileService, new NullLogService(), store.add(createMigrationConfiguration()), configurationResolverService, mcpService, createWorkspaceContextService(...roots)));
 
 		const migration = await service.computeMigration(harnessService.activeSessionResource.get(), CustomizationMigrationType.McpServers);
 		const result = await service.migrateMcpServers(harnessService.activeSessionResource.get(), migration.candidates);
@@ -2341,7 +1965,7 @@ suite('CustomizationMigrationService', () => {
 				onDidChangeCustomizations: Event.None,
 				getClientWorkingDirectoryUris: () => roots,
 			} as Partial<IAgentHostCustomizationService> as IAgentHostCustomizationService;
-			const service = store.add(new CustomizationMigrationService(store.add(new TestPromptsService([])), harnessService, activeClientService, agentHostCustomizationService, fileService, new NullLogService(), store.add(createMigrationConfiguration()), configurationResolverService, undefined, undefined, createWorkspaceContextService(...roots)));
+			const service = store.add(new CustomizationMigrationService(store.add(new TestPromptsService([])), harnessService, activeClientService, agentHostCustomizationService, fileService, new NullLogService(), store.add(createMigrationConfiguration()), configurationResolverService, undefined, createWorkspaceContextService(...roots)));
 
 			const migration = await service.computeMigration(harnessService.activeSessionResource.get(), CustomizationMigrationType.McpServers);
 			// The winner is listed first so the shadowed server must still migrate before it.

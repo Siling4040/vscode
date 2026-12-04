@@ -35,7 +35,7 @@ import { ChatPetAchievementIds, didExplicitlyEnableChatPetAutopilot } from '../.
 import { IChatPetService } from '../../../../chat/browser/chatPetService.js';
 import { getAgentHostModeIcon } from './agentHostModeIcon.js';
 import { AgentHostPermissionPickerDelegate, isWellKnownModeSchema } from './agentHostPermissionPickerDelegate.js';
-import { PermissionPicker } from '../../copilotChatSessions/browser/permissionPicker.js';
+import { PermissionPicker } from './permissionPicker.js';
 import { AGENT_HOST_PERMISSIONS_SETTINGS_QUERY, createModePickerModeItems, createModePickerPermissionsItems, getModePermissionsPickerAccessibilityProvider, getModePermissionsPickerOptions, getModePickerAriaLabel, IModePickerTrigger, MODE_PERMISSIONS_PICKER_OPEN_ATTRIBUTE, renderModePickerTrigger } from '../../../../chat/browser/agentSessions/agentHost/agentHostModePickerPresentation.js';
 import { ChatConfiguration } from '../../../../chat/common/constants.js';
 import { IPreferencesService } from '../../../../../services/preferences/common/preferences.js';

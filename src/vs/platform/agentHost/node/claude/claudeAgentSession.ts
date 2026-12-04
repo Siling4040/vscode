@@ -47,7 +47,7 @@ import { isCustomizationEnabled } from '../../common/customizationEnablement.js'
 import { scanClaudeRules } from './customizations/scan/claudeRuleScan.js';
 import { discoverClaudeMultiRootCustomizations } from './customizations/claudeMultiRootCustomizationDiscovery.js';
 import { resolvePromptToContentBlocks } from './claudePromptResolver.js';
-import type { ClaudeTransport } from './claudeProxyService.js';
+import type { ClaudeTransport } from './claudeTransport.js';
 import { SessionMcpDiscovery } from '../shared/sessionMcpDiscovery.js';
 import { parsePlugin, type IMcpServerDefinition } from '../../../agentPlugins/common/pluginParsers.js';
 import { hasClientPluginMcpDefaultCwds, readClientPluginMcpDefaultCwd } from '../../common/meta/clientPluginCustomizationMeta.js';
@@ -57,7 +57,6 @@ import { getSdkMcpServerEnablement, isCustomizationSdkEligible, resolveCustomiza
 import { McpServerType, type IMcpServerConfiguration } from '../../../mcp/common/mcpPlatformTypes.js';
 import { AgentHostAutoApprovePolicyRestrictedConfigKey, AgentHostGitHubMcpServerEnabledConfigKey, platformRootSchema } from '../../common/agentHostSchema.js';
 import { GITHUB_MCP_SERVER_NAME, resolveGitHubMcpServerConfiguration } from '../shared/githubMcpServer.js';
-import { ICopilotApiService } from '../shared/copilotApiService.js';
 import { IAgentHostAuthenticationService } from '../agentHostAuthenticationService.js';
 import { IAgentHostGitHubEndpointService } from '../agentHostGitHubEndpointService.js';
 import { AGENT_MERGE_GITHUB_TOOL_RESTRICTION, getAgentMergeGitHubToolRestriction, isAgentMergeRestrictedMcpServer } from '../shared/agentMergeToolRestrictions.js';
@@ -332,7 +331,6 @@ export class ClaudeAgentSession extends Disposable implements IRematerializer {
 	 * {@link _enrichSignalWithCredits}. Unlike the SDK's `total_cost_usd`
 	 * (an Anthropic-list-price estimate), this is what CAPI actually bills.
 	 */
-	private _currentTurnNanoAiu = 0;
 
 	/**
 	 * Transport the session materialized under (Phase 19). Defaults to `proxy`
@@ -340,7 +338,7 @@ export class ClaudeAgentSession extends Disposable implements IRematerializer {
 	 * Gates {@link _enrichSignalWithCredits} so native turns never carry a
 	 * Copilot credits overlay (the proxy is the only credit source).
 	 */
-	private _transportKind: ClaudeTransport['kind'] = 'proxy';
+	private _transportKind: ClaudeTransport['kind'] = 'native';
 
 	/**
 	 * Set by {@link setModel} when a model change crosses transports (Copilot ↔
@@ -379,43 +377,6 @@ export class ClaudeAgentSession extends Disposable implements IRematerializer {
 	 * at materialize, never re-derived.
 	 */
 	private _materializedTransport: ClaudeTransport | undefined;
-
-	/**
-	 * Accumulate proxy-reported billed credits for the in-flight turn.
-	 * Called from {@link ClaudeAgent} for every proxy `onDidReportCredits`
-	 * routed to this session. Ignores non-positive / non-finite values.
-	 */
-	recordTurnCredits(totalNanoAiu: number): void {
-		if (Number.isFinite(totalNanoAiu) && totalNanoAiu > 0) {
-			this._currentTurnNanoAiu += totalNanoAiu;
-		}
-	}
-
-	/**
-	 * Inject the turn's accumulated Copilot credits into its `ChatUsage`
-	 * signal as `_meta.copilotUsage.totalNanoAiu` — the well-known key the
-	 * workbench prefers over `_meta.cost` when rendering per-turn credits.
-	 * All other signals pass through untouched.
-	 */
-	private _enrichSignalWithCredits(signal: AgentSignal): AgentSignal {
-		if (this._transportKind !== 'proxy' || signal.kind !== 'action' || signal.action.type !== ActionType.ChatUsage || this._currentTurnNanoAiu <= 0) {
-			return signal;
-		}
-		const usage = signal.action.usage;
-		return {
-			...signal,
-			action: {
-				...signal.action,
-				usage: {
-					...usage,
-					_meta: {
-						...usage._meta,
-						copilotUsage: { totalNanoAiu: this._currentTurnNanoAiu },
-					},
-				},
-			},
-		};
-	}
 
 	/**
 	 * Stamps the MCP {@link ToolCallContributor} onto a `ChatToolCallStart` for
@@ -464,7 +425,6 @@ export class ClaudeAgentSession extends Disposable implements IRematerializer {
 		@IFileService private readonly _fileService: IFileService,
 		@INativeEnvironmentService private readonly _environmentService: INativeEnvironmentService,
 		@IAgentHostCustomizationEnablementService private readonly _customizationEnablementService: IAgentHostCustomizationEnablementService,
-		@ICopilotApiService private readonly _copilotApiService: ICopilotApiService,
 		@IAgentHostAuthenticationService private readonly _authenticationService: IAgentHostAuthenticationService,
 		@IAgentHostGitHubEndpointService private readonly _gitHubEndpointService: IAgentHostGitHubEndpointService,
 	) {
@@ -483,7 +443,7 @@ export class ClaudeAgentSession extends Disposable implements IRematerializer {
 		}));
 		this._register(this._gitHubEndpointService.onDidChange(() => this.markMcpConfigurationDirty()));
 		this._register(this._authenticationService.onDidChangeAuthToken(event => {
-			if (event.resource === this._gitHubEndpointService.getCopilotResource().resource) {
+			if (event.resource === this._gitHubEndpointService.getRepoResource().resource) {
 				this.markMcpConfigurationDirty();
 			}
 		}));
@@ -712,7 +672,7 @@ export class ClaudeAgentSession extends Disposable implements IRematerializer {
 			await warm[Symbol.asyncDispose]();
 			throw err;
 		}
-		this._register(pipeline.onDidProduceSignal(s => this._onDidSessionProgress.fire(this._enrichSignalWithMcpContributor(this._enrichSignalWithCredits(s)))));
+		this._register(pipeline.onDidProduceSignal(s => this._onDidSessionProgress.fire(this._enrichSignalWithMcpContributor((s)))));
 		this._pipeline = pipeline;
 		this._register(this._configurationService.onDidChatConfigChange(event => {
 			if (!event.origin || event.chat !== this._chatChannelUri.toString()) {
@@ -916,7 +876,7 @@ export class ClaudeAgentSession extends Disposable implements IRematerializer {
 	}
 
 	private async _getGitHubMcpServerConfiguration(): Promise<IMcpServerConfiguration | undefined> {
-		const resource = this._gitHubEndpointService.getCopilotResource();
+		const resource = this._gitHubEndpointService.getRepoResource();
 		const token = this._authenticationService.getAuthToken({
 			resource: resource.resource,
 			scopes: resource.scopes_supported,
@@ -925,7 +885,7 @@ export class ClaudeAgentSession extends Disposable implements IRematerializer {
 			return undefined;
 		}
 		try {
-			return await resolveGitHubMcpServerConfiguration(this._copilotApiService, token);
+			return await resolveGitHubMcpServerConfiguration(this._gitHubEndpointService.getEnterpriseHost() ? undefined : token);
 		} catch (error) {
 			this._logService.warn(`[Claude:${this.sessionId}] Failed to resolve the GitHub MCP server endpoint: ${error instanceof Error ? error.message : String(error)}`);
 			return undefined;
@@ -1108,7 +1068,6 @@ export class ClaudeAgentSession extends Disposable implements IRematerializer {
 		}
 		// New turn: reset the per-turn credit accumulator so proxy reports
 		// for this turn's `/v1/messages` calls sum from zero.
-		this._currentTurnNanoAiu = 0;
 		const rebindReason = this._getRebindReason();
 		if (rebindReason) {
 			this._logService.info(`[Claude] session ${this.sessionId}: rebinding before turn ${turnId} for changed ${rebindReason}`);

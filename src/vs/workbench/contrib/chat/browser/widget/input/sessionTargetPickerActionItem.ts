@@ -32,7 +32,7 @@ import { requiresCopilotAgentHost, IManagedSettingsService } from '../../../../.
 import { IsSessionsWindowContext } from '../../../../../common/contextkeys.js';
 import { IChatEntitlementService } from '../../../../../services/chat/common/chatEntitlementService.js';
 import { IAgentSdkSetupService } from '../../../../../services/agentHost/browser/agentSdkSetupService.js';
-import { IChatSessionsService, SessionType } from '../../../common/chatSessionsService.js';
+import { IChatSessionsService } from '../../../common/chatSessionsService.js';
 import { getChatSessionTelemetryContext } from '../../../common/chatService/chatServiceTelemetry.js';
 import { ILanguageModelsService } from '../../../common/languageModels.js';
 import { AgentSessionProviders, AgentSessionTarget, getAgentSessionProvider, getAgentSessionProviderDescription, getAgentSessionProviderIcon, getAgentSessionProviderName, isFirstPartyAgentSessionProvider } from '../../agentSessions/agentSessions.js';
@@ -82,7 +82,7 @@ type CopilotHarnessTargetChangedClassification = {
 
 function getCopilotHarnessTargetCategory(target: AgentSessionTarget, chatSessionsService: IChatSessionsService): CopilotHarnessTargetCategory {
 	const provider = chatSessionsService.getChatSessionContribution(target)?.agentHostProviderId;
-	if (target === AgentSessionProviders.AgentHostCopilot || target === AgentSessionProviders.Background || provider === SessionType.CopilotCLI || provider === 'copilot') {
+	if (target === AgentSessionProviders.AgentHostCopilot || provider === 'copilot') {
 		return 'copilot';
 	}
 	if (target === AgentSessionProviders.Local) {

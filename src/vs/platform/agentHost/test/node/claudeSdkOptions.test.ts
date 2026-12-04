@@ -7,7 +7,7 @@ import assert from 'assert';
 import { URI } from '../../../../base/common/uri.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
 import { buildClaudeTelemetryEnv, buildOptions, buildSubprocessEnv, toClaudeMcpServers } from '../../node/claude/claudeSdkOptions.js';
-import type { ClaudeTransport, IClaudeProxyHandle } from '../../node/claude/claudeProxyService.js';
+import type { ClaudeTransport } from '../../node/claude/claudeTransport.js';
 import { McpServerType } from '../../../mcp/common/mcpPlatformTypes.js';
 import { CustomizationType, McpServerStatus, type McpServerCustomization } from '../../common/state/protocol/state.js';
 import type { IMcpServerDefinition } from '../../../agentPlugins/common/pluginParsers.js';
@@ -236,12 +236,7 @@ suite('claudeSdkOptions / buildOptions plugins projection', () => {
 
 	ensureNoDisposablesAreLeakedInTestSuite();
 
-	const proxyHandle: IClaudeProxyHandle = {
-		baseUrl: 'http://127.0.0.1:0',
-		nonce: 'n',
-		dispose: () => { },
-	};
-	const proxyTransport: ClaudeTransport = { kind: 'proxy', handle: proxyHandle };
+	const nativeTransport: ClaudeTransport = { kind: 'native' };
 
 	function input(pluginUris: readonly URI[] | undefined) {
 		return {
@@ -261,7 +256,7 @@ suite('claudeSdkOptions / buildOptions plugins projection', () => {
 	test('non-empty plugins project without duplicate SDK MCP discovery', async () => {
 		const opts = await buildOptions(
 			input([URI.file('/p/a'), URI.file('/p/b')]),
-			proxyTransport,
+			nativeTransport,
 			() => { },
 		);
 		assert.deepStrictEqual(opts.plugins, [
@@ -271,12 +266,12 @@ suite('claudeSdkOptions / buildOptions plugins projection', () => {
 	});
 
 	test('empty plugins array omits Options.plugins', async () => {
-		const opts = await buildOptions(input([]), proxyTransport, () => { });
+		const opts = await buildOptions(input([]), nativeTransport, () => { });
 		assert.strictEqual(opts.plugins, undefined);
 	});
 
 	test('undefined plugins omits Options.plugins', async () => {
-		const opts = await buildOptions(input(undefined), proxyTransport, () => { });
+		const opts = await buildOptions(input(undefined), nativeTransport, () => { });
 		assert.strictEqual(opts.plugins, undefined);
 	});
 
@@ -287,7 +282,7 @@ suite('claudeSdkOptions / buildOptions plugins projection', () => {
 				{ serverCommand: ['node', 'server.js'] },
 				{ serverUrl: 'https://disabled.example.com/mcp' },
 			],
-		}, proxyTransport, () => { });
+		}, nativeTransport, () => { });
 		assert.deepStrictEqual(typeof opts.settings === 'string' ? undefined : opts.settings?.deniedMcpServers, [
 			{ serverCommand: ['node', 'server.js'] },
 			{ serverUrl: 'https://disabled.example.com/mcp' },
@@ -298,7 +293,7 @@ suite('claudeSdkOptions / buildOptions plugins projection', () => {
 		const opts = await buildOptions({
 			...input(undefined),
 			getUserPromptAdditionalContext: () => 'Rename with exact casing',
-		}, proxyTransport, () => { });
+		}, nativeTransport, () => { });
 		const hook = opts.hooks?.UserPromptSubmit?.[0].hooks[0];
 		const result = await hook?.({
 			hook_event_name: 'UserPromptSubmit',
@@ -323,7 +318,7 @@ suite('claudeSdkOptions / buildOptions plugins projection', () => {
 				continue: false,
 				stopReason: `${toolName}:${JSON.stringify(toolInput)}`,
 			}),
-		}, proxyTransport, () => { });
+		}, nativeTransport, () => { });
 		const hook = opts.hooks?.PreToolUse?.[0].hooks[0];
 		const result = await hook?.({
 			hook_event_name: 'PreToolUse',
@@ -338,24 +333,6 @@ suite('claudeSdkOptions / buildOptions plugins projection', () => {
 		assert.deepStrictEqual(result, {
 			continue: false,
 			stopReason: 'Bash:{"command":"gh pr merge"}',
-		});
-	});
-
-	test('proxy transport sets ANTHROPIC_BASE_URL + per-session ANTHROPIC_AUTH_TOKEN', async () => {
-		const opts = await buildOptions(input(undefined), proxyTransport, () => { });
-		const env = (opts.settings as { env?: Record<string, string> }).env ?? {};
-		assert.deepStrictEqual({
-			baseUrl: env.ANTHROPIC_BASE_URL,
-			authToken: env.ANTHROPIC_AUTH_TOKEN,
-			nonessential: env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC,
-			// Projected into `settings.env`; the CLI still re-stamps `AI_AGENT`
-			// for its own Bash tool.
-			aiAgent: env.AI_AGENT,
-		}, {
-			baseUrl: 'http://127.0.0.1:0',
-			authToken: 'n.s1',
-			nonessential: '1',
-			aiAgent: 'github_copilot_vscode_agent',
 		});
 	});
 
@@ -378,12 +355,7 @@ suite('claudeSdkOptions / buildOptions resumeSessionAt projection', () => {
 
 	ensureNoDisposablesAreLeakedInTestSuite();
 
-	const proxyHandle: IClaudeProxyHandle = {
-		baseUrl: 'http://127.0.0.1:0',
-		nonce: 'n',
-		dispose: () => { },
-	};
-	const proxyTransport: ClaudeTransport = { kind: 'proxy', handle: proxyHandle };
+	const nativeTransport: ClaudeTransport = { kind: 'native' };
 
 	function input(isResume: boolean, resumeSessionAt: string | undefined) {
 		return {
@@ -401,7 +373,7 @@ suite('claudeSdkOptions / buildOptions resumeSessionAt projection', () => {
 	}
 
 	test('resume + resumeSessionAt projects onto Options.resume and Options.resumeSessionAt', async () => {
-		const opts = await buildOptions(input(true, 'anchor-uuid'), proxyTransport, () => { });
+		const opts = await buildOptions(input(true, 'anchor-uuid'), nativeTransport, () => { });
 		assert.deepStrictEqual(
 			{ resume: opts.resume, sessionId: opts.sessionId, resumeSessionAt: opts.resumeSessionAt },
 			{ resume: 's1', sessionId: undefined, resumeSessionAt: 'anchor-uuid' },
@@ -409,7 +381,7 @@ suite('claudeSdkOptions / buildOptions resumeSessionAt projection', () => {
 	});
 
 	test('resume without resumeSessionAt omits Options.resumeSessionAt', async () => {
-		const opts = await buildOptions(input(true, undefined), proxyTransport, () => { });
+		const opts = await buildOptions(input(true, undefined), nativeTransport, () => { });
 		assert.deepStrictEqual(
 			{ resume: opts.resume, resumeSessionAt: opts.resumeSessionAt },
 			{ resume: 's1', resumeSessionAt: undefined },
@@ -417,7 +389,7 @@ suite('claudeSdkOptions / buildOptions resumeSessionAt projection', () => {
 	});
 
 	test('non-resume startup never carries resumeSessionAt even when provided', async () => {
-		const opts = await buildOptions(input(false, 'anchor-uuid'), proxyTransport, () => { });
+		const opts = await buildOptions(input(false, 'anchor-uuid'), nativeTransport, () => { });
 		assert.deepStrictEqual(
 			{ sessionId: opts.sessionId, resume: opts.resume, resumeSessionAt: opts.resumeSessionAt },
 			{ sessionId: 's1', resume: undefined, resumeSessionAt: undefined },
@@ -429,12 +401,7 @@ suite('claudeSdkOptions / buildOptions additionalDirectories projection', () => 
 
 	ensureNoDisposablesAreLeakedInTestSuite();
 
-	const proxyHandle: IClaudeProxyHandle = {
-		baseUrl: 'http://127.0.0.1:0',
-		nonce: 'n',
-		dispose: () => { },
-	};
-	const proxyTransport: ClaudeTransport = { kind: 'proxy', handle: proxyHandle };
+	const nativeTransport: ClaudeTransport = { kind: 'native' };
 
 	function input(additionalDirectories: readonly URI[] | undefined) {
 		return {
@@ -452,7 +419,7 @@ suite('claudeSdkOptions / buildOptions additionalDirectories projection', () => 
 	}
 
 	test('projects cwd from the primary and additionalDirectories from the tail', async () => {
-		const opts = await buildOptions(input([URI.file('/tmp/b'), URI.file('/tmp/c')]), proxyTransport, () => { });
+		const opts = await buildOptions(input([URI.file('/tmp/b'), URI.file('/tmp/c')]), nativeTransport, () => { });
 		assert.deepStrictEqual(
 			{ cwd: opts.cwd, additionalDirectories: opts.additionalDirectories },
 			{ cwd: URI.file('/tmp/primary').fsPath, additionalDirectories: [URI.file('/tmp/b').fsPath, URI.file('/tmp/c').fsPath] },
@@ -460,7 +427,7 @@ suite('claudeSdkOptions / buildOptions additionalDirectories projection', () => 
 	});
 
 	test('empty additionalDirectories omits Options.additionalDirectories', async () => {
-		const opts = await buildOptions(input([]), proxyTransport, () => { });
+		const opts = await buildOptions(input([]), nativeTransport, () => { });
 		assert.deepStrictEqual(
 			{ cwd: opts.cwd, additionalDirectories: opts.additionalDirectories },
 			{ cwd: URI.file('/tmp/primary').fsPath, additionalDirectories: undefined },
@@ -468,7 +435,7 @@ suite('claudeSdkOptions / buildOptions additionalDirectories projection', () => 
 	});
 
 	test('undefined additionalDirectories omits Options.additionalDirectories', async () => {
-		const opts = await buildOptions(input(undefined), proxyTransport, () => { });
+		const opts = await buildOptions(input(undefined), nativeTransport, () => { });
 		assert.strictEqual(opts.additionalDirectories, undefined);
 	});
 });

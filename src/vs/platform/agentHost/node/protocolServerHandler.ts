@@ -24,7 +24,6 @@ import { lstat, realpath, stat } from 'fs/promises';
 import { parseSessionDbUri } from '../common/sessionDbUri.js';
 import { parsePendingEditContentUri } from '../common/pendingEditContentUri.js';
 import { parseGitBlobUri } from './gitDiffContent.js';
-import { getCopilotBuiltinSkillSource } from './copilot/copilotBuiltinSkills.js';
 import { resolveBranchChangesetScopeForOwner } from './agentHostBranchChangesetScope.js';
 import { basename, dirname, relative, isAbsolute, resolve, sep } from '../../../base/common/path.js';
 import { Schemas } from '../../../base/common/network.js';
@@ -55,14 +54,14 @@ import { AgentHostScheduledChatExistingConversationCapabilityMetaKey } from '../
 import { requestsAgentHostMultipleChatProviders } from '../common/meta/agentHostMultipleChatProvidersMeta.js';
 import { ChatProvidersConfigKey } from '../common/agentHostChatProviders.js';
 import { AgentHostClientConnectionKind, AgentHostLaunchKind, AgentHostTransportKind, readClientConnectionKind, readClientDevDeviceId, readClientMachineId, readClientTelemetryLevel, type IAgentHostClientTelemetryContext } from '../common/agentHostTelemetry.js';
-import { AgentSession, COPILOT_CLI_AGENT_PROVIDER_ID, type IAgentCreateChatRequestOptions, type IAgentCreateChatWorkspace, type IAgentModelInfo, type IAgentSessionMetadata, type IMcpNotification } from '../common/agent.js';
+import { AgentSession, type IAgentCreateChatRequestOptions, type IAgentCreateChatWorkspace, type IAgentModelInfo, type IAgentSessionMetadata, type IMcpNotification } from '../common/agent.js';
 import type { IAgentHostAuthenticationScope, IAgentHostCredentialPrincipal, IAgentHostCredentialSource } from '../common/agentHostCredentials.js';
 import { AgentHostAuthenticationScope } from './agentHostAuthenticationScope.js';
 import { isManagedSettingsPermissions } from '../common/agentHostManagedSettings.js';
 import { isAnnotationsUri } from '../common/annotationsUri.js';
 import { hasChangesetPath } from '../common/changesetUri.js';
 import { type IAgentService } from '../common/agentService.js';
-import { AgentHostChatStateFileCapabilityMetaKey, AcknowledgeAutomationDeletionExtensionMethod, acknowledgeAutomationDeletionParamsValidator, CancelWorktreeDiskUsageExtensionMethod, cancelWorktreeDiskUsageParamsValidator, MeasureWorktreeDiskUsageExtensionMethod, measureWorktreeDiskUsageParamsValidator, MoveAgentHostSessionExtensionMethod, moveSessionParamsValidator, SetChatWorkspaceExtensionMethod, setChatWorkspaceParamsValidator, CompleteSavedChatContinuationExtensionMethod, completeSavedChatContinuationParamsValidator, CancelAgentHostDebugLogsExtensionMethod, ClaimAgentHostDetachedWorktreeExtensionMethod, collectAgentHostDebugLogsParamsValidator, CollectAgentHostDebugLogsExtensionMethod, CreateAgentHostDetachedWorktreeExtensionMethod, DeleteAgentHostDetachedWorktreeExtensionMethod, getAgentHostExtensionInitializeResultMeta, GetAgentHostSessionStateFileExtensionMethod, ImportSessionExtensionMethod, importSessionParamsValidator, ListAgentExtensionsExtensionMethod, listAgentExtensionsParamsValidator, ReadAgentHostDebugLogsChunkExtensionMethod, ReconcileAgentHostDetachedWorktreesExtensionMethod, RemoveSessionArtifactExtensionMethod, removeSessionArtifactParamsValidator, DetachSessionsFromWorkspaceExtensionMethod, detachSessionsFromWorkspaceParamsValidator, ReportAgentHostFirstResponseExtensionMethod, ReportChatUserInteractionExtensionMethod, RequestAgentHostMcpAuthenticationExtensionMethod, RequestAgentHostWorkspaceTrustExtensionMethod, SetAgentExtensionEnabledExtensionMethod, setAgentExtensionEnabledParamsValidator, SetAgentHostDetachedWorktreeArchivedExtensionMethod, StopBackgroundWorkExtensionMethod, stopBackgroundWorkParamsValidator, AnswerShellAuthenticationExtensionMethod, answerShellAuthenticationParamsValidator, type IAgentHostExtensionInitializeResult, type IAgentHostExtensionServerCommandMap, type IAgentHostMcpAuthenticationRequest, type IAgentHostWorkspaceTrustRequest, ReadSavedChatExtensionMethod, readSavedChatParamsValidator, ArtifactIntegrationExtensionMethod, ArtifactIntegrationUpdateNotification, ClientArtifactIntegrationExtensionMethod, DeleteAutomationExtensionMethod, deleteAutomationParamsValidator, RegisterGitHubEnvironmentExtensionMethod, registerGitHubEnvironmentParamsValidator, UnregisterGitHubEnvironmentExtensionMethod, unregisterGitHubEnvironmentParamsValidator, type IAgentHostGitHubEnvironmentRegistration, GitHubEnvironmentChangedNotification, type IAgentHostExtensionInitializeResultMeta } from '../common/agentHostExtensionProtocol.js';
+import { AgentHostChatStateFileCapabilityMetaKey, AcknowledgeAutomationDeletionExtensionMethod, acknowledgeAutomationDeletionParamsValidator, CancelWorktreeDiskUsageExtensionMethod, cancelWorktreeDiskUsageParamsValidator, MeasureWorktreeDiskUsageExtensionMethod, measureWorktreeDiskUsageParamsValidator, MoveAgentHostSessionExtensionMethod, moveSessionParamsValidator, SetChatWorkspaceExtensionMethod, setChatWorkspaceParamsValidator, CompleteSavedChatContinuationExtensionMethod, completeSavedChatContinuationParamsValidator, CancelAgentHostDebugLogsExtensionMethod, ClaimAgentHostDetachedWorktreeExtensionMethod, collectAgentHostDebugLogsParamsValidator, CollectAgentHostDebugLogsExtensionMethod, CreateAgentHostDetachedWorktreeExtensionMethod, DeleteAgentHostDetachedWorktreeExtensionMethod, getAgentHostExtensionInitializeResultMeta, GetAgentHostSessionStateFileExtensionMethod, ImportSessionExtensionMethod, importSessionParamsValidator, ListAgentExtensionsExtensionMethod, listAgentExtensionsParamsValidator, ReadAgentHostDebugLogsChunkExtensionMethod, ReconcileAgentHostDetachedWorktreesExtensionMethod, RemoveSessionArtifactExtensionMethod, removeSessionArtifactParamsValidator, DetachSessionsFromWorkspaceExtensionMethod, detachSessionsFromWorkspaceParamsValidator, ReportAgentHostFirstResponseExtensionMethod, ReportChatUserInteractionExtensionMethod, RequestAgentHostMcpAuthenticationExtensionMethod, RequestAgentHostWorkspaceTrustExtensionMethod, SetAgentExtensionEnabledExtensionMethod, setAgentExtensionEnabledParamsValidator, SetAgentHostDetachedWorktreeArchivedExtensionMethod, StopBackgroundWorkExtensionMethod, stopBackgroundWorkParamsValidator, AnswerShellAuthenticationExtensionMethod, answerShellAuthenticationParamsValidator, type IAgentHostExtensionInitializeResult, type IAgentHostExtensionServerCommandMap, type IAgentHostMcpAuthenticationRequest, type IAgentHostWorkspaceTrustRequest, ReadSavedChatExtensionMethod, readSavedChatParamsValidator, ArtifactIntegrationExtensionMethod, ArtifactIntegrationUpdateNotification, ClientArtifactIntegrationExtensionMethod, DeleteAutomationExtensionMethod, deleteAutomationParamsValidator, type IAgentHostExtensionInitializeResultMeta } from '../common/agentHostExtensionProtocol.js';
 import { CleanupManagedWorktreeExtensionMethod, cleanupManagedWorktreeParamsValidator, ListManagedWorktreesExtensionMethod, listManagedWorktreesParamsValidator, PrepareSessionWorktreeCleanupExtensionMethod, prepareSessionWorktreeCleanupParamsValidator, SessionWorktreeCleanupExtensionMethod, sessionWorktreeCleanupParamsValidator } from '../common/agentHostWorktreeCleanup.js';
 import { AgentHostWorktreeCleanupCapabilityMetaKey, ForceWorktreeCleanupCapabilityMetaKey, ManagedWorktreesCapabilityMetaKey, PrepareSessionWorktreeCleanupCapabilityMetaKey } from '../common/meta/agentHostWorktreeCleanupMeta.js';
 import { savedChatToDto } from '../common/agentHostSavedChat.js';
@@ -76,15 +75,14 @@ import { ChatMoveDestinationKind, ChatSourceKind } from '../common/state/protoco
 import { AgentChatMoveRefusedError, type AgentChatMoveDestination } from '../common/agentHostChatMove.js';
 import type { CommandMap } from '../common/state/protocol/messages.js';
 import type { ChatConfigChangedAction, SessionConfigChangedAction } from '../common/state/protocol/actions.js';
-import { MessageAttachmentKind, type AutomationEntry, type ChatState, type RootConfigState } from '../common/state/protocol/state.js';
+import { MessageAttachmentKind, type ChatState, type RootConfigState } from '../common/state/protocol/state.js';
 import { ActionEnvelope, ActionType, INotification, isAnnotationsAction, isAutomationAction, isAutomationRunAction, isChangesetAction, isChatAction, isClientModelSourceAction, isSessionAction, isTerminalAction } from '../common/state/sessionActions.js';
 import { compareProtocolVersions, isActionKnownToVersion, PROTOCOL_VERSION } from '../common/state/protocol/version/registry.js';
 import { AgentHostTcpBudget } from '../common/agentHostTcpConnection.js';
 import { agentHostStateReceiveLimits, negotiateChannelFlowControl } from '../common/agentHostChannel.js';
 import { ChannelRecoveryKind, type ChannelFlowControl, type ResumedChannelSubscription } from '../common/state/protocol/common/state.js';
 import { AgentHostConnectionChannels } from './agentHostConnectionChannels.js';
-import { ChatHistoryView } from './chatHistoryView.js';
-import { DEFAULT_MAX_REASSEMBLY_BYTES } from '../common/webPubSub/chunking.js';
+import { ChatHistoryView, MAX_RELAY_PAYLOAD_BYTES } from './chatHistoryView.js';
 import { getAgentHostSupportedProtocolVersions, negotiateAgentHostProtocolVersion } from '../common/agentHostProtocolCompatibility.js';
 import { VSCODE_UPGRADE_METHOD, type UnsupportedProtocolVersionErrorDataEx } from '../common/state/protocolUpgrade.js';
 import { AgentHostBuildMetaKey, AgentHostUpgradeMethodCapabilityMetaKey, type IAgentHostBuild } from '../common/meta/agentHostUpgradeMeta.js';
@@ -116,13 +114,12 @@ import {
 	type DispatchActionParams,
 } from '../common/state/sessionProtocol.js';
 import { isShapedChatUri } from '../common/agentHostChatIdentity.js';
-import { ROOT_STATE_URI, isAhpRootChannel, isAhpAutomationCatalogChannel, isAhpResourceWatchChannel, ResponsePartKind, SessionStatus, ToolCallConfirmationReason, ToolCallContributorKind, ToolCallStatus, ToolResultContentType, isAhpChatChannel, withSessionStatusFlag, type ISessionWithDefaultChat, type Message, type ModelSelection, type RootState, type SessionState, type SessionConfigState, type SessionSummary } from '../common/state/sessionState.js';
+import { ROOT_STATE_URI, isAhpRootChannel, isAhpAutomationCatalogChannel, isAhpResourceWatchChannel, ResponsePartKind, SessionStatus, ToolCallConfirmationReason, ToolCallContributorKind, ToolCallStatus, ToolResultContentType, isAhpChatChannel, withSessionStatusFlag, type ISessionWithDefaultChat, type Message, type RootState, type SessionState, type SessionConfigState, type SessionSummary } from '../common/state/sessionState.js';
 import { getArtifactChangeOwner } from './shared/sessionArtifacts.js';
 import type { IProtocolServer, IProtocolTransport } from '../common/state/sessionTransport.js';
 import { IAgentHostManagedSettingsService } from './agentHostManagedSettingsService.js';
 import { AgentHostStateManager } from './agentHostStateManager.js';
 import { AgentHostWorktreeDiskUsageCapabilityMetaKey } from '../common/meta/agentHostWorktreeDiskUsageMeta.js';
-import { AgentHostGitHubEnvironmentCapabilityMetaKey, type IAgentHostGitHubEnvironmentStatus } from '../common/meta/agentHostGitHubEnvironmentMeta.js';
 import { parseMcpServerLogsChannel } from '../common/otlp/mcpServerLogsChannel.js';
 import {
 	buildOtlpLogsChannelUri,
@@ -448,49 +445,6 @@ type ChannelSubscription =
 	| { readonly kind: ChannelKind.McpServerLogs; readonly uri: string; readonly session: string; readonly serverName: string; readonly level: OtlpLogLevelName; readonly disposable?: IDisposable }
 	| { readonly kind: ChannelKind.OtlpLogs; readonly uri: string; readonly level: OtlpLogLevelName };
 
-function projectCopilotModel(model: ModelSelection, vscode: boolean): ModelSelection {
-	if (!model.config) {
-		return model;
-	}
-	const config = { ...model.config };
-	for (const [key, alias] of [['thinkingLevel', 'reasoningEffort'], ['tier', 'autoTier']]) {
-		const source = vscode ? alias : key;
-		const target = vscode ? key : alias;
-		if (Object.hasOwn(config, source)) {
-			// Match the runtime's legacy-key precedence, including persisted selections with both spellings.
-			config[target] = config[key] ?? config[alias] ?? config[source];
-			delete config[source];
-		}
-	}
-	return { ...model, config };
-}
-
-function projectCopilotMessage(message: Message, vscode: boolean): Message {
-	return message?.model ? { ...message, model: projectCopilotModel(message.model, vscode) } : message;
-}
-
-function projectCopilotTurn<T extends { message: Message }>(turn: T, vscode: boolean): T {
-	return { ...turn, message: projectCopilotMessage(turn.message, vscode) };
-}
-
-function projectCopilotAutomation(automation: AutomationEntry, vscode: boolean): AutomationEntry {
-	const { definition } = automation;
-	if (definition.session.provider !== COPILOT_CLI_AGENT_PROVIDER_ID) {
-		return automation;
-	}
-	return {
-		...automation,
-		definition: {
-			...definition,
-			message: projectCopilotMessage(definition.message, vscode),
-			session: {
-				...definition.session,
-				...(definition.session.model ? { model: projectCopilotModel(definition.session.model, vscode) } : {}),
-			},
-		},
-	};
-}
-
 /** The first protocol version whose clients may be told about `multipleChatProviders`. */
 const MULTIPLE_CHAT_PROVIDERS_PROTOCOL_VERSION = '1.1.0';
 
@@ -730,23 +684,8 @@ export interface IProtocolServerConfig {
 	 * rejected.
 	 */
 	readonly otlpLogEmitter?: OtlpLogEmitter;
-	/**
-	 * Registers this host as a GitHub environment owned by a directly
-	 * connected client's GitHub account. Never offered to relay clients.
-	 */
-	readonly githubEnvironment?: IProtocolServerGitHubEnvironment;
 	/** The build advertised with the upgrade method. Defaults to this process's build. */
 	readonly build?: IAgentHostBuild;
-}
-
-export interface IProtocolServerGitHubEnvironment {
-	/** The current status, advertised in the initialize and reconnect results of clients that may register. */
-	readonly status: IAgentHostGitHubEnvironmentStatus;
-	/** Fires when {@link status} changes; sent to those clients as a {@link GitHubEnvironmentChangedNotification}. */
-	readonly onDidChangeStatus: Event<IAgentHostGitHubEnvironmentStatus>;
-	/** Registers for the given account; `name` is the client's name for this host, used for a new registration. */
-	register(accountId: string, credential: string, name?: string): Promise<IAgentHostGitHubEnvironmentRegistration>;
-	unregister(accountId: string): Promise<void>;
 }
 
 /**
@@ -865,9 +804,6 @@ export class ProtocolServerHandler extends Disposable implements IAgentHostClien
 			this._register(this._config.otlpLogEmitter.onDidLog(record => this._broadcastOtlpLog(record)));
 		}
 
-		if (this._config.githubEnvironment) {
-			this._register(this._config.githubEnvironment.onDidChangeStatus(status => this._broadcastGitHubEnvironmentStatus(status)));
-		}
 	}
 
 	// ---- Connection handling -------------------------------------------------
@@ -904,7 +840,7 @@ export class ProtocolServerHandler extends Disposable implements IAgentHostClien
 				if (client && record?.state === 'active') {
 					this._clearScopedModels(client);
 					const expired = this._chatViews(client);
-					client.expiredChatViews = new Map([...expired].map(([channel, view]) => [channel, this._createChatView(client!, channel, view.count)]));
+					client.expiredChatViews = new Map([...expired].map(([channel, view]) => [channel, this._createChatView(view.count)]));
 					this._releaseClientSubscriptions(client, record, true);
 					this._reconcileActiveClientSubscriptions(client);
 					this._rejectPendingReverseRequestsForConnection(client, new ProtocolError(AHP_AUTH_REQUIRED, 'Relay identity authentication expired'));
@@ -1118,17 +1054,6 @@ export class ProtocolServerHandler extends Disposable implements IAgentHostClien
 		return true;
 	}
 
-	private _servesGitHubEnvironment(transport: IProtocolTransport): boolean {
-		return !!this._config.githubEnvironment && this._config.allowExtensionMethods !== false
-			&& !this._config.relayRoots && !this._config.relayRootMeta
-			&& transport.relayClientId === undefined && !transport.relayPassive;
-	}
-
-	private _getGitHubEnvironmentMeta(transport: IProtocolTransport): Pick<IAgentHostExtensionInitializeResultMeta, typeof AgentHostGitHubEnvironmentCapabilityMetaKey> {
-		const githubEnvironment = this._config.githubEnvironment;
-		return githubEnvironment && this._servesGitHubEnvironment(transport) ? { [AgentHostGitHubEnvironmentCapabilityMetaKey]: githubEnvironment.status } : {};
-	}
-
 	private _getUpgradeMeta(): Pick<IAgentHostExtensionInitializeResultMeta, typeof AgentHostUpgradeMethodCapabilityMetaKey | typeof AgentHostBuildMetaKey> {
 		const build = this._config.build ?? getAgentHostBuild();
 		return { [AgentHostUpgradeMethodCapabilityMetaKey]: VSCODE_UPGRADE_METHOD, ...(build ? { [AgentHostBuildMetaKey]: build } : {}) };
@@ -1303,7 +1228,6 @@ export class ProtocolServerHandler extends Disposable implements IAgentHostClien
 						...(this._config.allowExtensionMethods !== false && this._config.requestRestart
 							&& transport.relayClientId === undefined && !transport.relayPassive
 							? { [agentHostRestartCapability]: true } : {}),
-						...this._getGitHubEnvironmentMeta(transport),
 						// Relay clients can't request an upgrade, see the request handler.
 						...(getAgentHostManagementSocketPath() && transport.relayClientId === undefined && !transport.relayPassive
 							? this._getUpgradeMeta() : {}),
@@ -1326,7 +1250,6 @@ export class ProtocolServerHandler extends Disposable implements IAgentHostClien
 				response: pendingSnapshots.length === 0 && !clientForwardingReady ? response : Promise.all([...pendingSnapshots, clientForwardingReady]).then(() => ({
 					...response,
 					// A status change while snapshots load was broadcast before this response, so report the latest.
-					_meta: { ...response._meta, ...this._getGitHubEnvironmentMeta(transport) },
 					serverSeq: this._stateManager.serverSeq,
 					snapshots: snapshots.map(snapshot => this._projectRelayRootSnapshot(client, this._getSnapshot(snapshot.resource) ?? snapshot)),
 				})).catch(error => {
@@ -1440,10 +1363,7 @@ export class ProtocolServerHandler extends Disposable implements IAgentHostClien
 		if (!isAhpAutomationCatalogChannel(channel)) {
 			return this._agentService.subscribe(URI.parse(channel), clientId,
 				() => (isAhpRootChannel(channel) || client.transport.relayAuthentication?.authenticated !== false) && (isActive?.() ?? true),
-				this._config.scopedRelayCredentials ? this._getScopedAuthentication(client) : undefined,
-				client.telemetryContext.connectionKind === AgentHostClientConnectionKind.MissionControl
-					? { ...client.telemetryContext, clientId, isReconnect: client.isReconnect }
-					: undefined);
+				this._config.scopedRelayCredentials ? this._getScopedAuthentication(client) : undefined);
 		}
 		if (isActive && !isActive()) {
 			throw new Error(`Subscription cancelled: ${channel}`);
@@ -1483,9 +1403,8 @@ export class ProtocolServerHandler extends Disposable implements IAgentHostClien
 		return views;
 	}
 
-	private _createChatView(client: IConnectedClient, channel: string, count: number): ChatHistoryView {
-		const vscode = getAgentHostClientType(client.clientInfo) !== AgentHostClientType.Unknown;
-		return new ChatHistoryView(count, turn => this._usesCopilotModelConfig(channel) ? projectCopilotTurn(turn, vscode) : turn);
+	private _createChatView(count: number): ChatHistoryView {
+		return new ChatHistoryView(count, turn => turn);
 	}
 
 	private _pagedChatBaseline(client: IConnectedClient, channel: string, view: ChatHistoryView): IStateSnapshot {
@@ -1647,10 +1566,8 @@ export class ProtocolServerHandler extends Disposable implements IAgentHostClien
 				&& params.lastSeenServerSeq <= this._stateManager.serverSeq
 				&& !this._hasBaselineDebt(params.clientId, params.subscriptions);
 			const responsePromise = this._restoreReconnectSubscriptions(client, params, canReplay, views, sameViewPrincipal).then(result => {
-				// Notifications are not replayed, so a reconnecting client also needs the current GitHub environment status.
-				const githubEnvironmentMeta = this._getGitHubEnvironmentMeta(transport);
-				return (transport.relayHandshakeMeta || Object.keys(githubEnvironmentMeta).length > 0) && typeof result === 'object' && result !== null
-					? { ...result, _meta: { ...githubEnvironmentMeta, ...transport.relayHandshakeMeta } }
+				return transport.relayHandshakeMeta && typeof result === 'object' && result !== null
+					? { ...result, _meta: { ...transport.relayHandshakeMeta } }
 					: result;
 			}).catch(error => {
 				this._rollbackFailedInitialization(client, existingRecord);
@@ -1824,7 +1741,7 @@ export class ProtocolServerHandler extends Disposable implements IAgentHostClien
 			if (client.transport.relayAuthentication?.authenticated === false && !isAhpRootChannel(key)) {
 				const previous = views?.get(key);
 				if (previous) {
-					(client.expiredChatViews ??= new Map()).set(key, this._createChatView(client, key, previous.count));
+					(client.expiredChatViews ??= new Map()).set(key, this._createChatView(previous.count));
 				}
 				client.pendingAuthenticationSubscriptions.add(key);
 				missing.push(sub);
@@ -1866,7 +1783,7 @@ export class ProtocolServerHandler extends Disposable implements IAgentHostClien
 			}
 			const pendingSubscription: ChannelSubscription = { ...classified, active: false };
 			const previous = views?.get(key);
-			const active = previous === undefined ? classified : { ...classified, history: this._createChatView(client, key, previous.count), active: false };
+			const active = previous === undefined ? classified : { ...classified, history: this._createChatView(previous.count), active: false };
 			pendingSubscriptions.push({ pending: pendingSubscription, active });
 			client.subscriptions.set(classified.uri, pendingSubscription);
 			try {
@@ -2528,7 +2445,7 @@ export class ProtocolServerHandler extends Disposable implements IAgentHostClien
 				};
 			}
 			const history = isAhpChatChannel(params.channel) && params.view?.turns !== undefined
-				? this._createChatView(client, params.channel, params.view.turns) : undefined;
+				? this._createChatView(params.view.turns) : undefined;
 			const flowControl = history ? undefined : this._negotiateStateWindow(client, params.channel, params.flowControl);
 			const existingSubscription = client.subscriptions.get(classified.uri);
 			const pendingSubscription = existingSubscription?.kind === ChannelKind.State && existingSubscription.active
@@ -2962,7 +2879,7 @@ export class ProtocolServerHandler extends Disposable implements IAgentHostClien
 			}
 			// Refresh before the ordinary response discards the window's queued actions.
 			const snapshot = client.channels.getStateSnapshot(result.snapshot.resource) ?? this._projectRelayRootSnapshot(client, result.snapshot);
-			if (sub && client.transport.relayClientId !== undefined && Buffer.byteLength(JSON.stringify(snapshot)) > DEFAULT_MAX_REASSEMBLY_BYTES - 1024) {
+			if (sub && client.transport.relayClientId !== undefined && Buffer.byteLength(JSON.stringify(snapshot)) > MAX_RELAY_PAYLOAD_BYTES - 1024) {
 				this._removeSubscription(client, sub.uri);
 				throw new ProtocolError(JsonRpcErrorCodes.InternalError, 'Chat snapshot exceeds the transport message size limit; subscribe with view.turns');
 			}
@@ -3376,9 +3293,6 @@ export class ProtocolServerHandler extends Disposable implements IAgentHostClien
 		for (const field of fields) {
 			const value = isParamsObject(params) ? params[field] ?? (field === 'cwd' ? this._config.defaultDirectory : undefined) : undefined;
 			const readOnly = configProbe || ['resourceRead', 'resourceList', 'resourceResolve', 'createResourceWatch'].includes(method) || (method === 'resourceCopy' && field === 'source') || (method === 'resourceRequest' && isParamsObject(params) && params.write !== true);
-			if (method === 'resourceRead' && typeof value === 'string' && getCopilotBuiltinSkillSource(URI.parse(value, true)) !== undefined) {
-				continue;
-			}
 			if (typeof value !== 'string' || (!await this._isGrantedRelayResource(value, readOnly) && !await this._isPublishedPlanResource(value, method, readOnly))) {
 				throw new ProtocolError(AhpErrorCodes.PermissionDenied, 'Resource is outside the host workspace grants');
 			}
@@ -3544,9 +3458,9 @@ export class ProtocolServerHandler extends Disposable implements IAgentHostClien
 	}
 
 	private _projectRelayRootSnapshot(client: IConnectedClient, snapshot: IStateSnapshot): IStateSnapshot {
-		snapshot = this._projectModelSelections(client, this._projectSnapshotChats(client, this._projectSnapshot(snapshot)));
+		snapshot = this._projectSnapshotChats(client, this._projectSnapshot(snapshot));
 		if (isAhpRootChannel(snapshot.resource) && hasKey(snapshot.state, { agents: true })) {
-			snapshot = { ...snapshot, state: { ...snapshot.state, agents: this._projectModelConfigAliases(client, this._projectScopedModels(client, snapshot.state.agents)) } };
+			snapshot = { ...snapshot, state: { ...snapshot.state, agents: this._projectScopedModels(client, snapshot.state.agents) } };
 		}
 		if (client.transport.relayClientId === undefined || !isAhpRootChannel(snapshot.resource) || !hasKey(snapshot.state, { agents: true })) {
 			return snapshot;
@@ -3591,7 +3505,7 @@ export class ProtocolServerHandler extends Disposable implements IAgentHostClien
 	private _handshakeResponse(client: IConnectedClient, previousRecord: IClientRecord | undefined, id: number, project: () => IAgentHostExtensionInitializeResult | ReconnectResult): JsonRpcResponse {
 		try {
 			const response = jsonRpcSuccess(id, project());
-			if (client.transport.relayClientId !== undefined && Buffer.byteLength(JSON.stringify(response)) > DEFAULT_MAX_REASSEMBLY_BYTES) {
+			if (client.transport.relayClientId !== undefined && Buffer.byteLength(JSON.stringify(response)) > MAX_RELAY_PAYLOAD_BYTES) {
 				throw new ProtocolError(JsonRpcErrorCodes.InternalError, 'Handshake exceeds the transport message size limit; subscribe to chats separately with view.turns');
 			}
 			return response;
@@ -3782,55 +3696,6 @@ export class ProtocolServerHandler extends Disposable implements IAgentHostClien
 	private _projectAgentModels(agents: RootState['agents']): RootState['agents'] {
 		const providers = this._config.advertisedModelProviders;
 		return providers ? agents.map(agent => providers.includes(agent.provider) ? agent : { ...agent, models: [] }) : agents;
-	}
-
-	private _projectModelConfigAliases(client: IConnectedClient, agents: RootState['agents']): RootState['agents'] {
-		if (getAgentHostClientType(client.clientInfo) === AgentHostClientType.Unknown) {
-			return agents;
-		}
-		return agents.map(agent => agent.provider !== COPILOT_CLI_AGENT_PROVIDER_ID ? agent : {
-			...agent,
-			models: agent.models.map(model => {
-				if (!model.configSchema) {
-					return model;
-				}
-				const properties = { ...model.configSchema.properties };
-				// VS Code receives one spelling before generic configuration code applies schema defaults.
-				if (properties.thinkingLevel) {
-					delete properties.reasoningEffort;
-				}
-				if (properties.tier) {
-					delete properties.autoTier;
-				}
-				return { ...model, configSchema: { ...model.configSchema, properties } };
-			}),
-		});
-	}
-
-	private _usesCopilotModelConfig(channel: string): boolean {
-		const session = this._chatOwnership.getChatOwner(channel) ?? channel;
-		return this._stateManager.getSessionSummary(session)?.provider === COPILOT_CLI_AGENT_PROVIDER_ID;
-	}
-
-	private _projectModelSelections(client: IConnectedClient, snapshot: IStateSnapshot): IStateSnapshot {
-		const vscode = getAgentHostClientType(client.clientInfo) !== AgentHostClientType.Unknown;
-		if (isAhpAutomationCatalogChannel(snapshot.resource) && hasKey(snapshot.state, { entries: true })) {
-			return { ...snapshot, state: { ...snapshot.state, entries: snapshot.state.entries.map(entry => projectCopilotAutomation(entry, vscode)) } };
-		}
-		if (!this._usesCopilotModelConfig(snapshot.resource) || !hasKey(snapshot.state, { turns: true })) {
-			return snapshot;
-		}
-		const state = snapshot.state;
-		return {
-			...snapshot, state: {
-				...state,
-				turns: state.turns.map(turn => projectCopilotTurn(turn, vscode)),
-				...(state.activeTurn ? { activeTurn: projectCopilotTurn(state.activeTurn, vscode) } : {}),
-				...(state.draft ? { draft: projectCopilotMessage(state.draft, vscode) } : {}),
-				...(state.steeringMessage ? { steeringMessage: { ...state.steeringMessage, message: projectCopilotMessage(state.steeringMessage.message, vscode) } } : {}),
-				...(state.queuedMessages ? { queuedMessages: state.queuedMessages.map(pending => ({ ...pending, message: projectCopilotMessage(pending.message, vscode) })) } : {}),
-			}
-		};
 	}
 
 	/** A requested chat folder joins the session's workspace, so it needs the same grants as a session's folders. */
@@ -4428,24 +4293,6 @@ export class ProtocolServerHandler extends Disposable implements IAgentHostClien
 			}
 			this._worktreeMeasurements.get(client)?.get(validated.content.requestId)?.cancel();
 			return Promise.resolve();
-		}
-		if (method === RegisterGitHubEnvironmentExtensionMethod || method === UnregisterGitHubEnvironmentExtensionMethod) {
-			const githubEnvironment = this._config.githubEnvironment;
-			if (!githubEnvironment || !this._servesGitHubEnvironment(client.transport)) {
-				return Promise.reject(new ProtocolError(AhpErrorCodes.PermissionDenied, 'GitHub environment registration is not available on this connection'));
-			}
-			if (method === RegisterGitHubEnvironmentExtensionMethod) {
-				const validated = registerGitHubEnvironmentParamsValidator.validate(params);
-				if (validated.error || !validated.content.accountId || !validated.content.credential) {
-					return Promise.reject(new ProtocolError(JsonRpcErrorCodes.InvalidParams, validated.error?.message ?? 'accountId and credential are required'));
-				}
-				return githubEnvironment.register(validated.content.accountId, validated.content.credential, validated.content.name);
-			}
-			const validated = unregisterGitHubEnvironmentParamsValidator.validate(params);
-			if (validated.error || !validated.content.accountId) {
-				return Promise.reject(new ProtocolError(JsonRpcErrorCodes.InvalidParams, validated.error?.message ?? 'accountId is required'));
-			}
-			return githubEnvironment.unregister(validated.content.accountId);
 		}
 		if (client.transport.relayClientId !== undefined) {
 			const request = this._config.extension?.requests.get(method);
@@ -5079,7 +4926,7 @@ export class ProtocolServerHandler extends Disposable implements IAgentHostClien
 
 	private _projectRelayRootAction(client: IConnectedClient, envelope: ActionEnvelope): ActionEnvelope {
 		if (envelope.action.type === ActionType.RootAgentsChanged) {
-			envelope = { ...envelope, action: { ...envelope.action, agents: this._projectModelConfigAliases(client, this._projectScopedModels(client, envelope.action.agents)) } };
+			envelope = { ...envelope, action: { ...envelope.action, agents: this._projectScopedModels(client, envelope.action.agents) } };
 		}
 		const configEnvelope = client.transport.relayClientId !== undefined ? this._relayRootConfigEnvelopes.get(envelope) : undefined;
 		if (configEnvelope) {
@@ -5147,25 +4994,6 @@ export class ProtocolServerHandler extends Disposable implements IAgentHostClien
 	 * reorder is filtered, since a reorder that does not list every known chat is ignored.
 	 */
 	private _projectActionForClient(client: IConnectedClient, envelope: ActionEnvelope): ActionEnvelope | undefined {
-		const vscode = getAgentHostClientType(client.clientInfo) !== AgentHostClientType.Unknown;
-		if (envelope.action.type === ActionType.AutomationSet) {
-			envelope = { ...envelope, action: { ...envelope.action, automation: projectCopilotAutomation(envelope.action.automation, vscode) } };
-		}
-		if (this._usesCopilotModelConfig(envelope.channel)) {
-			const action = envelope.action;
-			switch (action.type) {
-				case ActionType.ChatTurnStarted:
-				case ActionType.ChatPendingMessageSet:
-					envelope = { ...envelope, action: { ...action, message: projectCopilotMessage(action.message, vscode) } };
-					break;
-				case ActionType.ChatDraftChanged:
-					envelope = { ...envelope, action: { ...action, ...(action.draft ? { draft: projectCopilotMessage(action.draft, vscode) } : {}) } };
-					break;
-				case ActionType.ChatTurnsLoaded:
-					envelope = { ...envelope, action: { ...action, turns: action.turns.map(turn => projectCopilotTurn(turn, vscode)) } };
-					break;
-			}
-		}
 		if (envelope.action.type === ActionType.ChatMoved && !isActionKnownToVersion(envelope.action, client.protocolVersion)) {
 			// Older clients learn a moved chat's owner from the sessions' chat lists only.
 			return undefined;
@@ -5372,15 +5200,6 @@ export class ProtocolServerHandler extends Disposable implements IAgentHostClien
 					params: { channel: sub.uri, payload },
 				};
 				client.channels.send(msg);
-			}
-		}
-	}
-
-	private _broadcastGitHubEnvironmentStatus(status: IAgentHostGitHubEnvironmentStatus): void {
-		for (const record of this._clients.values()) {
-			const client = this._getActiveClientFromRecord(record);
-			if (client && this._servesGitHubEnvironment(client.transport)) {
-				client.channels.send({ jsonrpc: '2.0', method: GitHubEnvironmentChangedNotification, params: status });
 			}
 		}
 	}

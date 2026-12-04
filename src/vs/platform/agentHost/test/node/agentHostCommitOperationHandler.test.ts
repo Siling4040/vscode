@@ -4,8 +4,6 @@
  *--------------------------------------------------------------------------------------------*/
 
 import assert from 'assert';
-import type Anthropic from '@anthropic-ai/sdk';
-import type { CCAModel } from '@vscode/copilot-api';
 import { CancellationToken, CancellationTokenSource } from '../../../../base/common/cancellation.js';
 import type { DisposableStore } from '../../../../base/common/lifecycle.js';
 import { URI } from '../../../../base/common/uri.js';
@@ -16,12 +14,9 @@ import { buildChatUri, buildDefaultChatUri, SessionStatus, withSessionGitState, 
 import type { IDefaultBranch } from '../../common/agentHostGitService.js';
 import { TestAgentHostGitService } from '../common/testAgentHostGitService.js';
 import { AgentHostCommitOperationHandler } from '../../node/agentHostCommitOperationHandler.js';
-import { createTestGitHubEndpointService } from './testGitHubEndpointService.js';
 import { AgentHostStateManager, creationTimeChatStorageResource } from '../../node/agentHostStateManager.js';
-import { CopilotApiError, type ICopilotApiService, type ICopilotApiServiceRequestOptions, type ICopilotUtilityChatCompletionRequest } from '../../node/shared/copilotApiService.js';
-import { GITHUB_COPILOT_PROTECTED_RESOURCE, GITHUB_REPO_PROTECTED_RESOURCE, type IAgentHostAuthTokenRequest } from '../../common/agent.js';
-import { AHP_AUTH_REQUIRED, ProtocolError } from '../../common/state/sessionProtocol.js';
-import { AgentHostAuthenticationService, type IAgentHostAuthenticationService } from '../../node/agentHostAuthenticationService.js';
+import { type IAgentHostUtilityChatCompletionRequest } from '../../node/agentHostUtilityModelService.js';
+import { createRecordedUtilityModelService, type ITestUtilityCompletionRecorder, type ITestUtilityRequestOptions } from './agentServiceTestUtils.js';
 
 class TestGitService extends TestAgentHostGitService {
 	readonly calls: string[] = [];
@@ -55,44 +50,20 @@ class TestGitService extends TestAgentHostGitService {
 	}
 }
 
-class TestCopilotApiService implements ICopilotApiService {
+class TestCopilotApiService implements ITestUtilityCompletionRecorder {
 	declare readonly _serviceBrand: undefined;
 
-	readonly calls: { token: string; request: ICopilotUtilityChatCompletionRequest; options?: ICopilotApiServiceRequestOptions }[] = [];
+	readonly calls: { token: string; request: IAgentHostUtilityChatCompletionRequest; options?: ITestUtilityRequestOptions }[] = [];
 	response = '```text\nUpdate session changes\n```';
 	error: Error | undefined;
 
-	messages(_githubToken: string, request: Anthropic.MessageCreateParamsStreaming, _options?: ICopilotApiServiceRequestOptions): AsyncGenerator<Anthropic.MessageStreamEvent>;
-	messages(_githubToken: string, request: Anthropic.MessageCreateParamsNonStreaming, _options?: ICopilotApiServiceRequestOptions): Promise<Anthropic.Message>;
-	messages(): AsyncGenerator<Anthropic.MessageStreamEvent> | Promise<Anthropic.Message> {
-		throw new Error('not used');
-	}
-	responses(
-		githubToken: string,
-		body: string,
-		options?: ICopilotApiServiceRequestOptions,
-	): Promise<Response> {
-		throw new Error('not used');
-	}
-	async countTokens(): Promise<Anthropic.MessageTokensCount> { throw new Error('not used'); }
-	async models(): Promise<CCAModel[]> { return []; }
-	async resolveRestrictedTelemetryContext() { return { restrictedTelemetryEnabled: false, trackingId: undefined, telemetryEndpoint: undefined }; }
-	async resolveApiEndpoint() { return undefined; }
-	async utilityChatCompletion(githubToken: string, request: ICopilotUtilityChatCompletionRequest, options?: ICopilotApiServiceRequestOptions): Promise<string> {
+	async utilityChatCompletion(githubToken: string, request: IAgentHostUtilityChatCompletionRequest, options?: ITestUtilityRequestOptions): Promise<string> {
 		this.calls.push({ token: githubToken, request, options });
 		if (this.error) {
 			throw this.error;
 		}
 		return this.response;
 	}
-}
-
-function createAuthenticationService(disposables: Pick<DisposableStore, 'add'>, token: string | undefined): IAgentHostAuthenticationService {
-	return disposables.add(new class extends AgentHostAuthenticationService {
-		override getAuthToken(request: Parameters<IAgentHostAuthenticationService['getAuthToken']>[0], source?: Parameters<IAgentHostAuthenticationService['getAuthToken']>[1]) {
-			return source ? source.getCredential(request)?.token : token;
-		}
-	}(new NullLogService()));
 }
 
 function setup(disposables: Pick<DisposableStore, 'add'>, gitService: TestGitService, copilotApiService: TestCopilotApiService): { handler: AgentHostCommitOperationHandler; session: URI; stateManager: AgentHostStateManager } {
@@ -113,7 +84,7 @@ function setup(disposables: Pick<DisposableStore, 'add'>, gitService: TestGitSer
 		uncommittedChanges: 1,
 	}));
 	return {
-		handler: new AgentHostCommitOperationHandler(sessionKey => stateManager.getSessionState(sessionKey), createAuthenticationService(disposables, 'gh-repo-token'), createTestGitHubEndpointService(), gitService, copilotApiService, new NullLogService(), stateManager),
+		handler: new AgentHostCommitOperationHandler(sessionKey => stateManager.getSessionState(sessionKey), gitService, createRecordedUtilityModelService(copilotApiService), new NullLogService(), stateManager),
 		session,
 		stateManager,
 	};
@@ -121,33 +92,6 @@ function setup(disposables: Pick<DisposableStore, 'add'>, gitService: TestGitSer
 
 suite('AgentHostCommitOperationHandler', () => {
 	const disposables = ensureNoDisposablesAreLeakedInTestSuite();
-
-	for (const available of [false, true]) {
-		test(`uses only the requester credential for commit generation (${available ? 'available' : 'missing'})`, async () => {
-			const git = new TestGitService();
-			const api = new TestCopilotApiService();
-			const { handler, session } = setup(disposables, git, api);
-			const requests: IAgentHostAuthTokenRequest[] = [];
-			const operation = handler.invoke({ channel: buildUncommittedChangesetUri(session.toString()), operationId: AgentHostCommitOperationHandler.OPERATION_COMMIT }, CancellationToken.None, {
-				getCredential: request => {
-					requests.push(request);
-					return available ? { resource: request.resource, token: 'requester-token', expiresAt: undefined, revision: 1 } : undefined;
-				},
-			});
-			if (available) {
-				await operation;
-			} else {
-				await assert.rejects(operation, { code: AHP_AUTH_REQUIRED });
-			}
-			assert.deepStrictEqual({ requests, tokens: api.calls.map(call => call.token) }, {
-				requests: [
-					{ resource: GITHUB_REPO_PROTECTED_RESOURCE.resource, session: session.toString() },
-					{ resource: GITHUB_COPILOT_PROTECTED_RESOURCE.resource, session: session.toString() },
-				],
-				tokens: available ? ['requester-token'] : [],
-			});
-		});
-	}
 
 	test('generates a commit message and commits all changes', async () => {
 		const gitService = new TestGitService();
@@ -163,7 +107,7 @@ suite('AgentHostCommitOperationHandler', () => {
 		}, {
 			message: { markdown: 'Committed changes with message: `Update session changes`' },
 			gitCalls: ['hasUncommittedChanges', 'computeSessionFileDiffs', 'commitAll:Update session changes'],
-			completion: [{ token: 'gh-repo-token', fileIncluded: true }],
+			completion: [{ token: 'gh-token', fileIncluded: true }],
 		});
 	});
 
@@ -231,59 +175,4 @@ suite('AgentHostCommitOperationHandler', () => {
 		});
 	});
 
-	test('maps stale Copilot auth failures to AHP_AUTH_REQUIRED before committing', async () => {
-		const gitService = new TestGitService();
-		const copilotApiService = new TestCopilotApiService();
-		copilotApiService.error = new CopilotApiError(401, {
-			type: 'error',
-			error: { type: 'authentication_error', message: 'bad token' },
-			request_id: null,
-		});
-		const { handler, session } = setup(disposables, gitService, copilotApiService);
-
-		let err: ProtocolError | undefined;
-		try {
-			await handler.invoke({ channel: buildUncommittedChangesetUri(session.toString()), operationId: AgentHostCommitOperationHandler.OPERATION_COMMIT }, CancellationToken.None);
-		} catch (error) {
-			err = error as ProtocolError;
-		}
-
-		assert.deepStrictEqual({
-			code: err?.code,
-			data: err?.data,
-			gitCalls: gitService.calls,
-			completionCalls: copilotApiService.calls.length,
-		}, {
-			code: AHP_AUTH_REQUIRED,
-			data: [GITHUB_COPILOT_PROTECTED_RESOURCE],
-			gitCalls: ['hasUncommittedChanges', 'computeSessionFileDiffs'],
-			completionCalls: 1,
-		});
-	});
-
-	test('maps Copilot API auth failures to AHP_AUTH_REQUIRED before committing', async () => {
-		const gitService = new TestGitService();
-		const copilotApiService = new TestCopilotApiService();
-		copilotApiService.error = new Error('Copilot API authorization failed: 403 Forbidden');
-		const { handler, session } = setup(disposables, gitService, copilotApiService);
-
-		let err: ProtocolError | undefined;
-		try {
-			await handler.invoke({ channel: buildUncommittedChangesetUri(session.toString()), operationId: AgentHostCommitOperationHandler.OPERATION_COMMIT }, CancellationToken.None);
-		} catch (error) {
-			err = error as ProtocolError;
-		}
-
-		assert.deepStrictEqual({
-			code: err?.code,
-			data: err?.data,
-			gitCalls: gitService.calls,
-			completionCalls: copilotApiService.calls.length,
-		}, {
-			code: AHP_AUTH_REQUIRED,
-			data: [GITHUB_COPILOT_PROTECTED_RESOURCE],
-			gitCalls: ['hasUncommittedChanges', 'computeSessionFileDiffs'],
-			completionCalls: 1,
-		});
-	});
 });

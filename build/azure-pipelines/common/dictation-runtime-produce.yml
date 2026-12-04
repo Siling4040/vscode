@@ -6,7 +6,7 @@ parameters:
       - linux
       - win32
   # Whether to include the steps and jobs that need a privileged service
-  # connection (signing, CDN uploads, Copilot test setup). Required: only
+  # connection (signing, CDN uploads). Required: only
   # builds of main and release/* branches pass true.
   - name: VSCODE_PRIVILEGED_CONNECTIONS
     type: boolean
@@ -40,8 +40,6 @@ steps:
     displayName: "Dictation runtime: authenticate NuGet"
     condition: and(succeeded(), eq(lower(variables['VSCODE_PUBLISH']), 'true'))
 
-  # The SDK validation pipeline (sdk-validation-build.yml) never publishes
-  # and must not reference the vscode connection.
   - ${{ if eq(parameters.VSCODE_PRIVILEGED_CONNECTIONS, true) }}:
     - task: AzureCLI@2
       displayName: "Dictation runtime: fetch CDN credentials"

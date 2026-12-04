@@ -17,18 +17,15 @@ import { isObject } from '../../../../../../base/common/types.js';
 import type { AuthenticateResult } from '../../../../../../platform/agentHost/common/agent.js';
 import { readAgentModelByokIdentifier } from '../../../../../../platform/agentHost/common/agentModelByokMeta.js';
 import { IAgentHostMcpOAuthMetadataService } from '../../../../../../platform/agentHost/common/agentHostMcpOAuthMetadataService.js';
-import { copilotEntraDiscoveryResource, copilotEntraResources, copilotServiceForResource } from '../../../../../../platform/agentHost/common/copilotEntraAuthentication.js';
 import { AgentHostAuthenticationPendingError } from '../../../../../../platform/agentHost/common/agentHostAdvertisedAuthentication.js';
 import { agentEntitlementHintMeta, readAgentEntitlementHint, type IAgentEntitlementHint } from '../../../../../../platform/agentHost/common/meta/agentEntitlementHintMeta.js';
 import { IDefaultAccountService } from '../../../../../../platform/defaultAccount/common/defaultAccount.js';
-import { MICROSOFT_DEFAULT_ACCOUNT_PROVIDER_ID, type IDefaultAccount } from '../../../../../../base/common/defaultAccount.js';
+import { type IDefaultAccount } from '../../../../../../base/common/defaultAccount.js';
 import { deriveGitHubEndpoints } from '../../../../../../platform/github/common/githubEndpoints.js';
-import { gitHubCopilotResource } from '../../../../../../platform/agentHost/common/githubEndpoints.js';
 import { type McpAuthRequirement, type McpOAuthClient, type ModelSelection, type ModelSource, type ProtectedResourceMetadata } from '../../../../../../platform/agentHost/common/state/protocol/state.js';
 import { getAuthenticateTargetIdentity, type AuthenticateTarget, type McpServerAuthenticateTarget } from '../../../../../../platform/agentHost/common/state/sessionProtocol.js';
 import { AuthRequiredReason } from '../../../../../../platform/agentHost/common/state/sessionActions.js';
 import type { IAgentConnection } from '../../../../../../platform/agentHost/common/agentService.js';
-import { ICommandService } from '../../../../../../platform/commands/common/commands.js';
 import { IConfigurationService } from '../../../../../../platform/configuration/common/configuration.js';
 import { copilotConnectorsScope, copilotCredentialBaselineScopes } from '../../../../../../platform/github/common/connectors/connectors.js';
 import { CustomizationMarketplaceConfiguration } from '../../../../../../platform/customizationMarketplace/common/customizationMarketplaceSources.js';
@@ -43,8 +40,6 @@ import { IAuthenticationMcpService } from '../../../../../services/authenticatio
 import { IAuthenticationMcpUsageService } from '../../../../../services/authentication/browser/authenticationMcpUsageService.js';
 import { AuthenticationSession, getDynamicAuthenticationProviderId, IAuthenticationService } from '../../../../../services/authentication/common/authentication.js';
 import { IDynamicAuthenticationProviderStorageService } from '../../../../../services/authentication/common/dynamicAuthenticationProviderStorage.js';
-import { CHAT_SETUP_ACTION_ID } from '../../actions/chatActions.js';
-import { ChatSetupSource, IChatSetupCommandOptions, IChatSetupResult } from '../../chatSetup/chatSetup.js';
 import { reportAgentHostAuthRecovery, reportAgentHostAuthSignInResult, type AgentHostAuthSignInData, type AgentHostAuthTrigger } from './agentHostAuthTelemetry.js';
 
 /**
@@ -392,13 +387,6 @@ export class AgentHostAuthenticationRecovery {
 		const logService = accessor.get(ILogService);
 		const authenticationService = accessor.get(IAuthenticationService);
 		const defaultAccountService = accessor.get(IDefaultAccountService);
-		const commandService = accessor.get(ICommandService);
-		// Copilot's optional Microsoft requirements are answered only by a window whose account is Microsoft; other windows leave the choice to the one that is.
-		// This holds whatever chat.agentHost.copilot.m365.enabled says: a window with the setting off has no way to take a host off a Microsoft account again, so it must not put it there.
-		if (resource.required === false && (resource.resource === copilotEntraDiscoveryResource || isCopilotEntraServiceResource(resource))
-			&& defaultAccountService.currentDefaultAccount?.authenticationProvider.id !== MICROSOFT_DEFAULT_ACCOUNT_PROVIDER_ID) {
-			return;
-		}
 		if (await options.renewAuthentication?.(resource)) {
 			throwIfAuthenticationStale(options);
 			logService.info(`${options.logPrefix} Renewed authentication for resource: ${resource.resource}`);
@@ -519,7 +507,7 @@ export class AgentHostAuthenticationRecovery {
 			initialSessionMatch: resolution.match,
 			quarantinePresent,
 		});
-		const result = await forceAuthenticationInteractively(authenticationService, defaultAccountService, commandService, logService, this._telemetryService, resource, options, 'hostChallenge', challengedToken);
+		const result = await forceAuthenticationInteractively(authenticationService, defaultAccountService, logService, this._telemetryService, resource, options, 'hostChallenge', challengedToken);
 		throwIfAuthenticationStale(options);
 		if (result.kind === 'dismissed') {
 			this._dismissedToken = challengedToken;
@@ -890,28 +878,12 @@ export async function authenticateProtectedResources(
 	const defaultAccountService = accessor.get(IDefaultAccountService);
 	const logService = accessor.get(ILogService);
 	const resolvedOptions = resolveAuthenticationOptions(accessor, options);
-	// Read once: a service remembered while this pass looks up a credential must not make it forward a second service.
-	const rememberedService = defaultAccountService.currentDefaultAccount?.copilotService;
 	for (const agent of agents) {
 		const resources = agent.protectedResources ?? [];
-		// With several named optional Microsoft service resources offered, the window forwards only the service remembered for the default account.
-		const isOptionalService = (r: ProtectedResourceMetadata) => r.required === false && isCopilotEntraServiceResource(r);
-		const choosesBetweenServices = resources.filter(r => isOptionalService(r) && !!r.resource_name).length > 1;
 		for (const resource of resources) {
-			if (choosesBetweenServices && isOptionalService(resource)) {
-				if (!rememberedService || copilotServiceForResource(resource.resource) !== rememberedService) {
-					continue;
-				}
-				// An earlier challenge answer may have sent this credential already; the host takes it as the choice only now, so it is sent again.
-				resolvedOptions.authTokenCache?.invalidate(resource.resource, resource.scopes_supported);
-			}
 			await authenticateProtectedResourceWithServices(authenticationService, defaultAccountService, logService, resource, resolvedOptions);
 		}
 	}
-}
-
-function isCopilotEntraServiceResource(resource: ProtectedResourceMetadata): boolean {
-	return [...copilotEntraResources.values()].includes(resource.resource);
 }
 
 export async function authenticateAgentProtectedResourcesWithToken(
@@ -1215,7 +1187,6 @@ function logAuthenticationSessionResolution(
 export class AgentHostInteractiveAuthentication {
 	constructor(
 		@IAuthenticationService private readonly authenticationService: IAuthenticationService,
-		@ICommandService private readonly commandService: ICommandService,
 		@ILogService private readonly logService: ILogService,
 		@ITelemetryService private readonly telemetryService: ITelemetryService,
 		@IConfigurationService private readonly configurationService: IConfigurationService,
@@ -1223,7 +1194,7 @@ export class AgentHostInteractiveAuthentication {
 	) { }
 
 	async request(resource: ProtectedResourceMetadata, options: IAgentHostAuthenticationOptions): Promise<void> {
-		await forceAuthenticationInteractively(this.authenticationService, this.defaultAccountService, this.commandService, this.logService, this.telemetryService, resource, {
+		await forceAuthenticationInteractively(this.authenticationService, this.defaultAccountService, this.logService, this.telemetryService, resource, {
 			...options,
 			preferConnectorScopedSession: this.configurationService.getValue<boolean>(CustomizationMarketplaceConfiguration.CopilotConnectorsEnabled) === true,
 		}, 'hostChallenge');
@@ -1237,7 +1208,6 @@ export async function resolveAuthenticationInteractively(
 ): Promise<boolean> {
 	const authenticationService = accessor.get(IAuthenticationService);
 	const defaultAccountService = accessor.get(IDefaultAccountService);
-	const commandService = accessor.get(ICommandService);
 	const logService = accessor.get(ILogService);
 	const telemetryService = accessor.get(ITelemetryService);
 	const resolvedOptions = resolveAuthenticationOptions(accessor, options);
@@ -1267,25 +1237,10 @@ export async function resolveAuthenticationInteractively(
 			initialSessionMatch: existingSessionResolution.kind === 'signedOut' ? 'none' : 'unavailable',
 			quarantinePresent: rejectedSession !== undefined,
 		});
-		return (await forceAuthenticationInteractively(authenticationService, defaultAccountService, commandService, logService, telemetryService, resource, resolvedOptions, 'sessionCreation', rejectedSession?.accessToken)).kind === 'signedIn';
+		return (await forceAuthenticationInteractively(authenticationService, defaultAccountService, logService, telemetryService, resource, resolvedOptions, 'sessionCreation', rejectedSession?.accessToken)).kind === 'signedIn';
 	}
 
 	return false;
-}
-
-/**
- * Builds the shared setup options for granting an agent host's required GitHub Copilot scopes.
- * The dialog these options force also offers the Microsoft sign-in, although this caller asks for
- * more GitHub permissions for an account that is already signed in.
- */
-export function getAgentHostSignInOptions(scopes: readonly string[]): IChatSetupCommandOptions {
-	return {
-		telemetrySource: ChatSetupSource.AgentHost,
-		forceSignInDialog: true,
-		additionalScopes: scopes,
-		dialogTitle: localize('agentHost.signInDialogTitle', "Sign in to use GitHub Copilot"),
-		disableChatViewReveal: true,
-	};
 }
 
 /** How an interactive sign-in ended. */
@@ -1299,7 +1254,6 @@ type InteractiveAuthenticationResult =
 async function forceAuthenticationInteractively(
 	authenticationService: IAuthenticationService,
 	defaultAccountService: IDefaultAccountService,
-	commandService: ICommandService,
 	logService: ILogService,
 	telemetryService: ITelemetryService,
 	resource: ProtectedResourceMetadata,
@@ -1313,18 +1267,15 @@ async function forceAuthenticationInteractively(
 	const data: AgentHostAuthSignInData = { trigger, result: 'failed', credentialChanged: undefined, sessionMatch: undefined };
 	try {
 		const scopes = resource.scopes_supported ?? [];
-		const setupResult = await commandService.executeCommand<IChatSetupResult>(CHAT_SETUP_ACTION_ID, undefined, { ...getAgentHostSignInOptions(scopes), returnResult: true });
+		const account = await defaultAccountService.signIn({ additionalScopes: scopes });
 		throwIfAuthenticationStale(options);
 		// Signing in replaces the default session, so only a sign-out or provider change is stale here.
 		if (defaultAccount && defaultAccountService.currentDefaultAccount?.authenticationProvider.id !== defaultAccount.authenticationProvider.id) {
 			throw new CancellationError();
 		}
-		if (setupResult?.success === undefined) {
+		if (!account) {
 			data.result = 'cancelled';
 			return { kind: 'dismissed' };
-		}
-		if (!setupResult.success) {
-			throw setupResult.error ?? new Error(localize('agentHost.signInFailed', "Failed to sign in to use GitHub Copilot."));
 		}
 		let sessionResolution = await resolveSessionForProtectedResource(authenticationService, defaultAccountService, logService, resource, options);
 		if (sessionResolution.kind === 'signedOut' && options.authTokenCache?.getRejectedSession(resource.resource, scopes)) {
@@ -1354,23 +1305,6 @@ async function forceAuthenticationInteractively(
 	} finally {
 		reportAgentHostAuthSignInResult(telemetryService, data, watch.elapsed());
 	}
-}
-
-/**
- * Forwards the GitHub Copilot credential of the account that authorized Copilot Connectors, without prompting and
- * preferring that account's session that also grants the Connector scope. Connector-owned servers use this
- * credential, so this is how an authorization of the account reaches them. Never falls back to another account.
- */
-export function authenticateCopilotConnectorCredential(
-	accessor: ServicesAccessor,
-	authorizedSessionId: string,
-	authenticate: (request: IAgentHostAuthenticateRequest) => Promise<unknown>,
-): Promise<boolean> {
-	return authenticateProtectedResource(accessor, gitHubCopilotResource(deriveGitHubEndpoints(undefined)), {
-		logPrefix: '[AgentHost]',
-		preferredSessionId: authorizedSessionId,
-		authenticate,
-	});
 }
 
 /** Supplies a previously authorized MCP token without creating sessions or prompting for access. */

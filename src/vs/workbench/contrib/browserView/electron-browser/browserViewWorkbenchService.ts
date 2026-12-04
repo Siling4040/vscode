@@ -39,8 +39,6 @@ import { IAccessibilityService } from '../../../../platform/accessibility/common
 import { URI } from '../../../../base/common/uri.js';
 import { extUri, isEqual } from '../../../../base/common/resources.js';
 import { Schemas } from '../../../../base/common/network.js';
-import { getCopilotRootPaths } from '../../../../platform/environment/common/copilotHome.js';
-import { ICopilotHomeService } from '../../../services/environment/common/copilotHomeService.js';
 import { localChatSessionType } from '../../chat/common/chatSessionsService.js';
 import { INativeWorkbenchEnvironmentService } from '../../../services/environment/electron-browser/environmentService.js';
 import { FileSystemProviderCapabilities, IFileService } from '../../../../platform/files/common/files.js';
@@ -165,7 +163,6 @@ export class BrowserViewWorkbenchService extends Disposable implements IBrowserV
 		@ILogService private readonly logService: ILogService,
 		@IContextKeyService private readonly contextKeyService: IContextKeyService,
 		@INativeWorkbenchEnvironmentService private readonly environmentService: INativeWorkbenchEnvironmentService,
-		@ICopilotHomeService private readonly copilotHomeService: ICopilotHomeService,
 		@IThemeService private readonly themeService: IThemeService,
 		@IChatWidgetService private readonly chatWidgetService: IChatWidgetService,
 		@IAccessibilityService private readonly accessibilityService: IAccessibilityService,
@@ -1049,8 +1046,7 @@ export class BrowserViewWorkbenchService extends Disposable implements IBrowserV
 
 	/** The candidate trusted roots on any file system. Local ones go to the window configuration as paths; remote ones are matched to the network of their scheme and authority. */
 	private _getTrustedFileRoots(): URI[] {
-		// Trust Copilot roots so agents can create HTML files and open them in the browser.
-		const roots = getCopilotRootPaths(this.environmentService.userHome.fsPath, this.copilotHomeService.home.fsPath).map(path => URI.file(path));
+		const roots: URI[] = [];
 		if (this.workspaceTrustManagementService.isWorkspaceTrusted()) {
 			for (const folder of this.workspaceContextService.getWorkspace().folders) {
 				roots.push(folder.uri);

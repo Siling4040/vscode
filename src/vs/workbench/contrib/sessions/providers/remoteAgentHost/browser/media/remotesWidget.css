@@ -849,16 +849,11 @@
 	overflow: hidden;
 }
 
-.remotes-widget .remotes-github-environment,
 .remotes-widget .remotes-server-update,
 .remotes-widget .remotes-picker-hidden {
 	display: flex;
 	flex-shrink: 0;
 	color: var(--vscode-descriptionForeground);
-}
-
-.remotes-widget .remotes-github-environment.remotes-github-environment-error {
-	color: var(--vscode-editorWarning-foreground);
 }
 
 .remotes-widget .remotes-actions-column {
@@ -935,7 +930,6 @@
 
 .remotes-widget .remotes-group-count[hidden],
 .remotes-widget .remotes-name-indicators[hidden],
-.remotes-widget .remotes-github-environment[hidden],
 .remotes-widget .remotes-server-update[hidden],
 .remotes-widget .remotes-picker-hidden[hidden],
 .remotes-widget .remotes-empty-signin[hidden],

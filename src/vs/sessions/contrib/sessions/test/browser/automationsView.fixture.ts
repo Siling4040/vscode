@@ -32,7 +32,6 @@ import { IUriIdentityService } from '../../../../../platform/uriIdentity/common/
 import { IAgentHostConnectionsService } from '../../../../../platform/agentHost/common/agentHostConnectionsService.js';
 import { getEntryAddress, IRemoteAgentHostConnectionInfo, IRemoteAgentHostEntry, IRemoteAgentHostService, RemoteAgentHostConnectionStatus, RemoteAgentHostEntryType, RemoteAgentHostsEnabledSettingId } from '../../../../../platform/agentHost/common/remoteAgentHostService.js';
 import { agentHostAuthority } from '../../../../../platform/agentHost/common/agentHostUri.js';
-import { IMissionControlEnvironmentService, IMissionControlHost } from '../../../../../platform/agentHost/common/missionControlEnvironment.js';
 import { IAutomationDescriptor, IAutomationRun } from '../../../../../workbench/contrib/chat/common/automations/automation.js';
 import { IAutomationDialogService } from '../../../../../workbench/contrib/chat/common/automations/automationDialogService.js';
 import { ChatAutomationsEnabledContext } from '../../../../../workbench/contrib/chat/common/automations/automationsEnabled.js';
@@ -237,7 +236,6 @@ interface IAutomationsFixtureOptions {
 	readonly historyState?: AutomationCatalogueState;
 	readonly emptyHistory?: boolean;
 	readonly remoteEntries?: readonly IRemoteAgentHostEntry[];
-	readonly githubEnvironments?: readonly IMissionControlHost[];
 	readonly interaction?: 'cardHover' | 'cardActionHover' | 'cardActionOpen' | 'cardActionFocus' | 'cardFocus' | 'templateHover' | 'templateSectionHover';
 }
 
@@ -245,15 +243,6 @@ const TUNNEL_ENTRIES: readonly IRemoteAgentHostEntry[] = [
 	{ name: 'Remote build host', connection: { type: RemoteAgentHostEntryType.Tunnel, tunnelId: 'build', clusterId: 'test' } },
 	{ name: 'Remote test host', connection: { type: RemoteAgentHostEntryType.Tunnel, tunnelId: 'test', clusterId: 'test' } },
 ];
-const GITHUB_ENVIRONMENT_ENTRY: IRemoteAgentHostEntry = {
-	name: 'GitHub Environment',
-	connection: {
-		type: RemoteAgentHostEntryType.CloudSandbox,
-		address: 'cloudsandbox:environment',
-		environmentId: 'environment',
-		environmentKind: 'user-local',
-	},
-};
 const remoteProviderId = (entry: IRemoteAgentHostEntry) => `agenthost-${agentHostAuthority(getEntryAddress(entry))}`;
 const UNAVAILABLE_PROVIDERS: readonly IAutomationProviderDescriptor[] = [
 	{ id: remoteProviderId(TUNNEL_ENTRIES[0]), label: TUNNEL_ENTRIES[0].name, unavailableReasonCode: 'disconnected' },
@@ -323,18 +312,6 @@ export default defineThemedFixtureGroup({ path: 'sessions/automations/' }, {
 		additionalThemes: ['darkHighContrast'],
 		expectedVisualDescriptions: ['The unavailable empty state has no disconnected icon. No automations yet is followed by its description, then an italic remote detection count and Manage Remotes link.'],
 		render: ctx => renderAutomations(ctx, { width: 1000, height: 620, populated: false, catalogueState: 'unavailable', unavailableProviders: [UNAVAILABLE_PROVIDERS[0]], remoteEntries: TUNNEL_ENTRIES }),
-	}),
-	GitHubEnvironmentUnavailable: defineComponentFixture({
-		labels: { kind: 'screenshot' },
-		expectedVisualDescriptions: ['A disconnected GitHub Environment does not add a warning or remote count to the normal No automations yet empty state.'],
-		render: ctx => renderAutomations(ctx, {
-			width: 1000,
-			height: 620,
-			populated: false,
-			catalogueState: 'unavailable',
-			unavailableProviders: [{ id: remoteProviderId(GITHUB_ENVIRONMENT_ENTRY), label: GITHUB_ENVIRONMENT_ENTRY.name, unavailableReasonCode: 'disconnected' }],
-			githubEnvironments: [{ id: 'environment', name: GITHUB_ENVIRONMENT_ENTRY.name, kind: 'user-local', status: 'offline' }],
-		}),
 	}),
 	UnavailableMultipleReasons: defineComponentFixture({
 		labels: { kind: 'screenshot' },
@@ -516,10 +493,6 @@ async function renderAutomations(ctx: ComponentFixtureContext, options: IAutomat
 			}());
 			reg.defineInstance(IAutomationService, automationService);
 			reg.defineInstance(IRemoteAgentHostService, remoteAgentHostService);
-			reg.defineInstance(IMissionControlEnvironmentService, new class extends mock<IMissionControlEnvironmentService>() {
-				override readonly enabled = true;
-				override readonly hosts = constObservable(options.githubEnvironments ?? []);
-			}());
 			reg.defineInstance(IAutomationRunner, new class extends mock<IAutomationRunner>() { }());
 			reg.defineInstance(IAutomationDialogService, new class extends mock<IAutomationDialogService>() { }());
 			reg.defineInstance(IAgentPluginService, agentPluginService);

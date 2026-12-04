@@ -34,8 +34,6 @@ import { parseConfigurationVariable } from '../../../../platform/configuration/c
 import { IWorkbenchContribution } from '../../../common/contributions.js';
 import { MCP_CONFIGURATION_KEY, WORKSPACE_STANDALONE_CONFIGURATIONS } from '../../../services/configuration/common/configuration.js';
 import { IMcpResourceScannerService } from '../../../../platform/mcp/common/mcpResourceScannerService.js';
-import { parseCopilotGlobalMcpConfiguration } from '../../../../platform/mcp/common/mcpCopilotGlobalConfiguration.js';
-import { IMcpCopilotGlobalConfigurationService } from '../common/mcpCopilotGlobalConfigurationService.js';
 import { ACTIVE_GROUP, IEditorService, MODAL_GROUP } from '../../../services/editor/common/editorService.js';
 import { IWorkbenchEnvironmentService } from '../../../services/environment/common/environmentService.js';
 import { DidUninstallWorkbenchMcpServerEvent, IWorkbenchLocalMcpServer, IWorkbenchMcpManagementService, IWorkbenchMcpServerInstallResult, IWorkbencMcpServerInstallOptions, LocalMcpServerScope, REMOTE_USER_CONFIG_ID, USER_CONFIG_ID, WORKSPACE_CONFIG_ID, WORKSPACE_FOLDER_CONFIG_ID_PREFIX } from '../../../services/mcp/common/mcpWorkbenchManagementService.js';
@@ -471,8 +469,6 @@ export class McpWorkbenchService extends Disposable implements IMcpWorkbenchServ
 		@IAllowedMcpServersService private readonly allowedMcpServersService: IAllowedMcpServersService,
 		@IMcpService private readonly mcpService: IMcpService,
 		@IMcpResourceScannerService private readonly mcpResourceScannerService: IMcpResourceScannerService,
-		@IMcpCopilotGlobalConfigurationService private readonly copilotGlobalConfigurationService: IMcpCopilotGlobalConfigurationService,
-		@IFileService private readonly fileService: IFileService,
 		@IURLService urlService: IURLService,
 	) {
 		super();
@@ -867,20 +863,7 @@ export class McpWorkbenchService extends Disposable implements IMcpWorkbenchServ
 			};
 		}
 
-		const resource = await this.copilotGlobalConfigurationService.getConfigurationResource();
-		if (!resource || !this.uriIdentityService.extUri.isEqual(resource, source)) {
-			return undefined;
-		}
-		const content = (await this.fileService.readFile(resource)).value.toString();
-		const config = parseCopilotGlobalMcpConfiguration(content)[name];
-		if (!config) {
-			return undefined;
-		}
-		return {
-			config,
-			format: McpResourceFormat.CopilotGlobal,
-			save: (previous, next) => this.mcpResourceScannerService.updateMcpServer(name, previous, next, resource, undefined, McpResourceFormat.CopilotGlobal),
-		};
+		return undefined;
 	}
 
 	private async doInstall(server: McpWorkbenchServer, installTask: () => Promise<IWorkbenchLocalMcpServer>): Promise<IWorkbenchMcpServer> {

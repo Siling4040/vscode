@@ -19,8 +19,15 @@ interface OSSProduct {
 }
 
 interface Product {
+	defaultChatAgent?: unknown;
+	builtInExtensionsEnabledWithAutoUpdates?: string[];
+	trustedExtensionAuthAccess?: string[] | Record<string, string[]>;
 	readonly builtInExtensions?: IBuiltInExtension[] | { 'include'?: IBuiltInExtension[]; 'exclude'?: string[] };
 	readonly webBuiltInExtensions?: IBuiltInExtension[];
+}
+
+function isNotCopilotExtension(id: string): boolean {
+	return !/^github\.copilot(?:$|-)/i.test(id);
 }
 
 function log(...args: unknown[]): void {
@@ -66,7 +73,18 @@ function main() {
 				log('Inheriting OSS built-in extensions', builtInExtensions.map(e => e.name));
 			}
 
-			const result = { webBuiltInExtensions: oss.webBuiltInExtensions, ...distro, builtInExtensions };
+			delete distro.defaultChatAgent;
+			const trustedAccess = distro.trustedExtensionAuthAccess;
+			const trustedExtensionAuthAccess = Array.isArray(trustedAccess)
+				? trustedAccess.filter(isNotCopilotExtension)
+				: trustedAccess && Object.fromEntries(Object.entries(trustedAccess).map(([provider, ids]) => [provider, ids.filter(isNotCopilotExtension)]));
+			const result = {
+				...distro,
+				builtInExtensions: builtInExtensions.filter(extension => isNotCopilotExtension(extension.name)),
+				webBuiltInExtensions: (distro.webBuiltInExtensions ?? oss.webBuiltInExtensions)?.filter(extension => isNotCopilotExtension(extension.name)),
+				builtInExtensionsEnabledWithAutoUpdates: (distro.builtInExtensionsEnabledWithAutoUpdates ?? []).filter(isNotCopilotExtension),
+				trustedExtensionAuthAccess,
+			};
 			fs.writeFileSync(ossPath, JSON.stringify(result, null, '\t'), 'utf8');
 		} else {
 			fs.cpSync(distroPath, ossPath, { force: true, recursive: true });

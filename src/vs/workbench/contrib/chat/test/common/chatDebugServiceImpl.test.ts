@@ -26,7 +26,6 @@ suite('ChatDebugServiceImpl', () => {
 	const sessionB = LocalChatSessionUri.forSession('b');
 	const sessionGeneric = URI.parse('vscode-chat-session://local/session');
 	const nonLocalSession = URI.parse('some-other-scheme://authority/session-1');
-	const copilotCliSession = URI.parse('copilotcli:/test-session-id');
 	const agentHostSession = URI.parse('agent-host-copilotcli:/test-session-id');
 
 	setup(() => {
@@ -204,16 +203,6 @@ suite('ChatDebugServiceImpl', () => {
 
 			assert.strictEqual(firedEvents.length, 0);
 			assert.strictEqual(service.getEvents(nonLocalSession).length, 0);
-		});
-
-		test('should log events for copilotcli sessions', () => {
-			const firedEvents: IChatDebugEvent[] = [];
-			disposables.add(service.onDidAddEvent(e => firedEvents.push(e)));
-
-			service.log(copilotCliSession, 'cli-event', 'details');
-
-			assert.strictEqual(firedEvents.length, 1);
-			assert.strictEqual(service.getEvents(copilotCliSession).length, 1);
 		});
 
 	});
@@ -509,29 +498,6 @@ suite('ChatDebugServiceImpl', () => {
 
 			assert.strictEqual(providerCalled, false);
 			assert.strictEqual(service.getEvents(nonLocalSession).length, 0);
-		});
-
-		test('should invoke providers for copilotcli sessions', async () => {
-			let providerCalled = false;
-
-			const provider: IChatDebugLogProvider = {
-				provideChatDebugLog: async () => {
-					providerCalled = true;
-					return [{
-						kind: 'generic',
-						sessionResource: copilotCliSession,
-						created: new Date(),
-						name: 'cli-provider-event',
-						level: ChatDebugLogLevel.Info,
-					}];
-				},
-			};
-
-			disposables.add(service.registerProvider(provider));
-			await service.invokeProviders(copilotCliSession);
-
-			assert.strictEqual(providerCalled, true);
-			assert.ok(service.getEvents(copilotCliSession).length > 0);
 		});
 
 		test('newly registered provider should be invoked for active sessions', async () => {

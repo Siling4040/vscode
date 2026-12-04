@@ -21,7 +21,7 @@ import { mock } from '../../../../../../base/test/common/mock.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../../base/test/common/utils.js';
 import { runWithFakedTimers } from '../../../../../../base/test/common/timeTravelScheduler.js';
 import { ILogService, NullLogService } from '../../../../../../platform/log/common/log.js';
-import { ConfigurationTarget, IConfigurationService } from '../../../../../../platform/configuration/common/configuration.js';
+import { IConfigurationService } from '../../../../../../platform/configuration/common/configuration.js';
 import { ContextKeyExpr } from '../../../../../../platform/contextkey/common/contextkey.js';
 import { TestConfigurationService } from '../../../../../../platform/configuration/test/common/testConfigurationService.js';
 import { AgentSession, IAgentHostService } from '../../../../../../platform/agentHost/common/agentService.js';
@@ -69,7 +69,7 @@ import { MockLabelService } from '../../../../../services/label/test/common/mock
 import { IEditorService } from '../../../../../services/editor/common/editorService.js';
 import { IAgentHostFileSystemService } from '../../../../../services/agentHost/common/agentHostFileSystemService.js';
 import { IAgentHostImportConversationStore } from '../../../browser/agentSessions/agentHost/agentHostImportConversationStore.js';
-import { IStorageService, InMemoryStorageService, StorageScope } from '../../../../../../platform/storage/common/storage.js';
+import { IStorageService, InMemoryStorageService } from '../../../../../../platform/storage/common/storage.js';
 import { IAccessibilitySignalService } from '../../../../../../platform/accessibilitySignal/browser/accessibilitySignalService.js';
 import { IAccessibilityService } from '../../../../../../platform/accessibility/common/accessibility.js';
 import { TestAccessibilityService } from '../../../../../../platform/accessibility/test/common/testAccessibilityService.js';
@@ -82,7 +82,6 @@ import { IAgentHostTerminalService } from '../../../../terminal/browser/agentHos
 import { IAgentHostSandboxRepairService } from '../../../browser/agentSessions/agentHost/agentHostSandboxRepairService.js';
 import { IAgentHostSessionWorkingDirectoryResolver } from '../../../browser/agentSessions/agentHost/agentHostSessionWorkingDirectoryResolver.js';
 import { IAgentHostSessionWorkingDirectorySynchronizer } from '../../../browser/agentSessions/agentHost/agentHostSessionWorkingDirectorySynchronizer.js';
-import { IAgentHostShellInitSynchronizer } from '../../../browser/agentSessions/agentHost/agentHostShellInitSynchronizer.js';
 import { IAgentHostUntitledProvisionalSessionService } from '../../../browser/agentSessions/agentHost/agentHostUntitledProvisionalSessionService.js';
 import { IBeginToolCallOptions, ILanguageModelToolsService, IToolData, IToolInvocation, IToolResult, IToolSet, ToolAndToolSetEnablementMap, ToolDataSource, ToolInvocationPresentation } from '../../../common/tools/languageModelToolsService.js';
 import { IChatSessionsService } from '../../../common/chatSessionsService.js';
@@ -101,10 +100,8 @@ import { IChatExtensionCustomizationsService } from '../../../common/promptSynta
 import { IAgenticSkillsService, NullAgenticSkillsService } from '../../../common/promptSyntax/service/agenticSkillsService.js';
 import { AgentHostClientCustomizationsService, IAgentHostClientCustomizationsService } from '../../../browser/agentSessions/agentHost/agentHostClientCustomizationsService.js';
 import { IPromptsService } from '../../../common/promptSyntax/service/promptsService.js';
-import { IMcpServer, IMcpService, IMcpWorkbenchService, LazyCollectionState, McpCollectionDefinition, McpCollectionProvenance, McpServerDefinition, McpServerTransportType, McpServerTrust } from '../../../../mcp/common/mcpTypes.js';
-import { ExternalDiscoverySource } from '../../../../mcp/common/mcpConfiguration.js';
-import { ContributionEnablementState, IEnablementModel } from '../../../common/enablement.js';
-import { AgentHostMcpServerDelivery } from '../../../browser/agentSessions/agentHost/agentHostMcpServerSupport.js';
+import { IMcpServer, IMcpService, IMcpWorkbenchService, LazyCollectionState } from '../../../../mcp/common/mcpTypes.js';
+import { IEnablementModel } from '../../../common/enablement.js';
 import { IUriIdentityService } from '../../../../../../platform/uriIdentity/common/uriIdentity.js';
 import { mintedTestChatOwner } from '../../../../../../platform/agentHost/test/common/mintedChatUri.js';
 import { testIWorkspace } from '../../../../../../platform/workspace/test/common/testWorkspace.js';
@@ -117,7 +114,6 @@ suite('AgentHostClientTools', () => {
 
 	/** A remote agent host running the same Copilot CLI harness (`remote-{authority}-{provider}`). */
 	const REMOTE_COPILOT_CLI_SESSION_TYPE = 'remote-devbox-copilotcli';
-	const CLOUD_SANDBOX_SESSION_TYPE = 'remote-cloudsandbox_environment-one-copilot';
 
 	const disposables = new DisposableStore();
 
@@ -387,7 +383,6 @@ suite('AgentHostClientTools', () => {
 		const unavailable = service.acquireMcpServerSupportScope(AGENT_HOST_COPILOT_CLI_SESSION_TYPE, undefined);
 		const workspaceless = service.acquireMcpServerSupportScope(AGENT_HOST_COPILOT_CLI_SESSION_TYPE, []);
 		const workspacelessAgain = service.acquireMcpServerSupportScope(AGENT_HOST_COPILOT_CLI_SESSION_TYPE, []);
-		const otherHarness = service.acquireMcpServerSupportScope('agent-host-claude', []);
 		assert.ok(unavailable);
 		assert.ok(workspaceless);
 		assert.ok(workspacelessAgain);
@@ -399,7 +394,6 @@ suite('AgentHostClientTools', () => {
 			sameWorkspacelessObservable: workspaceless.support === workspacelessAgain.support,
 			unavailableIsDistinct: unavailable.support !== workspaceless.support,
 			snapshot: workspaceless.support.get(),
-			otherHarness,
 		}, {
 			unavailableResolved: true,
 			workspacelessResolved: true,
@@ -413,58 +407,12 @@ suite('AgentHostClientTools', () => {
 					restrictedByCustomizationPolicy: false,
 				},
 			},
-			otherHarness: undefined,
 		});
 
 		unavailable.dispose();
 		workspaceless.dispose();
 		workspacelessAgain.dispose();
 	});
-
-	for (const remoteAuthority of [undefined, 'ssh-remote+devbox']) {
-		test(`passes window authority ${remoteAuthority} to MCP support and customization scopes`, async () => {
-			const servers = [null, 'ssh-remote+devbox'].map(authority => {
-				const id = `copilot.${authority}`;
-				const collection: McpCollectionDefinition = {
-					id, label: id, order: 0,
-					remoteAuthority: authority,
-					provenance: McpCollectionProvenance.ExternalConfiguration,
-					discoverySource: ExternalDiscoverySource.Copilot,
-					serverDefinitions: constObservable([]),
-					trustBehavior: McpServerTrust.Kind.Trusted,
-					scope: StorageScope.PROFILE,
-					configTarget: ConfigurationTarget.USER,
-				};
-				const definition: McpServerDefinition = {
-					id, label: id, cacheNonce: id,
-					launch: { type: McpServerTransportType.Stdio, command: 'server', args: [], env: {}, envFile: undefined, cwd: undefined, sandbox: undefined },
-				};
-				return new class extends mock<IMcpServer>() {
-					override readonly collection = collection;
-					override readonly definition = definition;
-					override readonly enablement = constObservable(ContributionEnablementState.EnabledProfile);
-					override readDefinitions() { return constObservable({ collection, server: definition }); }
-				}();
-			});
-			const { service } = createActiveClientService(undefined, undefined, { remoteAuthority, servers });
-			const support = service.acquireMcpServerSupportScope(AGENT_HOST_COPILOT_CLI_SESSION_TYPE, []);
-			assert.ok(support);
-			disposables.add(support);
-			const customizations = disposables.add(service.acquireScope(AGENT_HOST_COPILOT_CLI_SESSION_TYPE, []));
-			await Promise.all([support.whenResolved(), customizations.whenResolved()]);
-
-			assert.deepStrictEqual({
-				deliveries: support.support.get().servers.map(server => [server.id, server.delivery]),
-				bundled: customizations.customizations.get().map(ref => Object.keys(ref.childEnablement ?? {})),
-			}, {
-				deliveries: [
-					['copilot.null', remoteAuthority ? AgentHostMcpServerDelivery.NotDelivered : AgentHostMcpServerDelivery.RuntimeDiscovered],
-					['copilot.ssh-remote+devbox', remoteAuthority ? AgentHostMcpServerDelivery.RuntimeDiscovered : AgentHostMcpServerDelivery.NotDelivered],
-				],
-				bundled: [],
-			});
-		});
-	}
 
 	const semanticSearchTool: IToolData = {
 		id: CLIENT_SEMANTIC_SEARCH_TOOL_ID,
@@ -474,24 +422,11 @@ suite('AgentHostClientTools', () => {
 		source: ToolDataSource.Internal,
 		inputSchema: { type: 'object', properties: { query: { type: 'string' } } },
 	};
-	const collidingCodebaseTool: IToolData = {
-		...semanticSearchTool,
-		id: 'other.codebase',
-		displayName: 'Other Codebase',
-		canRequestPreApproval: true,
-	};
 	const collidingSemanticSearchTool: IToolData = {
 		...semanticSearchTool,
 		id: 'other.semanticSearch',
 		toolReferenceName: SEMANTIC_SEARCH_TOOL_NAME,
 		displayName: 'Other Semantic Search',
-	};
-	const readFileTool: IToolData = {
-		id: 'vscode.readFile',
-		toolReferenceName: 'readFile',
-		displayName: 'Read File',
-		modelDescription: 'Reads a file',
-		source: ToolDataSource.Internal,
 	};
 	const createPullRequestTool: IToolData = {
 		id: 'github-pull-request_create_pull_request',
@@ -527,22 +462,6 @@ suite('AgentHostClientTools', () => {
 		return scope.tools.get().map(tool => [tool.name, tool.title]);
 	}
 
-	test('publishes and reserves semantic search for Copilot sessions', async () => {
-		const tools = [collidingCodebaseTool, collidingSemanticSearchTool, semanticSearchTool, readFileTool];
-		assert.deepStrictEqual({
-			local: await publishedTools(tools, AGENT_HOST_COPILOT_CLI_SESSION_TYPE),
-			remote: await publishedTools(tools, REMOTE_COPILOT_CLI_SESSION_TYPE),
-			sandbox: await publishedTools(tools, CLOUD_SANDBOX_SESSION_TYPE),
-			other: await publishedTools(tools, 'agent-host-claude'),
-			withoutCanonical: await publishedTools([collidingCodebaseTool, collidingSemanticSearchTool, readFileTool], AGENT_HOST_COPILOT_CLI_SESSION_TYPE),
-		}, {
-			local: [[SEMANTIC_SEARCH_TOOL_NAME, 'Search Codebase'], ['readFile', 'Read File']],
-			remote: [[SEMANTIC_SEARCH_TOOL_NAME, 'Search Codebase'], ['readFile', 'Read File']],
-			sandbox: [[SEMANTIC_SEARCH_TOOL_NAME, 'Search Codebase'], ['readFile', 'Read File']],
-			other: [[CLIENT_SEMANTIC_SEARCH_REFERENCE_NAME, 'Other Codebase'], [SEMANTIC_SEARCH_TOOL_NAME, 'Other Semantic Search'], ['readFile', 'Read File']],
-			withoutCanonical: [['readFile', 'Read File']],
-		});
-	});
 
 	test('does not publish MCP tools as client tools even when an enabled tool set contains them', async () => {
 		const tools = [mcpCreatePullRequestTool, createPullRequestTool];
@@ -590,17 +509,6 @@ suite('AgentHostClientTools', () => {
 	// ── toolDataToDefinition ─────────────────────────────────────────────
 
 	suite('toolDataToDefinition', () => {
-
-		test('publishes explicit loading and chat-scope preferences without guessing defaults', () => {
-			const tool: IToolData = {
-				id: 'tool', displayName: 'Tool', modelDescription: 'Tool', source: ToolDataSource.Internal,
-				agentHostPreferences: { defer: 'auto', availability: 'userChats' },
-			};
-			assert.deepStrictEqual(toolDataToDefinition(tool), {
-				name: 'tool', title: 'Tool', description: 'Tool',
-				_meta: { 'copilot.toolDefer': 'auto', 'copilot.toolAvailability': 'userChats' },
-			});
-		});
 
 		test('maps toolReferenceName, displayName, modelDescription, and inputSchema', () => {
 			const tool: IToolData = {
@@ -1265,10 +1173,6 @@ suite('AgentHostClientTools', () => {
 				register: () => toDisposable(() => { }),
 				reconcile: async () => { },
 			} as Partial<IAgentHostSessionWorkingDirectorySynchronizer> as IAgentHostSessionWorkingDirectorySynchronizer);
-			instantiationService.stub(IAgentHostShellInitSynchronizer, {
-				register: () => toDisposable(() => { }),
-				reconcile: async () => { },
-			});
 			instantiationService.stub(IWorkbenchAssignmentService, new NullWorkbenchAssignmentService());
 			instantiationService.stub(IAgentHostUntitledProvisionalSessionService, {
 				onDidChange: Event.None,
@@ -1506,55 +1410,6 @@ suite('AgentHostClientTools', () => {
 			});
 		}
 
-		test('publishes live app tools after base and session tools without overriding them', async () => {
-			const sessionResource = URI.parse('agent-host-copilot:/session-1');
-			const baseTool: IToolData = {
-				...testRunTestsTool,
-				id: CLIENT_SEMANTIC_SEARCH_TOOL_ID,
-				toolReferenceName: CLIENT_SEMANTIC_SEARCH_REFERENCE_NAME,
-			};
-			const appTask: IToolData = { ...testRunTaskTool, id: 'mcpApp.tool.task', toolReferenceName: undefined, sessionResource };
-			const appSearch: IToolData = { ...baseTool, id: 'mcpApp.tool.search', toolReferenceName: undefined, sessionResource };
-			const { handler, connection, activeClientService, appTools, appToolsBySession, toolsService } = createHandlerWithMocks(disposables, [appTask, appSearch, baseTool, testRunTaskTool]);
-			appToolsBySession.set(sessionResource, new Map([['runTask', appTask], [SEMANTIC_SEARCH_TOOL_NAME, appSearch]]));
-			activeClientService.setSessionTools(sessionResource, [testRunTaskTool.id]);
-			const chat = disposables.add(await handler.provideChatSessionContent(sessionResource, CancellationToken.None));
-			assert.ok(chat.prepareForClientTools);
-			await chat.prepareForClientTools(CancellationToken.None);
-
-			appTools.set([
-				{ name: SEMANTIC_SEARCH_TOOL_NAME, title: 'App Search' },
-				{ name: 'runTask', title: 'App Task' },
-				{ name: 'appTool', title: 'App Tool' },
-			], undefined);
-			await connection.whenDispatched(({ action }) => action.type === ActionType.SessionActiveClientSet
-				&& action.activeClient.tools.some(tool => tool.name === 'appTool'));
-			for (const name of ['runTask', SEMANTIC_SEARCH_TOOL_NAME]) {
-				applyRunningClientExecution(connection, buildDefaultChatUri(AgentSession.uri('copilot', 'session-1').toString()), 'turn-1', {
-					toolCallId: `base-${name}`, toolName: name, displayName: name, invocationMessage: name, toolInput: '{}',
-				});
-				await connection.whenDispatched(({ action }) => action.type === ActionType.ChatToolCallComplete && action.toolCallId === `base-${name}`);
-			}
-			const removalStart = connection.dispatchedActions.length;
-			appTools.set([], undefined);
-			await connection.whenDispatched(entry => connection.dispatchedActions.indexOf(entry) >= removalStart
-				&& entry.action.type === ActionType.SessionActiveClientSet
-				&& !entry.action.activeClient.tools.some(tool => tool.name === 'appTool'));
-
-			assert.deepStrictEqual({
-				published: connection.dispatchedActions.flatMap(({ action }) => action.type === ActionType.SessionActiveClientSet
-					? [action.activeClient.tools.map(tool => ({ name: tool.name, title: tool.title }))]
-					: []),
-				invoked: toolsService.invokedToolCalls.map(call => call.toolId),
-			}, {
-				published: [
-					[{ name: SEMANTIC_SEARCH_TOOL_NAME, title: 'Run Tests' }, { name: 'runTask', title: 'Run Task' }],
-					[{ name: SEMANTIC_SEARCH_TOOL_NAME, title: 'Run Tests' }, { name: 'runTask', title: 'Run Task' }, { name: 'appTool', title: 'App Tool' }],
-					[{ name: SEMANTIC_SEARCH_TOOL_NAME, title: 'Run Tests' }, { name: 'runTask', title: 'Run Task' }],
-				],
-				invoked: [testRunTaskTool.id, baseTool.id],
-			});
-		});
 
 		for (const disabled of [false, true]) {
 			test(`prefers a published app over an unpublished global tool and preserves non-app fallback (disabled: ${disabled})`, async () => {
@@ -3389,57 +3244,6 @@ suite('AgentHostClientTools', () => {
 			});
 		}));
 
-		test('maps semantic search to codebase only for Copilot sessions', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
-			const invoke = async (sessionType: string, toolCallId: string) => {
-				const isCopilot = sessionType === AGENT_HOST_COPILOT_CLI_SESSION_TYPE || sessionType === REMOTE_COPILOT_CLI_SESSION_TYPE || sessionType === CLOUD_SANDBOX_SESSION_TYPE;
-				const codebaseTool = isCopilot
-					? semanticSearchTool
-					: { ...semanticSearchTool, canRequestPreApproval: true };
-				const { handler, connection, toolsService } = createHandlerWithMocks(
-					disposables,
-					[collidingCodebaseTool, codebaseTool, collidingSemanticSearchTool],
-					undefined,
-					sessionType,
-				);
-				const sessionResource = URI.from({ scheme: sessionType, path: '/session-1' });
-				const backendSession = AgentSession.uri('copilot', 'session-1').toString();
-				await handler.provideChatSessionContent(sessionResource, CancellationToken.None);
-
-				connection.applySessionAction(URI.parse(backendSession), {
-					type: ActionType.SessionInputNeededSet,
-					request: {
-						id: `execution-${toolCallId}`,
-						kind: SessionInputRequestKind.ToolClientExecution,
-						chat: buildSubagentChatUri(backendSession, `task-${toolCallId}`),
-						turnId: `turn-${toolCallId}`,
-						clientId: connection.clientId,
-						toolCall: {
-							status: ToolCallStatus.Running,
-							toolCallId,
-							toolName: SEMANTIC_SEARCH_TOOL_NAME,
-							displayName: 'Semantic Search',
-							invocationMessage: 'Searching',
-							toolInput: '{"query":"tool routing"}',
-							confirmed: ToolCallConfirmationReason.NotNeeded,
-							contributor: { kind: ToolCallContributorKind.Client, clientId: connection.clientId },
-						},
-					},
-				});
-				await timeout(0);
-
-				return toolsService.invokedToolCalls[0]?.toolId;
-			};
-
-			assert.deepStrictEqual(
-				[
-					await invoke(AGENT_HOST_COPILOT_CLI_SESSION_TYPE, 'copilot-semantic'),
-					await invoke(REMOTE_COPILOT_CLI_SESSION_TYPE, 'remote-copilot-semantic'),
-					await invoke(CLOUD_SANDBOX_SESSION_TYPE, 'sandbox-copilot-semantic'),
-					await invoke('agent-host-claude', 'claude-semantic'),
-				],
-				[semanticSearchTool.id, semanticSearchTool.id, semanticSearchTool.id, collidingSemanticSearchTool.id],
-			);
-		}));
 
 		test('renders non-Copilot semantic search as the exact client tool', async () => {
 			const sessionType = 'agent-host-claude';

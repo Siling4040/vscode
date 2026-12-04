@@ -11,8 +11,8 @@ import { EditorInput } from '../../../../../common/editor/editorInput.js';
 
 export interface IRemotesSharingViewState {
 	readonly expanded: boolean;
-	readonly selectedMethod: 'githubEnvironment' | 'devTunnel' | undefined;
-	readonly failedMethod: 'githubEnvironment' | 'devTunnel';
+	readonly selectedMethod: 'devTunnel' | undefined;
+	readonly failedMethod: 'devTunnel';
 	readonly failure: string | undefined;
 }
 

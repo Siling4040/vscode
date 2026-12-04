@@ -8,9 +8,7 @@ import { Emitter, Event } from '../../../../base/common/event.js';
 import { Disposable, toDisposable } from '../../../../base/common/lifecycle.js';
 import { scopesMatch } from '../../../../base/common/oauth.js';
 import { localize } from '../../../../nls.js';
-import { deriveGitHubEndpoints, GITHUB_DOT_COM_COPILOT_API_BASE_URI, normalizeReadApiBaseUri } from '../../../../platform/github/common/githubEndpoints.js';
-import { COPILOT_INTEGRATION_ID } from '../../../../platform/endpoint/common/licenseAgreement.js';
-import { MissionControlClientOptions } from '../../../../platform/github/common/missionControl/missionControlClient.js';
+import { deriveGitHubEndpoints, normalizeReadApiBaseUri } from '../../../../platform/github/common/githubEndpoints.js';
 import { GitHubAuthorizationContext, GitHubClientOptions, GitHubCredentialChange, GitHubRequestError } from '../../../../platform/github/common/githubTypes.js';
 import { IGitHubCredentialBroker } from '../../../../platform/github/common/remote/ipc.js';
 import { InstantiationType, registerSingleton } from '../../../../platform/instantiation/common/extensions.js';
@@ -102,7 +100,6 @@ export class WorkbenchGitHubCredentialProvider extends Disposable implements IGi
 			authorization: toGitHubAuthorizationContext(authorization.providerId, session),
 			apiBaseUri: endpoints.apiBaseUri,
 			graphQlUri: endpoints.graphQlUri,
-			missionControl: getWorkbenchMissionControlOptions(authorization.providerId, endpoints.enterpriseHost),
 		};
 	}
 
@@ -124,15 +121,3 @@ function sessionGrant(session: AuthenticationSession): IGitHubSessionGrant {
 }
 
 registerSingleton(IGitHubCredentialBroker, WorkbenchGitHubCredentialProvider, InstantiationType.Delayed);
-
-export function getWorkbenchMissionControlOptions(providerId: string, enterpriseHost: string | undefined): MissionControlClientOptions | undefined {
-	return providerId === 'github' && enterpriseHost === undefined ? {
-		endpoint: {
-			apiBaseUri: `${GITHUB_DOT_COM_COPILOT_API_BASE_URI}/agents`,
-			feedApiBaseUri: `${deriveGitHubEndpoints(undefined).apiBaseUri}/cmc_internal/api/agents`,
-			identityApiBaseUri: `${deriveGitHubEndpoints(undefined).apiBaseUri}/cmc_internal/api/agents`,
-			portsApiBaseUri: `${deriveGitHubEndpoints(undefined).apiBaseUri}/cmc_internal/api/agents`,
-			integrationId: COPILOT_INTEGRATION_ID,
-		},
-	} : undefined;
-}

@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import type { MessageAttachment } from '../state/protocol/state.js';
-import { readCopilotAttachmentDetail, withCopilotAttachmentDetail } from './copilotd/copilotdMetadataReader.js';
+import { isObject } from '../../../../base/common/types.js';
 
 export interface IAttachmentDetail {
 	readonly type: string;
@@ -14,9 +14,13 @@ export interface IAttachmentDetail {
 }
 
 export function readAttachmentDetail(attachment: Pick<MessageAttachment, '_meta'>): IAttachmentDetail | undefined {
-	return readCopilotAttachmentDetail(attachment);
+	const value = attachment._meta?.['vscode.attachmentDetail'] as Record<string, unknown> | undefined;
+	if (!isObject(value) || typeof value.type !== 'string') {
+		return undefined;
+	}
+	return { type: value.type, raw: value, text: typeof value.text === 'string' ? value.text : undefined, url: typeof value.url === 'string' ? value.url : undefined };
 }
 
 export function withAttachmentDetail<T extends MessageAttachment>(attachment: T, detail: Record<string, unknown>): T {
-	return withCopilotAttachmentDetail(attachment, detail);
+	return { ...attachment, _meta: { ...attachment._meta, 'vscode.attachmentDetail': detail } };
 }

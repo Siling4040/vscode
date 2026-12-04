@@ -3,7 +3,6 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import type { CCAModel } from '@vscode/copilot-api';
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -25,12 +24,11 @@ import { generateUuid } from '../../../../base/common/uuid.js';
 import { IInstantiationService } from '../../../instantiation/common/instantiation.js';
 import { localize } from '../../../../nls.js';
 import { ILogService } from '../../../log/common/log.js';
-import { IProductService } from '../../../product/common/productService.js';
 import { ITelemetryService } from '../../../telemetry/common/telemetry.js';
 import { IAgentHostStartupPerformance } from '../agentHostStartupPerformance.js';
 import { createSchema, platformRootSchema, platformSessionSchema, schemaProperty, AgentHostAutoApprovePolicyRestrictedConfigKey, AgentHostGitHubMcpServerEnabledConfigKey, AgentHostMcpServersConfigKey, AgentHostWorkspaceTrustConfigKey, type ISchemaProperty, type SessionMode } from '../../common/agentHostSchema.js';
 import { isAgentHostWorkspaceTrusted } from '../../common/agentHostWorkspaceTrust.js';
-import { createPricingMetaFromBilling, normalizeCAPIBilling, type ICAPIModelBilling } from '../../common/meta/agentModelMeta.js';
+import { type ICAPIModelBilling } from '../../common/meta/agentModelMeta.js';
 import { ContextSizeConfigKey, createContextSizeConfigSchemaProperty, createContextSizeConfigSchemaPropertyFromLimits, getModelContextSize } from '../../common/agentModelConfiguration.js';
 import { CHATGPT_SUBSCRIPTION_MODEL_SOURCE_ID, createAgentModelGroupMeta, createAgentModelSourceMeta } from '../../common/agentModelSource.js';
 import { withCodexSessionModel } from '../../common/meta/codexSessionModel.js';
@@ -42,12 +40,12 @@ import { getReasoningEffortDescription, getReasoningEffortLabel, resolveDefaultR
 import { AgentChatMigrationDeferred, type AgentChatMigrationResult, AgentSession, fixedChatOwnerRef, resolveSessionBackedStorage, type IAgentChatOwnerRef, AgentSignal, AgentWorkingDirectoryChangedError, CODEX_AGENT_PROVIDER_ID, IActiveClient, IAgent, IAgentChatConfigCompletionsParams, IAgentChatContext, IAgentChatDataChange, IAgentChatHistoryChange, IAgentChatMetadata, type IAgentChatMetadataOptions, type IAgentChatWorkingDirectoryOptions, IAgentChats, IAgentCreateChatForkSource, IAgentCreateChatResult, IAgentCreateChatOptions, IAgentDescriptor, IAgentDiscoveredChat, IAgentListedChat, IAgentMaterializeChatEvent, IAgentModelInfo, type IAgentPrepareChatResult, IAgentResolveChatConfigParams, IAgentSpawnChatEvent, IMcpNotification, resolveAgentChatContext, resolveAgentHostInstructions, type AgentProvider, type AuthenticateParams } from '../../common/agent.js';
 import { AgentHostCodexAgentBinaryArgsEnvVar, AgentHostCodexAgentCodexHomeEnvVar, AgentHostCodexTurnEditsWaitMsEnvVar } from '../../common/agentService.js';
 import { SessionConfigKey } from '../../common/sessionConfigKeys.js';
-import { AHP_AUTH_REQUIRED, isMcpServerAuthenticateTarget, ProtocolError } from '../../common/state/sessionProtocol.js';
+import { isMcpServerAuthenticateTarget } from '../../common/state/sessionProtocol.js';
 import { ActionType, isChatAction, type SessionAction, type ChatAction } from '../../common/state/sessionActions.js';
 import { parseLeadingSlashCommand } from '../../common/agentHostSlashCommand.js';
 import type { ConfigSchema, ModelSelection, ProtectedResourceMetadata, ToolDefinition, AgentSelection } from '../../common/state/protocol/state.js';
 import type { ResolveSessionConfigResult, SessionConfigCompletionsResult } from '../../common/state/protocol/commands.js';
-import { createErrorResponsePart, withSessionWorkspaceless, CustomizationType, type ClientPluginCustomization, type DirectoryCustomization, type ISessionFolderPickerDecision, type McpServerCustomization, type MessageAttachment, type PendingMessage, type ChatInputAnswer, ChatInputResponseKind, type PluginCustomization, type PolicyState, type ToolCallResult, type ToolResultContent, ToolResultContentType, type Turn, ResponsePartKind } from '../../common/state/sessionState.js';
+import { createErrorResponsePart, withSessionWorkspaceless, CustomizationType, type ClientPluginCustomization, type DirectoryCustomization, type ISessionFolderPickerDecision, type McpServerCustomization, type MessageAttachment, type PendingMessage, type ChatInputAnswer, ChatInputResponseKind, type PluginCustomization, type ToolCallResult, type ToolResultContent, ToolResultContentType, type Turn, ResponsePartKind } from '../../common/state/sessionState.js';
 import { deriveLegacyDefaultChat } from '../../common/agentHostLegacyDefaultChat.js';
 import type { IAgentServerToolHost } from '../../common/agentServerTools.js';
 import { ActiveClientToolSet } from '../activeClientState.js';
@@ -76,13 +74,11 @@ import { SessionMcpDiscovery } from '../shared/sessionMcpDiscovery.js';
 import { IAgentHostGitHubEndpointService } from '../agentHostGitHubEndpointService.js';
 import { IAgentHostSessionTitleSignal } from '../agentHostSessionTitleSignal.js';
 import { IAgentHostProxyResolver } from '../agentHostProxyResolver.js';
-import { MODEL_REFRESH_BASE_DELAY_MS, MODEL_REFRESH_MAX_ATTEMPTS, MODEL_REFRESH_MAX_DELAY_MS, modelRefreshBackoff } from '../shared/modelRefreshRetry.js';
 import { AGENT_HOST_WORKSPACELESS_INSTRUCTIONS } from '../shared/workspacelessInstructions.js';
 import { ensureWorkspacelessScratchDir } from '../workspacelessScratchDir.js';
 import { IAgentHostCheckpointService } from '../../common/agentHostCheckpointService.js';
 import { ISessionDataService, MAX_TERMINAL_OUTPUT_BYTES } from '../../common/sessionDataService.js';
 import { IAgentHostFileEditCoordinator } from '../agentHostFileEditCoordinator.js';
-import { ICopilotApiService } from '../shared/copilotApiService.js';
 import { extractForwardedErrorInfo } from '../shared/proxyChatError.js';
 import { IAgentHostWorktreeIsolation, type IAgentHostWorktreePendingState } from '../shared/worktreeIsolation.js';
 import { getServerToolDisplay } from '../shared/serverToolGroups.js';
@@ -93,10 +89,7 @@ import { IAgentHostOTelService } from '../../common/otel/agentHostOTelService.js
 import { CodexAppServerClient, JsonRpcError, JsonRpcErrorCode, JsonRpcResponseError, transportFromChildProcess, type ICodexAppServerClient, type ServerRequestHandlerResult } from './codexAppServerClient.js';
 import { decodeCodexChat, encodeCodexChat, type ICodexPersistedChat } from './codexChatBacking.js';
 import { CodexSdkPackage, codexPackageSuffix, codexBinaryTriple, resolveCodexBinaryPath, resolveCodexDevSdkRoot } from './codexSdk.js';
-import { CODEX_PORTABLE_HISTORY_HEADER, ICodexProxyService, type ICodexProxyHandle } from './codexProxyService.js';
 import { GITHUB_MCP_SERVER_NAME, resolveGitHubMcpServerConfiguration } from '../shared/githubMcpServer.js';
-import { isAgentHostTelemetryService } from '../agentHostTelemetryService.js';
-import { captureCopilotTelemetryContext } from '../shared/copilotSkuTelemetry.js';
 import { AGENT_MERGE_GITHUB_TOOL_RESTRICTION, getAgentMergeGitHubToolRestriction, isAgentMergeRestrictedMcpServer, isGitHubMcpToolName } from '../shared/agentMergeToolRestrictions.js';
 import { createCodexSessionMapState, extractUserInputText, finalizeCodexTurnMapState, mapAgentMessageDelta, mapCommandExecutionOutputDelta, mapFileChangeOutputDelta, mapFileChangePatchUpdated, mapItemCompleted, mapItemStarted, mapMcpToolCallProgress, mapReasoningSummaryPartAdded, mapReasoningSummaryTextDelta, mapReasoningTextDelta, mapTokenUsageModelCallCompleted, mapTokenUsageUpdated, mapTurnCompleted, mapTurnStarted, shouldRecoverCommandCompletion, type ICodexSessionMapState } from './codexMapAppServerEvents.js';
 import type { ThreadTokenUsageUpdatedNotification } from './protocol/generated/v2/ThreadTokenUsageUpdatedNotification.js';
@@ -112,7 +105,7 @@ import type { TurnDiffUpdatedNotification } from './protocol/generated/v2/TurnDi
 import { buildNonPtyShellTerminalUri } from '../../common/nonPtyShellTerminalUri.js';
 import { VSBuffer } from '../../../../base/common/buffer.js';
 import { CodexSessionMetadataStore } from './codexSessionMetadataStore.js';
-import { buildCodexLaunchConfig, buildCodexResumeParams, codexPermissionProfile, codexPermissionProfileReadRoots, codexServiceTierOverride, CODEX_DEFAULT_MODE_REQUEST_USER_INPUT_CONFIG_KEY } from './codexLaunchConfig.js';
+import { buildCodexLaunchConfig, buildCodexResumeParams, codexPermissionProfile, codexPermissionProfileReadRoots, CODEX_DEFAULT_MODE_REQUEST_USER_INPUT_CONFIG_KEY } from './codexLaunchConfig.js';
 import { codexDelegationDisplayText } from './codexDelegation.js';
 import { THREAD_LIST_MAX_PAGES, collectThreadListPages } from './codexThreadList.js';
 import { ICodexRolloutMetadata, ICodexRolloutModel, readCodexRolloutMetadata } from './codexRolloutMetadata.js';
@@ -176,8 +169,7 @@ import type { ThreadApproveGuardianDeniedActionResponse } from './protocol/gener
 import type { ConfigReadResponse } from './protocol/generated/v2/ConfigReadResponse.js';
 import type { TurnSettingsUpdateResponse } from './protocol/generated/v2/TurnSettingsUpdateResponse.js';
 import type { ConfigWriteResponse } from './protocol/generated/v2/ConfigWriteResponse.js';
-import { ensurePortableCodexProxyProvider } from './codexProviderConfiguration.js';
-import { CODEX_COPILOT_MODEL_PROVIDER, parseCodexModelSelection, toCodexModelSelectionId, toCodexModelProvider } from '../../common/codexModelSelection.js';
+import { parseCodexModelSelection, toCodexModelSelectionId, toCodexModelProvider } from '../../common/codexModelSelection.js';
 export { parseCodexModelSelection, toCodexModelSelectionId } from '../../common/codexModelSelection.js';
 import { reportCodexProviderSwitch } from './codexProviderSwitchTelemetry.js';
 import { formatGuardianApprovalMessage, formatGuardianDenialNotification, formatGuardianReviewStatusNotification, summarizeGuardianReviewAction, toGuardianAssessmentEventJson } from './codexGuardianReview.js';
@@ -234,14 +226,6 @@ function isCodexDesktopGeneratedWorkspace(cwd: string, userHome: URI): boolean {
 
 const CODEX_THINKING_LEVEL_KEY = 'thinkingLevel';
 
-/**
- * User-agent prefix applied to the Codex agent's outbound CAPI calls (e.g. the
- * model-list fetch) so the traffic is identifiable server-side. Mirrors
- * `claudeAgent.ts` and the `vscode_codex` prefix used by `codexProxyService.ts`
- * and `oaiLanguageModelServer.ts`.
- */
-const USER_AGENT_PREFIX = 'vscode_codex';
-
 /** Where a user finishes setting Codex up outside the app; the workbench labels the link. */
 const CODEX_SETUP_DOCS_URL = 'https://learn.chatgpt.com/codex/auth';
 
@@ -282,17 +266,6 @@ const MCP_TOOL_APPROVAL_QUESTION_ID_PREFIX = 'mcp_tool_call_approval_';
 const MCP_TOOL_APPROVAL_ANSWER_ALLOW = 'Allow';
 const MCP_TOOL_APPROVAL_ANSWER_DECLINE = '__codex_mcp_decline__';
 
-/**
- * `supported_endpoints` value (on a Copilot CAPI {@link CCAModel}) that marks
- * a model as reachable through CAPI's OpenAI-shaped Responses endpoint. Codex
- * only drives models via this endpoint (the `vscode-proxy` provider uses
- * `wire_api="responses"`), so the model picker is filtered to models that
- * advertise it. Confirmed against the live CAPI catalog: gpt-5.x / gpt-5*-codex
- * / mai-code carry `/responses`; Anthropic models carry `/v1/messages` and
- * chat-only models carry `/chat/completions` (neither is usable by codex).
- */
-const CODEX_RESPONSES_ENDPOINT = '/responses';
-const CODEX_COPILOT_MODEL_GROUP = 'copilot';
 const CODEX_OPENAI_MODEL_PROVIDER = 'openai';
 const CODEX_MODEL_CATALOG_TIMEOUT_MS = 15_000;
 const CODEX_MODEL_CATALOG_MAX_BUFFER = 8 * 1024 * 1024;
@@ -367,17 +340,6 @@ function readCodexModelContextWindows(binaryPath: string, args: readonly string[
 			}
 		});
 	});
-}
-
-/**
- * The Codex harness relies on OpenAI Responses semantics beyond the endpoint
- * shape. Other vendors can advertise `/responses` without supporting the full
- * Codex request lifecycle, so only publish OpenAI's picker-eligible models.
- */
-function isCodexCompatibleCopilotModel(model: CCAModel): boolean {
-	return model.vendor.toLowerCase() === CODEX_OPENAI_MODEL_PROVIDER
-		&& !!model.model_picker_enabled
-		&& !!model.supported_endpoints?.includes(CODEX_RESPONSES_ENDPOINT);
 }
 
 /**
@@ -965,7 +927,6 @@ interface IConnectionReady {
 	readonly client: ICodexAppServerClient;
 	/** Resolved by app-server, so discovery follows its effective configured home. */
 	readonly codexHome?: URI;
-	readonly proxyHandle: ICodexProxyHandle;
 	readonly child: ChildProcessWithoutNullStreams;
 	/** Reads context limits from the same Codex SDK and configuration as this app-server. */
 	readonly readModelContextWindows?: () => Promise<ReadonlyMap<string, ICodexModelContextWindow>>;
@@ -1266,7 +1227,6 @@ export class CodexAgent extends Disposable implements IAgent {
 	private _githubToken: string | undefined;
 	private _gitHubMcpServerConfiguration: IMcpServerConfiguration | undefined;
 	private _githubAuthenticationGeneration = 0;
-	private _telemetryAuthenticationGeneration = 0;
 	private _githubMcpServerEnabled = true;
 	private _autoApprovePolicyRestricted = false;
 	/**
@@ -1314,15 +1274,10 @@ export class CodexAgent extends Disposable implements IAgent {
 	 * failed request triggered by sign-in leaves the picker stale until another
 	 * external refresh trigger or a full restart.
 	 */
-	protected readonly _modelRefreshMaxAttempts = MODEL_REFRESH_MAX_ATTEMPTS;
-	protected readonly _modelRefreshBaseDelayMs = MODEL_REFRESH_BASE_DELAY_MS;
-	protected readonly _modelRefreshMaxDelayMs = MODEL_REFRESH_MAX_DELAY_MS;
 	protected readonly _onDemandConnectionTimeoutMs = CODEX_ON_DEMAND_CONNECTION_TIMEOUT_MS;
-	private readonly _modelRefreshRetry = this._register(new MutableDisposable());
 	private readonly _skillHookCustomizationRefresh = this._register(new MutableDisposable());
 	/** Invalidates retries that belong to an older Copilot token or endpoint. */
 	private _modelCatalogGeneration = 0;
-	private _copilotModels: readonly IAgentModelInfo[] = [];
 	private _codexModels: readonly IAgentModelInfo[] = [];
 	private readonly _metadataStore: CodexSessionMetadataStore;
 	private _lastSignInRequest: string | undefined;
@@ -1340,13 +1295,10 @@ export class CodexAgent extends Disposable implements IAgent {
 
 	constructor(
 		@ILogService private readonly _logService: ILogService,
-		@ICopilotApiService private readonly _copilotApiService: ICopilotApiService,
-		@ICodexProxyService private readonly _codexProxyService: ICodexProxyService,
 		@IAgentConfigurationService private readonly _configurationService: IAgentConfigurationService,
 		@IAgentHostGitHubEndpointService private readonly _gitHubEndpointService: IAgentHostGitHubEndpointService,
 		@IAgentHostCheckpointService private readonly _checkpointService: IAgentHostCheckpointService,
 		@IAgentSdkDownloader private readonly _agentSdkDownloader: IAgentSdkDownloader,
-		@IProductService private readonly _productService: IProductService,
 		@IAgentPluginManager private readonly _pluginManager: IAgentPluginManager,
 		@IFileService private readonly _fileService: IFileService,
 		@INativeEnvironmentService private readonly _environmentService: INativeEnvironmentService,
@@ -1367,10 +1319,6 @@ export class CodexAgent extends Disposable implements IAgent {
 		this._githubMcpServerEnabled = this._isGitHubMcpServerEnabled();
 		this._autoApprovePolicyRestricted = this._isAutoApprovePolicyRestricted();
 		this._publishAccountInfo({ status: 'unknown' });
-		if (isAgentHostTelemetryService(this._telemetryService)) {
-			this._register(this._telemetryService.registerCopilotTelemetryProvider(this.id, () => this.getTelemetryContext()));
-		}
-
 		// Session titles are host-owned; Codex only observes them to correlate a
 		// rename with its conversation in OTel. The seam already filters to this
 		// provider's sessions and precomputes the conversation id, so no shared
@@ -1616,57 +1564,23 @@ export class CodexAgent extends Disposable implements IAgent {
 
 	// #region Auth
 
-	getTelemetryContext() {
-		const token = this._githubToken;
-		const generation = this._telemetryAuthenticationGeneration;
-		return captureCopilotTelemetryContext(this._copilotApiService, token,
-			() => generation === this._telemetryAuthenticationGeneration && this._githubToken === token && !this._store.isDisposed);
-	}
-
 	getProtectedResources(): ProtectedResourceMetadata[] {
-		// Always listed, always optional — matching Claude. Listing it is what lets
-		// the host forward a token to an already-signed-in user (matching ignores
-		// `required`); the unconditional `required: false` is what stops
-		// `resolveSignedOutWindowGate` walling off the whole Agents window before
-		// the user reaches a surface that could explain itself.
-		const copilotResource = this._gitHubEndpointService.getCopilotResource();
-		return [
-			{ ...copilotResource, required: false },
-			this._gitHubEndpointService.getRepoResource(),
-		];
+		return [this._gitHubEndpointService.getRepoResource()];
 	}
 
 	async authenticate(resource: string, token: string): Promise<boolean> {
-		if (resource === this._gitHubEndpointService.getRepoResource().resource) {
-			return true;
-		}
-		if (resource !== this._gitHubEndpointService.getCopilotResource().resource) {
+		if (resource !== this._gitHubEndpointService.getRepoResource().resource) {
 			return false;
 		}
 		const normalizedToken = token || undefined;
 		const generation = ++this._githubAuthenticationGeneration;
 		const changed = this._githubToken !== normalizedToken;
-		if (changed) {
-			this._telemetryAuthenticationGeneration++;
-		}
 		const gitHubMcpServerConfiguration = await this._resolveGitHubMcpServerConfiguration(normalizedToken);
 		if (generation !== this._githubAuthenticationGeneration) {
 			return true;
 		}
 		this._githubToken = normalizedToken;
 		this._gitHubMcpServerConfiguration = gitHubMcpServerConfiguration;
-		if (changed) {
-			this._modelCatalogGeneration++;
-		}
-		if (changed && this._connection.kind === 'ready' && this._connection.proxyHandle) {
-			// The app-server stays running. The proxy reads the new token from its
-			// own cell, while MCP-backed threads reconcile their per-thread config.
-			this._connection.proxyHandle.setToken(normalizedToken ?? '');
-			this._queueModelRefresh();
-		} else if (changed) {
-			// Defer model refresh until the connection comes up.
-			this._queueModelRefresh();
-		}
 		if (changed) {
 			for (const session of this._sessions.values()) {
 				await this._reconcileMaterializedCustomizations(session);
@@ -1683,7 +1597,7 @@ export class CodexAgent extends Disposable implements IAgent {
 
 	private async _resolveGitHubMcpServerConfiguration(token: string | undefined): Promise<IMcpServerConfiguration | undefined> {
 		try {
-			return await resolveGitHubMcpServerConfiguration(this._copilotApiService, token);
+			return await resolveGitHubMcpServerConfiguration(this._gitHubEndpointService.getEnterpriseHost() ? undefined : token);
 		} catch (error) {
 			this._logService.warn(`[Codex] Failed to resolve the GitHub MCP server endpoint: ${error instanceof Error ? error.message : String(error)}`);
 			return undefined;
@@ -1692,14 +1606,9 @@ export class CodexAgent extends Disposable implements IAgent {
 
 	private _handleGitHubEndpointChange(): void {
 		this._githubAuthenticationGeneration++;
-		this._telemetryAuthenticationGeneration++;
 		this._modelCatalogGeneration++;
 		this._githubToken = undefined;
 		this._gitHubMcpServerConfiguration = undefined;
-		if (this._connection.kind === 'ready' && this._connection.proxyHandle) {
-			this._connection.proxyHandle.setToken('');
-		}
-		this._queueModelRefresh();
 		for (const session of this._sessions.values()) {
 			void this._reconcileMaterializedCustomizations(session);
 		}
@@ -1840,32 +1749,17 @@ export class CodexAgent extends Disposable implements IAgent {
 		return this._modelsRefreshPromise ?? this._queueModelRefresh();
 	}
 
-	private _queueModelRefresh(attempt = 0, generation = this._modelCatalogGeneration): Promise<void> {
+	private _queueModelRefresh(generation = this._modelCatalogGeneration): Promise<void> {
 		if (this._isShuttingDown || this._store.isDisposed) {
 			return Promise.resolve();
 		}
-		const refreshPromise = this._modelRefreshSequencer.queue(() => this._refreshModels(attempt, generation)).finally(() => {
+		const refreshPromise = this._modelRefreshSequencer.queue(() => this._refreshModels(generation)).finally(() => {
 			if (this._modelsRefreshPromise === refreshPromise) {
 				this._modelsRefreshPromise = undefined;
 			}
 		});
 		this._modelsRefreshPromise = refreshPromise;
 		return refreshPromise;
-	}
-
-	private _ensureModelProviderAuthenticated(model: ModelSelection | undefined): void {
-		const modelProvider = model ? parseCodexModelSelection(model).modelProvider : CODEX_COPILOT_MODEL_PROVIDER;
-		if (modelProvider !== CODEX_COPILOT_MODEL_PROVIDER) {
-			return;
-		}
-		const token = this._githubToken;
-		if (!token) {
-			throw new ProtocolError(
-				AHP_AUTH_REQUIRED,
-				'Authentication is required to use Codex',
-				this.getProtectedResources(),
-			);
-		}
 	}
 
 	private _imageGenerationEnabledForModelProvider(modelProvider: string): boolean {
@@ -2320,35 +2214,19 @@ export class CodexAgent extends Disposable implements IAgent {
 		return { plugins, candidates, resolution };
 	}
 
-	private async _refreshModels(attempt = 0, generation = this._modelCatalogGeneration): Promise<void> {
+	private async _refreshModels(generation = this._modelCatalogGeneration): Promise<void> {
 		if (this._isShuttingDown || this._store.isDisposed) {
 			return;
 		}
-		// A fresh refresh or the retry itself supersedes the pending timer.
-		this._modelRefreshRetry.clear();
-		const [copilotError] = await Promise.all([this._refreshCopilotModels(), this._refreshCodexModels()]);
+		await this._refreshCodexModels();
 		if (generation !== this._modelCatalogGeneration || this._isShuttingDown || this._store.isDisposed) {
 			return;
 		}
-		this._models.set([...this._copilotModels, ...this._codexModels], undefined);
+		this._models.set(this._codexModels, undefined);
 		// Last, never first: announcing `ready` before the catalog lands is how the
 		// window renders "no account found".
 		this._sdkSetupChannel.refresh();
 
-		if (!copilotError) {
-			return;
-		}
-		if (attempt + 1 < this._modelRefreshMaxAttempts) {
-			const delay = modelRefreshBackoff(attempt, this._modelRefreshBaseDelayMs, this._modelRefreshMaxDelayMs);
-			this._logService.warn(`[Codex] Failed to refresh models (attempt ${attempt + 1}), retrying in ${delay}ms: ${copilotError.message}`);
-			this._modelRefreshRetry.value = disposableTimeout(() => {
-				if (generation === this._modelCatalogGeneration && !this._isShuttingDown && !this._store.isDisposed) {
-					void this._queueModelRefresh(attempt + 1, generation);
-				}
-			}, delay);
-			return;
-		}
-		this._logService.warn(`[Codex] Failed to refresh models after ${attempt + 1} attempts: ${copilotError.message}`);
 	}
 
 	/**
@@ -2373,66 +2251,6 @@ export class CodexAgent extends Disposable implements IAgent {
 			}
 			await this.refreshModels();
 		});
-	}
-
-	private async _refreshCopilotModels(): Promise<Error | undefined> {
-		const token = this._githubToken;
-		if (!token) {
-			this._copilotModels = [];
-			return undefined;
-		}
-		try {
-			const userAgent = `${USER_AGENT_PREFIX}/${this._productService.version}`;
-			const all = await this._copilotApiService.models(token, { headers: { 'User-Agent': userAgent }, suppressIntegrationId: true });
-			if (this._githubToken !== token) {
-				return undefined;
-			}
-			// Codex talks to every model through the `vscode-proxy` custom model
-			// provider with `wire_api="responses"` (see CodexProxyService), so it
-			// can only drive picker-eligible models that expose Copilot CAPI's
-			// OpenAI-shaped Responses endpoint. The chosen id is forwarded straight
-			// through; CAPI remains the authority on what the token may actually use.
-			const models = all
-				.filter(isCodexCompatibleCopilotModel)
-				.sort((a, b) => Number(b.is_chat_default) - Number(a.is_chat_default))
-				.map((m): IAgentModelInfo => {
-					const billing = normalizeCAPIBilling(m.billing);
-					return {
-						provider: CODEX_AGENT_PROVIDER_ID,
-						id: toCodexModelSelectionId(CODEX_COPILOT_MODEL_PROVIDER, m.id),
-						name: m.name ?? m.id,
-						maxContextWindow: m.capabilities?.limits?.max_context_window_tokens,
-						maxOutputTokens: m.capabilities?.limits?.max_output_tokens,
-						maxPromptTokens: m.capabilities?.limits?.max_prompt_tokens,
-						supportsVision: !!m.capabilities?.supports?.vision,
-						configSchema: this._createModelConfigSchema(
-							(m.capabilities?.supports as { readonly reasoning_effort?: readonly string[] } | undefined)?.reasoning_effort?.map(reasoningEffort => ({ reasoningEffort })),
-							undefined,
-							m.id,
-							billing,
-						),
-						policyState: m.policy?.state as PolicyState | undefined,
-						_meta: {
-							...createPricingMetaFromBilling(
-								billing,
-								typeof m.model_picker_price_category === 'string'
-									? m.model_picker_price_category
-									: undefined,
-							),
-							...createAgentModelGroupMeta(CODEX_COPILOT_MODEL_GROUP),
-						},
-					};
-				});
-			this._copilotModels = models;
-			return undefined;
-		} catch (err) {
-			// Keep the last known-good catalog; a transient periodic failure must
-			// not make every model disappear.
-			if (this._githubToken !== token) {
-				return undefined;
-			}
-			return err instanceof Error ? err : new Error(String(err));
-		}
 	}
 
 	private async _refreshCodexModels(): Promise<void> {
@@ -2618,7 +2436,6 @@ export class CodexAgent extends Disposable implements IAgent {
 				throw new CodexConnectionReplacedError('Codex app-server was replaced while starting');
 			}
 			// Authentication can complete while the connection is starting; apply the latest token before publishing ready.
-			ready.proxyHandle.setToken(this._githubToken ?? '');
 			this._connection = { kind: 'ready', ...ready };
 			void this._refreshAccount(ready.client);
 			void this._refreshMcpInventory(ready.client, null);
@@ -2698,16 +2515,6 @@ export class CodexAgent extends Disposable implements IAgent {
 			throw new Error(`Codex binary not executable: ${binaryPath} (${err instanceof Error ? err.message : String(err)})`);
 		}
 
-		const proxyStart = this._codexProxyService.start(this._githubToken ?? '');
-		let proxyHandle: ICodexProxyHandle;
-		try {
-			proxyHandle = await raceCancellationError(proxyStart, token);
-		} catch (error) {
-			// The proxy API has no cancellation input. If its start finishes after
-			// this connection was cancelled, release that late handle immediately.
-			void proxyStart.then(handle => handle.dispose(), () => { });
-			throw error;
-		}
 		let child: ChildProcessWithoutNullStreams | undefined;
 		let client: CodexAppServerClient | undefined;
 		let sandboxTempDirectory: string | undefined;
@@ -2718,7 +2525,7 @@ export class CodexAgent extends Disposable implements IAgent {
 			const extraArgs = parseBinaryArgs(process.env[AgentHostCodexAgentBinaryArgsEnvVar]);
 			const telemetry = await this._otelService.getNativeSdkTelemetryConfig();
 			const runtimeBinaryPath = process.platform === 'linux' ? await fs.promises.realpath(binaryPath) : binaryPath;
-			const launchConfig = buildCodexLaunchConfig(runtimeBinaryPath, process.env, proxyHandle, extraArgs, telemetry);
+			const launchConfig = buildCodexLaunchConfig(runtimeBinaryPath, process.env, extraArgs, telemetry);
 			const env = launchConfig.env;
 			sandboxTempDirectory = await fs.promises.mkdtemp(join(os.tmpdir(), 'vscode-agent-codex-sandbox-'));
 			env.TMPDIR = sandboxTempDirectory;
@@ -2768,13 +2575,11 @@ export class CodexAgent extends Disposable implements IAgent {
 			return {
 				client,
 				codexHome: URI.file(initialized.codexHome),
-				proxyHandle,
 				child,
 				readModelContextWindows: () => readCodexModelContextWindows(binaryPath, args, env),
 			};
 		} catch (err) {
 			client?.dispose();
-			proxyHandle.dispose();
 			try { child?.kill('SIGKILL'); } catch { /* already dead */ }
 			if (sandboxTempDirectory) {
 				try { await fs.promises.rm(sandboxTempDirectory, { recursive: true, force: true }); } catch { /* best effort */ }
@@ -4192,7 +3997,7 @@ export class CodexAgent extends Disposable implements IAgent {
 		let model = parent.model;
 		if (childModelId) {
 			// An explicit child model is a bare id from Codex. Carry the parent's effective provider, but do not inherit the parent model's config as the child's settings.
-			let modelProvider = CODEX_COPILOT_MODEL_PROVIDER;
+			let modelProvider = CODEX_OPENAI_MODEL_PROVIDER;
 			if (parent.materializedModelProvider !== undefined) {
 				modelProvider = parent.materializedModelProvider;
 			} else if (parent.model) {
@@ -4742,7 +4547,6 @@ export class CodexAgent extends Disposable implements IAgent {
 		this._disposedConnections.add(connection);
 		try { connection.subscriptions?.dispose(); } catch { /* ignore */ }
 		try { connection.client.dispose(); } catch { /* ignore */ }
-		try { connection.proxyHandle.dispose(); } catch { /* ignore */ }
 		try { connection.child.kill('SIGKILL'); } catch { /* already dead */ }
 	}
 
@@ -5409,7 +5213,6 @@ export class CodexAgent extends Disposable implements IAgent {
 		if (selection && !model) {
 			throw new Error(`Codex model '${selection.id}' is not available.`);
 		}
-		this._ensureModelProviderAuthenticated(model);
 		return model;
 	}
 
@@ -5576,7 +5379,6 @@ export class CodexAgent extends Disposable implements IAgent {
 					...(runtimeWorkspaceRoots ? { runtimeWorkspaceRoots } : {}),
 					model: resolvedModel.modelId,
 					modelProvider: resolvedModel.modelProvider,
-					...codexServiceTierOverride(resolvedModel.modelProvider),
 					approvalPolicy,
 					permissions,
 					approvalsReviewer,
@@ -5943,18 +5745,12 @@ export class CodexAgent extends Disposable implements IAgent {
 			forkConnection = sourceSession
 				? (await this._ensureThreadConnection(sourceSession)).connection
 				: await this._ensureConnection();
-			if (hasNativeHistory && resolvedModel?.modelProvider === CODEX_COPILOT_MODEL_PROVIDER) {
-				await this._ensurePortableProxyConfiguration(forkConnection);
-				this._assertCurrentConnection(forkConnection);
-			}
 			const forkCwd = forkManagedWorkingDirectory?.fsPath ?? runtimeWorkspaceRoots?.[0] ?? sourcePrimary?.fsPath;
 			const forkConfig: Record<string, JsonValue> = {
 				...this._modelContextConfigOverrides(model),
-				...this._portableHistoryConfig(hasNativeHistory),
 				[CODEX_DEFAULT_MODE_REQUEST_USER_INPUT_CONFIG_KEY]: true,
 				'features.image_generation': this._imageGenerationEnabledForModelProvider(resolvedModel?.modelProvider ?? sourceRead.thread.modelProvider),
 			};
-			const forkModelProvider = resolvedModel?.modelProvider ?? sourceRead.thread.modelProvider;
 			const forkHookTrust = await this._buildSessionHookTrustState(forkConnection.client, forkCwd);
 			const connection = forkConnection;
 			// Without a cwd of its own, the fork runs in its source thread's.
@@ -5971,7 +5767,6 @@ export class CodexAgent extends Disposable implements IAgent {
 						runtimeWorkspaceRoots,
 					} : {}),
 					...(resolvedModel ? { model: resolvedModel.modelId, modelProvider: resolvedModel.modelProvider } : {}),
-					...codexServiceTierOverride(forkModelProvider),
 					config: forkConfig,
 					approvalPolicy,
 					permissions,
@@ -6208,7 +6003,6 @@ export class CodexAgent extends Disposable implements IAgent {
 				...(selectedCapabilityRoots.length ? { selectedCapabilityRoots } : {}),
 				model: resolvedModel.modelId,
 				modelProvider: resolvedModel.modelProvider,
-				...codexServiceTierOverride(resolvedModel.modelProvider),
 				approvalPolicy,
 				permissions: customizationLaunch.skillPermissionProfile ?? permissions,
 				approvalsReviewer,
@@ -6494,7 +6288,6 @@ export class CodexAgent extends Disposable implements IAgent {
 		}
 		session.launchOwner = configResource;
 		session.agentMergeTurn = operationContext?.agentMergeTurn === true;
-		this._ensureModelProviderAuthenticated(session.model);
 		// The host hands us the complete resolved snapshot (index 0 = the process
 		// root) on every send. Adopt index 0 before first materialization locks the
 		// subprocess cwd; an existing thread keeps its cwd and receives the full
@@ -7146,7 +6939,6 @@ export class CodexAgent extends Disposable implements IAgent {
 		if (!supported) {
 			throw new Error(`Codex model '${model.id}' is not available.`);
 		}
-		this._ensureModelProviderAuthenticated(supported);
 		const session = this._sessions.get(AgentSession.id(sessionUri));
 		if (!session) {
 			// Idle eviction drops only the in-memory runtime; its exact chat binding
@@ -7486,19 +7278,6 @@ export class CodexAgent extends Disposable implements IAgent {
 		this._persistMaterializedSession(session);
 	}
 
-	private _portableHistoryConfig(hasNativeHistory: boolean | undefined): Record<string, JsonValue> {
-		return hasNativeHistory ? { [`model_providers.vscode-proxy.http_headers.${CODEX_PORTABLE_HISTORY_HEADER}`]: 'true' } : {};
-	}
-
-	private async _ensurePortableProxyConfiguration(connection: IConnectionReady): Promise<void> {
-		const setup = this._providerConfigurationWrite.then(async () => {
-			this._assertCurrentConnection(connection);
-			await ensurePortableCodexProxyProvider(connection.client);
-		});
-		this._providerConfigurationWrite = setup.catch(() => { });
-		await setup;
-	}
-
 	private async _resumeSession(session: ICodexSession, connection?: IConnectionReady): Promise<void> {
 		while (session.needsResume || session.resumePromise) {
 			if (session.resumePromise) {
@@ -7548,9 +7327,6 @@ export class CodexAgent extends Disposable implements IAgent {
 				const runtimeWorkspaceRoots = this._permissionRuntimeWorkspaceRoots(this._runtimeWorkspaceRoots(session), config, sandboxMode);
 				const resolvedModel = parseCodexModelSelection(await this._resolveModel(session));
 				session.hasNativeHistory ||= session.materializedModelProvider === CODEX_OPENAI_MODEL_PROVIDER || resolvedModel.modelProvider === CODEX_OPENAI_MODEL_PROVIDER;
-				if (session.materializedModelProvider === CODEX_OPENAI_MODEL_PROVIDER && resolvedModel.modelProvider === CODEX_COPILOT_MODEL_PROVIDER) {
-					await this._ensurePortableProxyConfiguration(conn);
-				}
 				if (session.disposed) {
 					throw new CancellationError();
 				}
@@ -7576,7 +7352,7 @@ export class CodexAgent extends Disposable implements IAgent {
 									threadId,
 									mcpServers,
 									runtimeWorkspaceRoots,
-									{ ...resumeConfig, ...this._portableHistoryConfig(session.hasNativeHistory) },
+									resumeConfig,
 									customizationLaunch.developerInstructions,
 									this._imageGenerationEnabledForModelProvider(resolvedModel.modelProvider),
 									{ approvalPolicy, approvalsReviewer: resolvedPermissions.approvalsReviewer, permissions },
@@ -9295,7 +9071,6 @@ export class CodexAgent extends Disposable implements IAgent {
 		}
 		this._isShuttingDown = true;
 		this._modelCatalogGeneration++;
-		this._modelRefreshRetry.clear();
 		this._skillHookCustomizationRefresh.clear();
 		this._codexChatDiscovery.clear();
 		this._chatHistoryInvalidationListener.clear();

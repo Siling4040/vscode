@@ -4,8 +4,6 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { Disposable } from '../../../../base/common/lifecycle.js';
-import { CancellationTokenSource } from '../../../../base/common/cancellation.js';
-import { timeout } from '../../../../base/common/async.js';
 import { autorun } from '../../../../base/common/observable.js';
 import { resolve } from '../../../../base/common/path.js';
 import { isMacintosh } from '../../../../base/common/platform.js';
@@ -13,13 +11,12 @@ import { URI } from '../../../../base/common/uri.js';
 import { ipcRenderer } from '../../../../base/parts/sandbox/electron-browser/globals.js';
 import { localize } from '../../../../nls.js';
 import { registerAction2 } from '../../../../platform/actions/common/actions.js';
-import { CommandsRegistry, ICommandService } from '../../../../platform/commands/common/commands.js';
+import { ICommandService } from '../../../../platform/commands/common/commands.js';
 import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
 import { IContextKeyService } from '../../../../platform/contextkey/common/contextkey.js';
 import { IDialogService } from '../../../../platform/dialogs/common/dialogs.js';
 import { ILocalGitService } from '../../../../platform/git/common/localGitService.js';
 import { InstantiationType, registerSingleton } from '../../../../platform/instantiation/common/extensions.js';
-import { IInstantiationService, ServicesAccessor } from '../../../../platform/instantiation/common/instantiation.js';
 import { registerSharedProcessRemoteService } from '../../../../platform/ipc/electron-browser/services.js';
 import { ILogService } from '../../../../platform/log/common/log.js';
 import { INativeHostService } from '../../../../platform/native/common/native.js';
@@ -34,19 +31,14 @@ import { IWorkbenchLayoutService } from '../../../services/layout/browser/layout
 import { ILifecycleService, ShutdownReason } from '../../../services/lifecycle/common/lifecycle.js';
 import { IUnattendedRestartService } from '../../../services/lifecycle/common/unattendedRestart.js';
 import { ACTION_ID_NEW_CHAT, CHAT_OPEN_ACTION_ID, IChatViewOpenOptions } from '../browser/actions/chatActions.js';
-import '../browser/aiCustomization/copilotCanvases.contribution.js';
 import '../browser/chatManagement/modelRouters.contribution.js';
 import './codexCustomizationSettings.contribution.js';
 import './agentSessions/computerUseHelperApp.contribution.js';
 import './agentSessions/agentsMode.contribution.js';
 import './actions/chatAppWindowScreenshotActions.js';
-import { AgentSessionProviders, getAgentSessionProviderName } from '../browser/agentSessions/agentSessions.js';
 import { IAgentSessionsService } from '../browser/agentSessions/agentSessionsService.js';
 import { ChatViewPaneTarget, IChatWidgetService } from '../browser/chat.js';
-import { ChatSessionPosition, openChatSession } from '../browser/chatSessions/chatSessions.contribution.js';
-import { CopilotCliSessionLinkOpener } from '../browser/copilotCliSessionLink.js';
 import { IAgentHostService } from '../../../../platform/agentHost/common/agentService.js';
-import { type AgentInfo, type RootState } from '../../../../platform/agentHost/common/state/sessionState.js';
 import { ChatContextKeys } from '../common/actions/chatContextKeys.js';
 import { IChatService } from '../common/chatService/chatService.js';
 import { ChatModeKind } from '../common/constants.js';
@@ -58,7 +50,7 @@ import { registerExportAgentTracesDbAction } from './actions/exportAgentTracesDb
 import { registerInstallDictationModelAction } from './actions/installDictationModelAction.js';
 import { confirmSessionShutdown, getChatUnattendedRestartBlocker, getEffectiveSessionShutdownReason, hasChatWorkThatStops, type IChatShutdownWork, shouldWarnForChatShutdown, willLocalAgentHostResumeWorkingChats } from './chatLifecycle.js';
 import { HoldToVoiceChatInChatViewAction, InlineVoiceChatAction, KeywordActivationContribution, QuickVoiceChatAction, ReadChatResponseAloud, StartVoiceChatAction, StopListeningAction, StopListeningAndSubmitAction, StopReadAloud, StopReadChatItemAloud, VoiceChatInChatViewAction } from './actions/voiceChatActions.js';
-import { AgentsLauncherAction, OpenWorkspaceInAgentsWindowAction, OpenWorkspaceInAgentsContribution, OpenAgentsWindowAction, OpenChatSessionInAgentsWindowAction, CopilotHarnessIntroductionContribution, ToggleOpenInAgentsWindowTitleBarAction, OpenWorkspaceInAgentsWindowChatTitleAction, OpenWorkspaceInAgentsWindowTitleBarAction, ResetCopilotHarnessIntroductionAction } from './agentSessions/agentSessionsActions.js';
+import { AgentsLauncherAction, OpenWorkspaceInAgentsWindowAction, OpenWorkspaceInAgentsContribution, OpenAgentsWindowAction, OpenChatSessionInAgentsWindowAction, ToggleOpenInAgentsWindowTitleBarAction, OpenWorkspaceInAgentsWindowChatTitleAction, OpenWorkspaceInAgentsWindowTitleBarAction } from './agentSessions/agentSessionsActions.js';
 import { AgentsWindowInvitationContribution } from './agentSessions/agentsWindowInvitation.js';
 import { AgentHostEditorActivity, IAgentHostEditorActivityService } from './agentSessions/agentHostEditorActivity.js';
 import { NativeBuiltinToolsContribution } from './builtInTools/tools.js';
@@ -75,8 +67,6 @@ class ChatCommandLineHandler extends Disposable {
 
 	static readonly ID = 'workbench.contrib.chatCommandLineHandler';
 
-	private readonly copilotCliSessionLinkOpener: CopilotCliSessionLinkOpener;
-
 	constructor(
 		@INativeWorkbenchEnvironmentService private readonly environmentService: INativeWorkbenchEnvironmentService,
 		@ICommandService private readonly commandService: ICommandService,
@@ -85,11 +75,8 @@ class ChatCommandLineHandler extends Disposable {
 		@IWorkbenchLayoutService private readonly layoutService: IWorkbenchLayoutService,
 		@IContextKeyService private readonly contextKeyService: IContextKeyService,
 		@IChatWidgetService private readonly chatWidgetService: IChatWidgetService,
-		@IInstantiationService instantiationService: IInstantiationService,
 	) {
 		super();
-
-		this.copilotCliSessionLinkOpener = instantiationService.createInstance(CopilotCliSessionLinkOpener);
 
 		this.registerListeners();
 	}
@@ -114,20 +101,6 @@ class ChatCommandLineHandler extends Disposable {
 		};
 		ipcRenderer.on('vscode:openChatSession', handleOpenChatSession);
 		this._register({ dispose: () => ipcRenderer.removeListener('vscode:openChatSession', handleOpenChatSession) });
-
-		const handleOpenCopilotCliSession = (_: unknown, ...args: unknown[]) => {
-			const sessionId = args[0];
-			this.logService.trace('vscode:openCopilotCliSession', sessionId);
-
-			if (typeof sessionId !== 'string') {
-				return;
-			}
-
-			this.copilotCliSessionLinkOpener.open(sessionId)
-				.catch(err => this.logService.error('vscode:openCopilotCliSession failed', err));
-		};
-		ipcRenderer.on('vscode:openCopilotCliSession', handleOpenCopilotCliSession);
-		this._register({ dispose: () => ipcRenderer.removeListener('vscode:openCopilotCliSession', handleOpenCopilotCliSession) });
 	}
 
 	private async prompt(args: typeof this.environmentService.args.chat): Promise<void> {
@@ -249,7 +222,6 @@ registerAction2(OpenAgentsWindowAction);
 registerAction2(AgentsLauncherAction);
 registerAction2(OpenChatSessionInAgentsWindowAction);
 if (!product.quality) {
-	registerAction2(ResetCopilotHarnessIntroductionAction);
 }
 registerAction2(StartVoiceChatAction);
 
@@ -278,96 +250,3 @@ registerWorkbenchContribution2(ChatSuspendThrottlingHandler.ID, ChatSuspendThrot
 registerWorkbenchContribution2(ChatLifecycleHandler.ID, ChatLifecycleHandler, WorkbenchPhase.AfterRestored);
 registerWorkbenchContribution2(OpenWorkspaceInAgentsContribution.ID, OpenWorkspaceInAgentsContribution, WorkbenchPhase.BlockRestore);
 registerWorkbenchContribution2(AgentsWindowInvitationContribution.ID, AgentsWindowInvitationContribution, WorkbenchPhase.BlockRestore);
-registerWorkbenchContribution2(CopilotHarnessIntroductionContribution.ID, CopilotHarnessIntroductionContribution, WorkbenchPhase.Eventually);
-
-// How long to wait for the agent host to surface an AgentInfo before
-// throwing an error. Long enough for normal startup, short enough to avoid
-// hanging automation indefinitely if the agent host is disabled or fails
-// to start.
-const AGENT_HOST_REGISTRATION_TIMEOUT_MS = 30_000;
-
-function getCopilotAgentInfo(rootState: RootState | Error | undefined): AgentInfo | undefined {
-	if (!rootState || rootState instanceof Error) {
-		return undefined;
-	}
-	return rootState.agents.find(a => a.provider === 'copilotcli');
-}
-
-/**
- * Resolve the actual session-content-provider scheme registered by the local
- * agent host. The agent host registers chat sessions under
- * `agent-host-${agent.provider}` (e.g. `agent-host-copilotcli`) only after it
- * surfaces an `AgentInfo` via `rootState`. This is asynchronous, so the static
- * `agent-host-copilot` umbrella commands need to wait for that registration
- * before opening a session — otherwise we'd build a URI with a scheme that has
- * no content provider and fall back to a fresh local chat session.
- */
-async function resolveAgentHostSessionType(agentHostService: IAgentHostService): Promise<string> {
-	const agent = getCopilotAgentInfo(agentHostService.rootState.value);
-	if (agent) {
-		return `agent-host-${agent.provider}`;
-	}
-
-	// Wait for the first non-empty root state, capped by a timeout.
-	// The subscription must be disposed on both success and timeout to avoid leaks.
-	const cts = new CancellationTokenSource();
-	const waitForAgent = new Promise<AgentInfo | undefined>(res => {
-		const sub = agentHostService.rootState.onDidChange(state => {
-			const found = getCopilotAgentInfo(state);
-			if (found) {
-				sub.dispose();
-				res(found);
-			}
-		});
-		cts.token.onCancellationRequested(() => {
-			sub.dispose();
-			res(undefined);
-		});
-	});
-	const resolved = await Promise.race([
-		waitForAgent,
-		timeout(AGENT_HOST_REGISTRATION_TIMEOUT_MS).then(() => {
-			cts.cancel();
-			cts.dispose();
-			return undefined;
-		}),
-	]);
-	if (!resolved) {
-		throw new Error('Agent host did not register a copilotcli agent within the timeout period. Ensure the agent host is enabled and running.');
-	}
-	return `agent-host-${resolved.provider}`;
-}
-
-type NewAgentHostSessionSendOptions = Parameters<typeof openChatSession>[2];
-
-// Open a new Agent Host session at the given position. Shared by the session
-// type picker command and the static sidebar/editor commands below.
-// Delegates to `openChatSession` so the session type picker, context keys,
-// and welcome flows all stay in sync with the dynamic per-agent path.
-async function openNewAgentHostSession(accessor: ServicesAccessor, position: ChatSessionPosition, chatSendOptions?: NewAgentHostSessionSendOptions): Promise<URI | undefined> {
-	// Snapshot the services we need synchronously — `accessor` is only valid
-	// before the first `await`. Use the instantiation service to mint a fresh
-	// accessor for the downstream `openChatSession` call.
-	const agentHostService = accessor.get(IAgentHostService);
-	const instantiationService = accessor.get(IInstantiationService);
-	const sessionType = await resolveAgentHostSessionType(agentHostService);
-	return instantiationService.invokeFunction(innerAccessor => openChatSession(innerAccessor, {
-		type: sessionType,
-		displayName: getAgentSessionProviderName(sessionType),
-		position,
-	}, chatSendOptions));
-}
-
-// Static sidebar/editor open commands for the Agent Host umbrella scheme.
-// The dynamic per-agent commands (e.g. `agent-host-copilot`) are only
-// registered after the agent host starts and surfaces an AgentInfo, which
-// is asynchronous. Provide stable command ids that automation (evals) can
-// invoke before the dynamic registration has occurred.
-CommandsRegistry.registerCommand(
-	`workbench.action.chat.openNewSessionSidebar.${AgentSessionProviders.AgentHostCopilot}`,
-	(accessor, chatSendOptions?: NewAgentHostSessionSendOptions) => openNewAgentHostSession(accessor, ChatSessionPosition.Sidebar, chatSendOptions)
-);
-CommandsRegistry.registerCommand(
-	`workbench.action.chat.openNewSessionEditor.${AgentSessionProviders.AgentHostCopilot}`,
-	(accessor, chatSendOptions?: NewAgentHostSessionSendOptions) => openNewAgentHostSession(accessor, ChatSessionPosition.Editor, chatSendOptions)
-);

@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { decodeBase64, encodeBase64, encodeHex, VSBuffer } from '../../../base/common/buffer.js';
-import type { IMissionControlCredentialSealingRequest } from './agentService.js';
+import type { IAgentHostCredentialSealingRequest } from './agentService.js';
 
 interface ICredentialCipherSuite {
 	createSenderContext(options: { recipientPublicKey: CryptoKey }): Promise<{
@@ -15,7 +15,7 @@ interface ICredentialCipherSuite {
 
 /** Seals a credential for an authenticated recipient using the portable Mission Control envelope. */
 export async function sealAgentHostCredential(
-	request: IMissionControlCredentialSealingRequest,
+	request: IAgentHostCredentialSealingRequest,
 	sodium: typeof import('libsodium-wrappers').default,
 	createHpkeCipherSuite: () => Promise<ICredentialCipherSuite>,
 ): Promise<string> {

@@ -41,8 +41,6 @@ function extractTextContent(result: vscode.LanguageModelToolResult): string {
 		}
 
 		// Register a dummy default model required for participant requests.
-		// The test extension contributes both `test-lm-vendor` and `copilot`; focused
-		// chat runs may select either vendor before the participant request is routed.
 		const testLanguageModelProvider: vscode.LanguageModelChatProvider = {
 			async provideLanguageModelChatInformation(_options, _token) {
 				return [{
@@ -66,7 +64,6 @@ function extractTextContent(result: vscode.LanguageModelToolResult): string {
 		};
 		disposables.push(
 			vscode.lm.registerLanguageModelChatProvider('test-lm-vendor', testLanguageModelProvider),
-			vscode.lm.registerLanguageModelChatProvider('copilot', testLanguageModelProvider),
 		);
 
 		// Enable global auto-approve + skip the confirmation dialog via test-mode context key

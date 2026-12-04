@@ -59,7 +59,7 @@ import { IMarkdownRendererService } from '../../../../../platform/markdown/brows
 import { IOpenerService, OpenExternalOptions, OpenInternalOptions } from '../../../../../platform/opener/common/opener.js';
 import { IProductService } from '../../../../../platform/product/common/productService.js';
 import { IUriIdentityService } from '../../../../../platform/uriIdentity/common/uriIdentity.js';
-import { InMemoryStorageService, IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
+import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
 import { ITelemetryService } from '../../../../../platform/telemetry/common/telemetry.js';
 import { NullTelemetryService, NullTelemetryServiceShape } from '../../../../../platform/telemetry/common/telemetryUtils.js';
 import { TestExperimentTriggerTelemetryService } from '../../../../../platform/telemetry/test/common/experimentTriggerTestUtils.js';
@@ -5184,94 +5184,6 @@ suite('Sessions - SessionsList', () => {
 				{ id: 'repository:microsoft/vscode-docs', label: 'vscode-docs', sessions: ['docs'] },
 				{ id: 'workspace:Unknown', label: 'Unknown', sessions: ['unknown'] },
 			]);
-		});
-	});
-
-	suite('migrateCloudSandboxRepositorySections', () => {
-		test('gives repository sections the state recorded for their cloud sandbox sessions\' workspace sections, once', () => {
-			const storageService = disposables.add(new InMemoryStorageService());
-			const store = (key: string, value: object) => storageService.store(key, JSON.stringify(value), StorageScope.PROFILE, StorageTarget.USER);
-			const read = (key: string) => JSON.parse(storageService.get(key, StorageScope.PROFILE) ?? 'null');
-			store('sessionsListControl.localGroups', {
-				groups: [{ id: 'work', name: 'Work', createdAt: 1 }, { id: 'other', name: 'Other', createdAt: 2 }],
-				membership: {},
-				sectionMembership: {
-					// Repository grouping placed the workspace sections of sessions without a repository under these keys.
-					'repository:workspace:osortega/simple-server': 'work',
-					'repository:workspace:microsoft/vscode': 'work',
-					'repository:workspace:scratch': 'work',
-					// The user placed `repository:contoso/app` at the top level, which promotes it.
-					'repository:workspace:contoso/app': 'work',
-					// Workspace grouping's placement, and a repository section's own placement.
-					'workspace:osortega/simple-server': 'other',
-					'repository:microsoft/vscode': 'other',
-				},
-				sectionAppearance: {
-					'workspace:osortega/simple-server': { color: 'charts.red' },
-					// Without cloud sandbox sessions, this only names a Copilot cloud session's workspace section.
-					'workspace:microsoft/vscode-docs': { icon: 'book' },
-				},
-			});
-			store('sessionsListControl.localSectionOrder', {
-				order: ['workspace:osortega/simple-server', 'group:work', 'workspace:microsoft/vscode-docs', 'repository:contoso/app'],
-				promoted: ['workspace:osortega/simple-server', 'workspace:microsoft/vscode-docs', 'repository:contoso/app'],
-			});
-			store('sessionsListControl.sectionCollapseState', {
-				'workspace:https://github.com/contoso/app': true,
-				'workspace:https://github.com/microsoft/vscode': true,
-				'repository:microsoft/vscode': false,
-				'workspace:github-remote-file://github/microsoft/vscode-docs/HEAD': true,
-			});
-			store('sessionsListControl.sessionGroupExpansionState', { 'workspace:https://github.com/contoso/app': true });
-			const orderService = disposables.add(new SessionSectionOrderService(storageService, agentsWindowEnvironment));
-			const groupsService = disposables.add(new SessionGroupsService(storageService, upcastPartial<ISessionsManagementService>({
-				onDidChangeSessions: Event.None,
-				onDidDeleteSession: Event.None,
-				onDidArchiveSession: Event.None,
-				onWillSendRequest: Event.None,
-				onDidReplaceNewDraftSession: Event.None,
-				onDidReplaceSession: Event.None,
-				onDidStartSession: Event.None,
-				onDidDiscardNewSession: Event.None,
-				onDidAcceptNewSessionRequest: Event.None,
-				onDidEndNewSessionRequest: Event.None,
-				onDidMoveChat: Event.None,
-				getSessions: () => [],
-				getInFlightNewSessionRequests: () => [],
-				getSession: () => undefined,
-			}), orderService, agentsWindowEnvironment));
-			const migrate = () => SessionsList.migrateCloudSandboxRepositorySections(storageService, groupsService, orderService);
-
-			migrate();
-			const migrated = {
-				work: groupsService.getChildIds('work'),
-				other: groupsService.getChildIds('other'),
-				appearances: ['repository:osortega/simple-server', 'repository:microsoft/vscode-docs'].map(id => groupsService.getSectionAppearance(id)),
-				order: orderService.capturePositions([]).order,
-				promoted: ['repository:osortega/simple-server', 'repository:microsoft/vscode-docs'].filter(id => orderService.isPromoted(id)),
-				collapsed: read('sessionsListControl.sectionCollapseState'),
-				expanded: read('sessionsListControl.sessionGroupExpansionState'),
-			};
-			// A later choice of the user stays, as the migration runs once.
-			groupsService.moveSection('repository:osortega/simple-server', undefined);
-			migrate();
-
-			assert.deepStrictEqual({ ...migrated, groupAfterRerun: groupsService.getGroupOfSection('repository:osortega/simple-server') }, {
-				work: ['repository:workspace:osortega/simple-server', 'repository:osortega/simple-server', 'repository:workspace:microsoft/vscode', 'repository:workspace:scratch', 'repository:workspace:contoso/app'],
-				other: ['workspace:osortega/simple-server', 'repository:microsoft/vscode'],
-				appearances: [{ color: 'charts.red' }, undefined],
-				order: ['workspace:osortega/simple-server', 'repository:osortega/simple-server', 'group:work', 'workspace:microsoft/vscode-docs', 'repository:contoso/app'],
-				promoted: ['repository:osortega/simple-server'],
-				collapsed: {
-					'workspace:https://github.com/contoso/app': true,
-					'workspace:https://github.com/microsoft/vscode': true,
-					'repository:microsoft/vscode': false,
-					'workspace:github-remote-file://github/microsoft/vscode-docs/HEAD': true,
-					'repository:contoso/app': true,
-				},
-				expanded: { 'workspace:https://github.com/contoso/app': true, 'repository:contoso/app': true },
-				groupAfterRerun: undefined,
-			});
 		});
 	});
 

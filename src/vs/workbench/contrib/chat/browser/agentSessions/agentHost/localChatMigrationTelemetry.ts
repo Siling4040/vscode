@@ -3,7 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { CLOUD_SANDBOX_TASK_SCHEME, isRemoteAgentHostSessionType } from '../../../../../../platform/agentHost/common/agentHostSessionType.js';
+import { isRemoteAgentHostSessionType } from '../../../../../../platform/agentHost/common/agentHostSessionType.js';
 import { ITelemetryService } from '../../../../../../platform/telemetry/common/telemetry.js';
 import { SessionType } from '../../../common/chatSessionsService.js';
 
@@ -29,20 +29,16 @@ export type LocalChatMigrationLocation = 'panel' | 'editor' | 'agentsWindow';
  * the host's address, so it is never reported.
  */
 export type LocalChatMigrationTarget =
-	| typeof SessionType.AgentHostCopilot
 	| typeof SessionType.AgentHostClaude
 	| typeof SessionType.AgentHostCodex
-	| typeof CLOUD_SANDBOX_TASK_SCHEME
 	| 'remoteAgentHost'
 	| 'otherAgentHost';
 
 /** Maps the session type a Local chat is moved to onto a value that is safe to report. */
 export function getLocalChatMigrationTarget(sessionType: string): LocalChatMigrationTarget {
 	switch (sessionType) {
-		case SessionType.AgentHostCopilot:
 		case SessionType.AgentHostClaude:
 		case SessionType.AgentHostCodex:
-		case CLOUD_SANDBOX_TASK_SCHEME:
 			return sessionType;
 	}
 	return isRemoteAgentHostSessionType(sessionType) ? 'remoteAgentHost' : 'otherAgentHost';

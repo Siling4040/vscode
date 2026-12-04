@@ -5,9 +5,9 @@
 
 import { readSessionFolderGitHubState, readSessionGitHubData, readSessionGitState, SESSION_META_GITHUB_DATA_KEY, SESSION_META_GITHUB_KEY } from '../state/sessionState.js';
 import { hasAgentMetadata, type IAgentMetadataSource } from './metadata.js';
-import { parseHeadBranchPullRequestUrl, readCopilotHeadBranchPullRequest, withCopilotHeadBranchPullRequest, type IAgentHeadBranchPullRequest } from './copilotd/sessionGitHubReferences.js';
+import { parseHeadBranchPullRequestUrl, readCopilotHeadBranchPullRequest, withCopilotHeadBranchPullRequest, type IAgentHeadBranchPullRequest } from './sessionGitHubReferences.js';
 
-export type { IAgentHeadBranchPullRequest } from './copilotd/sessionGitHubReferences.js';
+export type { IAgentHeadBranchPullRequest } from './sessionGitHubReferences.js';
 
 /** VS Code folder metadata is authoritative, even when it contains no current PR. */
 export function readAgentHeadBranchPullRequest(source: IAgentMetadataSource): IAgentHeadBranchPullRequest | undefined {

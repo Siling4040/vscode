@@ -15,7 +15,7 @@ import { canConnectToRemote, ICustomizationRemote, IRemoteTroubleshootingInfo } 
 export type RemoteTroubleshootingAction =
 	| 'connect' | 'retry' | 'updateServer' | 'signIn' | 'connectHost' | 'newSession' | 'disconnect'
 	| 'openSSHConfig' | 'forgetHostKey' | 'connectViaSSH' | 'restartDistribution' | 'refresh' | 'deleteTunnel'
-	| 'openEnvironmentSettings' | 'removeEnvironment' | 'showExtension' | 'reportExtensionIssue' | 'showLog' | 'deleteDevContainer';
+	| 'showExtension' | 'reportExtensionIssue' | 'showLog' | 'deleteDevContainer';
 
 export interface IRemoteTroubleshootingGuide {
 	/** Facts specific to the connection type, shown with the environment's identity. */
@@ -29,7 +29,7 @@ export interface IRemoteTroubleshootingGuide {
 	readonly documentation: { readonly label: string; readonly href: string };
 }
 
-const destructiveActions: ReadonlySet<RemoteTroubleshootingAction> = new Set(['deleteTunnel', 'removeEnvironment', 'deleteDevContainer']);
+const destructiveActions: ReadonlySet<RemoteTroubleshootingAction> = new Set(['deleteTunnel', 'deleteDevContainer']);
 
 const troubleshootingDocumentation = {
 	label: localize('remotes.troubleshootingGuide', "Remote agent sessions troubleshooting"),
@@ -40,7 +40,6 @@ const documentation: Record<ICustomizationRemote['kind'], { readonly label: stri
 	ssh: { label: localize('remotes.connectionHelp.ssh', "SSH connection guide"), href: 'https://code.visualstudio.com/docs/agents/run/remote-agent-sessions#_connect-via-ssh' },
 	wsl: { label: localize('remotes.connectionHelp.wsl', "WSL troubleshooting"), href: 'https://learn.microsoft.com/en-us/windows/wsl/troubleshooting' },
 	tunnel: { label: localize('remotes.connectionHelp.tunnel', "Dev Tunnel connection guide"), href: 'https://code.visualstudio.com/docs/agents/run/remote-agent-sessions#_connect-via-dev-tunnel' },
-	environment: { label: localize('remotes.connectionHelp.environment', "GitHub environment troubleshooting"), href: 'https://code.visualstudio.com/docs/agents/run/remote-agent-sessions#_troubleshoot-github-environments' },
 	extension: troubleshootingDocumentation,
 	devContainer: troubleshootingDocumentation,
 };
@@ -324,29 +323,6 @@ export function getRemoteTroubleshootingGuide(remote: ICustomizationRemote, info
 				}
 				if (remote.canDelete && (tunnel?.inLastDiscovery === false || remote.availability === 'offline')) {
 					actions.push('deleteTunnel');
-				}
-			}
-			break;
-		}
-		case 'environment': {
-			if (remote.reportedSessionCount !== undefined) {
-				facts.push({ label: localize('remotes.reportedSessions', "Reported sessions"), value: String(remote.reportedSessionCount) });
-			}
-			if (!connected && !pending) {
-				if (failed && /different GitHub account|did not allow|denied/i.test(error)) {
-					guidance.push(localize('remotes.environmentAccount', "GitHub didn't allow this connection. Check that you're signed in with the account that shares this environment, and your organization's settings."));
-				} else if (remote.availability === 'offline') {
-					guidance.push(localize('remotes.environmentOffline', "This environment is offline. Start the application that shares it on that computer, then retry. Connecting doesn't start that computer."));
-				} else if (failed && /timed out/i.test(error)) {
-					guidance.push(localize('remotes.environmentTimeout', "Connecting timed out. Make sure the application that shares this environment is running on that computer, then retry."));
-				} else if (incompatible && !upgradeMethod) {
-					guidance.push(localize('remotes.environmentIncompatible', "Update the application that shares this environment, then retry."));
-				} else if (failed) {
-					guidance.push(localize('remotes.environmentGeneric', "Check that the application that shares this environment is running on that computer, and that you're signed in to GitHub with an account that can use it. Then retry."));
-				}
-				actions.push('refresh', 'openEnvironmentSettings');
-				if (remote.canRemove && remote.availability === 'offline') {
-					actions.push('removeEnvironment');
 				}
 			}
 			break;

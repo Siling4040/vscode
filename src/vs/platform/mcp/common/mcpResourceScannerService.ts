@@ -22,8 +22,6 @@ import { FileOperationError, FileOperationResult, IFileContent, IFileService, to
 import { InstantiationType, registerSingleton } from '../../instantiation/common/extensions.js';
 import { createDecorator } from '../../instantiation/common/instantiation.js';
 import { IUriIdentityService } from '../../uriIdentity/common/uriIdentity.js';
-import { toCopilotMcpServerConfiguration } from './mcpCopilotConfiguration.js';
-import { getCopilotGlobalMcpConfigurationError, parseCopilotGlobalMcpConfiguration } from './mcpCopilotGlobalConfiguration.js';
 import { IInstallableMcpServer } from './mcpManagement.js';
 import { ICommonMcpServerConfiguration, IMcpSandboxConfiguration, IMcpServerConfiguration, IMcpServerVariable, IMcpStdioServerConfiguration, McpServerType } from './mcpPlatformTypes.js';
 import { getWorkspaceRootMcpConfigurationError, McpResourceFormat, parseWorkspaceRootMcpConfiguration } from './mcpWorkspaceConfiguration.js';
@@ -82,9 +80,6 @@ export class McpResourceScannerService extends Disposable implements IMcpResourc
 		if (format === McpResourceFormat.WorkspaceRoot) {
 			return this.withWorkspaceRootMcpServers(mcpResource);
 		}
-		if (format === McpResourceFormat.CopilotGlobal) {
-			return this.withCopilotGlobalMcpServers(mcpResource);
-		}
 		return this.withProfileMcpServers(mcpResource, target);
 	}
 
@@ -107,22 +102,6 @@ export class McpResourceScannerService extends Disposable implements IMcpResourc
 			});
 			return;
 		}
-		if (format === McpResourceFormat.CopilotGlobal) {
-			const copilotServers = servers.map(server => {
-				const error = getCopilotGlobalMcpConfigurationError(server);
-				if (error) {
-					throw new Error(localize('invalidCopilotGlobalMcpServerForWrite', "Cannot add Copilot Global MCP server '{0}': {1}", server.name, error));
-				}
-				return { name: server.name, config: toCopilotMcpServerConfiguration(server.config) };
-			});
-			await this.withCopilotGlobalMcpServers(mcpResource, content => {
-				for (const { name, config } of copilotServers) {
-					content = this.editJsonProperty(content, ['mcpServers', name], config);
-				}
-				return content;
-			});
-			return;
-		}
 		await this.withProfileMcpServers(mcpResource, target, scannedMcpServers => {
 			let updatedInputs = scannedMcpServers.inputs ?? [];
 			const existingServers = scannedMcpServers.servers ?? {};
@@ -140,24 +119,6 @@ export class McpResourceScannerService extends Disposable implements IMcpResourc
 
 	async updateMcpServer(name: string, previous: IMcpServerConfiguration, config: IMcpServerConfiguration, mcpResource: URI, target?: McpResourceTarget, format = McpResourceFormat.Vscode): Promise<void> {
 		const notFound = () => new Error(localize('mcpServerToUpdateNotFound', "The MCP server '{0}' no longer exists in {1}.", name, mcpResource.toString(true)));
-		if (format === McpResourceFormat.CopilotGlobal) {
-			const error = getCopilotGlobalMcpConfigurationError({ name, config: getEditedMcpServerConfiguration(previous, config) });
-			if (error) {
-				throw new Error(error);
-			}
-			const entry = toCopilotGlobalMcpServerEntry(config);
-			const edits = withServerTypeEdits(getChangedProperties(toCopilotGlobalMcpServerEntry(previous), entry), previous, config, Reflect.get(entry, 'type'), undefined);
-			await this.withCopilotGlobalMcpServers(mcpResource, (content, servers) => {
-				if (!Object.hasOwn(servers, name)) {
-					throw notFound();
-				}
-				for (const [key, value] of edits) {
-					content = this.editJsonProperty(content, ['mcpServers', name, key], value);
-				}
-				return content;
-			});
-			return;
-		}
 		if (format === McpResourceFormat.WorkspaceRoot) {
 			const error = getWorkspaceRootMcpConfigurationError({ name, config: getEditedMcpServerConfiguration(previous, config) });
 			if (error) {
@@ -188,22 +149,10 @@ export class McpResourceScannerService extends Disposable implements IMcpResourc
 		if (format === McpResourceFormat.WorkspaceRoot) {
 			throw new Error(localize('unsupportedWorkspaceRootMcpSandbox', "Sandbox configuration is not supported in .mcp.json. Use .vscode/mcp.json instead."));
 		}
-		if (format === McpResourceFormat.CopilotGlobal) {
-			throw new Error(localize('unsupportedCopilotGlobalMcpSandbox', "Sandbox configuration is not supported in Copilot Global MCP configuration."));
-		}
 		await this.withProfileMcpServers(mcpResource, target, updateFn);
 	}
 
 	async removeMcpServers(serverNames: string[], mcpResource: URI, target?: McpResourceTarget, format = McpResourceFormat.Vscode, preserveInputIds?: readonly string[]): Promise<void> {
-		if (format === McpResourceFormat.CopilotGlobal) {
-			await this.withCopilotGlobalMcpServers(mcpResource, content => {
-				for (const name of serverNames) {
-					content = this.editJsonProperty(content, ['mcpServers', name], undefined);
-				}
-				return content;
-			});
-			return;
-		}
 		if (format === McpResourceFormat.WorkspaceRoot) {
 			await this.withWorkspaceRootMcpServers(mcpResource, (content, wrapped) => {
 				for (const name of serverNames) {
@@ -248,15 +197,6 @@ export class McpResourceScannerService extends Disposable implements IMcpResourc
 			parseWorkspaceRootMcpConfiguration,
 			localize('workspaceRootMcpConfigurationChanged', "The .mcp.json file changed while updating MCP servers. Please try again."),
 			update && ((content, { wrapped, servers }) => update(content, wrapped, servers)),
-		);
-	}
-
-	private withCopilotGlobalMcpServers(mcpResource: URI, update?: (content: string, servers: Record<string, IMcpServerConfiguration>) => string): Promise<IScannedMcpServers> {
-		return this.withSharedMcpServersFile(
-			mcpResource,
-			content => ({ servers: parseCopilotGlobalMcpConfiguration(content) }),
-			localize('copilotGlobalMcpConfigurationChanged', "The Copilot Global MCP configuration changed while updating servers. Please try again."),
-			update && ((content, { servers }) => update(content, servers)),
 		);
 	}
 
@@ -509,16 +449,6 @@ export function getEditedMcpServerConfiguration(previous: IMcpServerConfiguratio
 		}
 	}
 	return edited;
-}
-
-/**
- * A server entry in the Copilot CLI's configuration, as {@link IMcpResourceScannerService.updateMcpServer}
- * writes it. Unlike {@link toCopilotMcpServerConfiguration}, which targets the SDK, it keeps `env`
- * values as they are instead of converting them to strings.
- */
-function toCopilotGlobalMcpServerEntry(config: IMcpServerConfiguration): object {
-	const entry = toCopilotMcpServerConfiguration(config);
-	return config.type === McpServerType.LOCAL ? { ...entry, env: config.env } : entry;
 }
 
 /**

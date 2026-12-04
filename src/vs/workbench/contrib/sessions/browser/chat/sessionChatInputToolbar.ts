@@ -51,7 +51,7 @@ import { BRANCH_CHANGES_CHANGESET_ID, ChatOriginKind, getNestedChatDefaultChange
 import { ISessionsManagementService } from '../../common/sessionsManagement.js';
 import { ISessionsProvidersService } from '../sessionsProvidersService.js';
 import { logSessionArtifactOpen } from '../../common/sessionsTelemetry.js';
-import { isAgentHostProvider, isAgentHostProviderId } from '../../common/agentHostSessionsProvider.js';
+import { isAgentHostProvider } from '../../common/agentHostSessionsProvider.js';
 import { SessionBackgroundActivitiesControl } from './sessionBackgroundActivitiesControl.js';
 import { SessionBackgroundShellsControl } from '../../../chat/browser/sessionBackgroundShellsControl.js';
 import { SessionBrowsersControl } from './sessionBrowsersControl.js';
@@ -335,20 +335,15 @@ function isNestedChat(session: ISession | undefined, chat: IChat | undefined, re
 	return !!mainChat && !!chat && !isEqual(mainChat.resource, chat.resource);
 }
 
-function isCloudSandboxSession(session: ISession | undefined): boolean {
-	return session?.environment === 'cloud' && isAgentHostProviderId(session.providerId);
-}
-
 /**
  * Nested chats use {@link getNestedChatDefaultChangesetId}, so the pill opens the same changeset the Changes view
- * defaults to, even before the chat's changesets load. Cloud sandboxes show Session Changes; other main chats keep
- * their workspace-based selection.
+ * defaults to, even before the chat's changesets load.
  */
 function getChangesPillChangesetId(session: ISession | undefined, chat: IChat | undefined, workspace: ISessionWorkspace | undefined, reader: IReader | undefined): string {
 	if (isNestedChat(session, chat, reader)) {
 		return getNestedChatDefaultChangesetId(workspace, session?.mainChat.read(reader)?.workspace?.read(reader));
 	}
-	return !isCloudSandboxSession(session) && workspace?.folders[0]?.gitRepository?.workTreeUri
+	return workspace?.folders[0]?.gitRepository?.workTreeUri
 		? BRANCH_CHANGES_CHANGESET_ID
 		: SESSION_CHANGES_CHANGESET_ID;
 }
@@ -721,7 +716,7 @@ export class SessionChatInputToolbar extends Disposable {
 			const chat = this._chat.read(reader);
 			const isNested = isNestedChat(session, chat, reader);
 			const chatWorkspace = chat?.workspace?.read(reader);
-			if (isCloudSandboxSession(session) || (isNested && getChangesPillChangesetId(session, chat, chatWorkspace, reader) === SESSION_CHANGES_CHANGESET_ID)) {
+			if (isNested && getChangesPillChangesetId(session, chat, chatWorkspace, reader) === SESSION_CHANGES_CHANGESET_ID) {
 				return localize('sessionChatPills.sessionChanges', "Session Changes");
 			}
 			// A nested chat showing Branch Changes works on a branch of its own.

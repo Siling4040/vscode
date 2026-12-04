@@ -7,7 +7,6 @@ import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
 import { getConnectionDiagnosticError, type IConnectionDiagnosticError } from '../../common/connectionDiagnostics.js';
 import { CategorizedConnectionError, getConnectionTelemetryError, type ConnectionTelemetryErrorClassification } from '../../common/connectionTelemetry.js';
-import { MissionControlOwnerMismatchError } from '../../common/missionControlEnvironment.js';
 import { AhpErrorCodes, JsonRpcErrorCodes } from '../../common/state/protocol/errors.js';
 
 suite('Connection telemetry privacy', () => {
@@ -29,7 +28,6 @@ suite('Connection telemetry privacy', () => {
 			{ code: 'ERR_TLS_CERT_ALTNAME_INVALID' },
 			{ cause: { code: 'ENOTFOUND', message: 'secret host.example.com' } },
 			{ cause: { code: 'ECONNRESET' } },
-			{ name: 'CloudSandboxNetworkError' },
 			{ name: 'InitialAuthenticationError' },
 			{ cause: { response: { status: 403 } } },
 		];
@@ -48,7 +46,6 @@ suite('Connection telemetry privacy', () => {
 			{ errorCategory: 'tls' },
 			{ errorCategory: 'dns' },
 			{ errorCategory: 'network' },
-			{ errorCategory: 'network' },
 			{ errorCategory: 'authentication' },
 			{ errorCategory: 'authorization', statusCode: 403 },
 		]);
@@ -59,13 +56,11 @@ suite('Connection telemetry privacy', () => {
 			new CategorizedConnectionError('AgentHostFileSystem', 'private', { cause: Object.assign(new Error('/Users/alice/private'), { code: 'ENOENT' }) }),
 			new CategorizedConnectionError('AgentHostUnavailable', 'private', { cause: Object.assign(new Error('private'), { name: 'TimeoutError' }) }),
 			new CategorizedConnectionError('AgentHostInvalidResponse', 'private', { cause: new SyntaxError('private') }),
-			new MissionControlOwnerMismatchError('private'),
 		];
 		assert.deepStrictEqual(errors.map(error => getConnectionTelemetryError(getConnectionDiagnosticError(error))), [
 			{ errorCategory: 'fileSystem' },
 			{ errorCategory: 'unavailable' },
 			{ errorCategory: 'invalidResponse' },
-			{ errorCategory: 'conflict' },
 		]);
 	});
 

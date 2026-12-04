@@ -18,7 +18,6 @@ import type { IDefaultAccount, IDefaultAccountAuthenticationProvider } from '../
 import { TestInstantiationService } from '../../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
 import { IAgentHostEnablementService } from '../../../../../../platform/agentHost/common/agentHostEnablementService.js';
 import { IAgentHostService } from '../../../../../../platform/agentHost/common/agentService.js';
-import { AgentHostCustomTerminalToolEnabledSettingId, CopilotCliConfigKey } from '../../../../../../platform/agentHost/common/copilotCliConfig.js';
 import { AgentHostConfigKey } from '../../../../../../platform/agentHost/common/agentHostCustomizationConfig.js';
 import { ActionType } from '../../../../../../platform/agentHost/common/state/protocol/actions.js';
 import { IAgentSubscription } from '../../../../../../platform/agentHost/common/state/agentSubscription.js';
@@ -186,12 +185,6 @@ function rootStateWithoutDefaultShellKey(): RootState {
 	});
 }
 
-function rootStateWithEnableCustomTerminalToolKey(): RootState {
-	return makeRootStateWithSchema({
-		[CopilotCliConfigKey.EnableCustomTerminalTool]: { type: 'boolean', title: 'Use Agent Host Terminal Tool' },
-	});
-}
-
 function rootStateWithGithubEnterpriseUriKey(): RootState {
 	return makeRootStateWithSchema({
 		[AgentHostConfigKey.GithubEnterpriseUri]: { type: 'string', title: 'GitHub Enterprise URI' },
@@ -216,9 +209,7 @@ function setup(disposables: DisposableStore, agentHostEnabled: boolean = true, r
 	disposables.add({ dispose: () => profileService.dispose() });
 	const defaultAccountService = new MockDefaultAccountService();
 	disposables.add({ dispose: () => defaultAccountService.dispose() });
-	const configurationService = new TestConfigurationService({
-		[AgentHostCustomTerminalToolEnabledSettingId]: true,
-	});
+	const configurationService = new TestConfigurationService();
 
 	instantiationService.stub(IAgentHostService, agentHostService);
 	instantiationService.stub(IConfigurationService, configurationService);
@@ -413,54 +404,6 @@ suite('AgentHostTerminalContribution', () => {
 		assert.strictEqual(resolver.lastOptions?.remoteAuthority, undefined);
 	});
 
-	test('dispatches enableCustomTerminalTool from the VS Code setting', async () => {
-		const { agentHostService, configurationService } = setup(disposables);
-		configurationService.setUserConfiguration(AgentHostCustomTerminalToolEnabledSettingId, false);
-
-		agentHostService.setRootState(rootStateWithEnableCustomTerminalToolKey());
-		await flush();
-
-		assert.strictEqual(agentHostService.dispatchedActions.length, 1);
-		assert.deepStrictEqual((agentHostService.dispatchedActions[0].action as IRootConfigChangedAction).config, {
-			[CopilotCliConfigKey.EnableCustomTerminalTool]: false,
-		});
-	});
-
-	test('dispatches enableCustomTerminalTool true when the setting is enabled', async () => {
-		const { agentHostService } = setup(disposables);
-
-		agentHostService.setRootState(rootStateWithEnableCustomTerminalToolKey());
-		await flush();
-
-		assert.strictEqual(agentHostService.dispatchedActions.length, 1);
-		assert.deepStrictEqual((agentHostService.dispatchedActions[0].action as IRootConfigChangedAction).config, {
-			[CopilotCliConfigKey.EnableCustomTerminalTool]: true,
-		});
-	});
-
-	test('re-dispatches enableCustomTerminalTool when the enabled setting changes', async () => {
-		const { agentHostService, configurationService } = setup(disposables);
-		const rootState = rootStateWithEnableCustomTerminalToolKey();
-		rootState.config!.values[CopilotCliConfigKey.EnableCustomTerminalTool] = true;
-		agentHostService.setRootState(rootState);
-		await flush();
-		assert.deepStrictEqual(agentHostService.dispatchedActions as readonly unknown[], []);
-
-		configurationService.setUserConfiguration(AgentHostCustomTerminalToolEnabledSettingId, false);
-		configurationService.onDidChangeConfigurationEmitter.fire({
-			affectedKeys: new Set([AgentHostCustomTerminalToolEnabledSettingId]),
-			affectsConfiguration: (key: string) => key === AgentHostCustomTerminalToolEnabledSettingId,
-			source: 1, // ConfigurationTarget.USER
-			change: { keys: [AgentHostCustomTerminalToolEnabledSettingId], overrides: [] },
-		});
-		await flush();
-
-		assert.strictEqual(agentHostService.dispatchedActions.length, 1);
-		assert.deepStrictEqual((agentHostService.dispatchedActions[0].action as IRootConfigChangedAction).config, {
-			[CopilotCliConfigKey.EnableCustomTerminalTool]: false,
-		});
-	});
-
 	test('does not re-dispatch when another window changes the shared root config value (no schema change)', async () => {
 		const { agentHostService } = setup(disposables);
 
@@ -479,25 +422,6 @@ suite('AgentHostTerminalContribution', () => {
 		await flush();
 
 		assert.strictEqual(agentHostService.dispatchedActions.length, 1);
-	});
-
-	test('does not re-dispatch enableCustomTerminalTool on a value-only root-state change', async () => {
-		const { agentHostService } = setup(disposables);
-
-		// Schema hydrates with our preferred value already present → no push.
-		const rootState = rootStateWithEnableCustomTerminalToolKey();
-		rootState.config!.values[CopilotCliConfigKey.EnableCustomTerminalTool] = true;
-		agentHostService.setRootState(rootState);
-		await flush();
-		assert.deepStrictEqual(agentHostService.dispatchedActions as readonly unknown[], []);
-
-		// Another window flips the shared value. Schema unchanged → no fight.
-		const updated = rootStateWithEnableCustomTerminalToolKey();
-		updated.config!.values[CopilotCliConfigKey.EnableCustomTerminalTool] = false;
-		agentHostService.setRootState(updated);
-		await flush();
-
-		assert.deepStrictEqual(agentHostService.dispatchedActions as readonly unknown[], []);
 	});
 
 	test('dispatches the enterprise base when signed in via a GHE provider', async () => {

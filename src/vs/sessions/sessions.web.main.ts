@@ -172,11 +172,8 @@ import './contrib/providers/remoteAgentHost/browser/remoteAgentHostTerminal.cont
 // Remote agent host session provider — discovers agents and registers sessions
 import './contrib/providers/remoteAgentHost/browser/remoteAgentHost.contribution.js';
 import './contrib/providers/remoteAgentHost/browser/remoteAgentHostActions.js';
-// Copilot cloud sandbox connections (copilot-developer-cli) over a Web PubSub AHP relay
-import './contrib/providers/remoteAgentHost/browser/cloudSandboxAgentHost.contribution.js';
-// Ports panel of the session, and the forwarded ports of cloud sandboxes
+// Ports panel of the session
 import './contrib/sessionPorts/browser/sessionPorts.contribution.js';
-import './contrib/providers/remoteAgentHost/browser/cloudSandboxPorts.contribution.js';
 import './contrib/providers/agentHost/browser/agentSessionSettings.contribution.js';
 import './contrib/providers/agentHost/browser/agentHostSettings.contribution.js';
 import './contrib/providers/agentHost/browser/agentHostSessionBranchActions.js';
@@ -216,6 +213,5 @@ import '../workbench/contrib/remote/browser/remoteStartEntry.contribution.js';
 import '../workbench/contrib/processExplorer/browser/processExplorer.web.contribution.js';
 import '../workbench/contrib/browserView/browser/browserView.contribution.js';
 import './browser/sessions.web.contribution.js';
-import './browser/openSessionFromPageUrl.contribution.js';
 
 //#endregion

@@ -7,7 +7,7 @@ parameters:
       - alpine
       - win32
   # Whether to include the steps and jobs that need a privileged service
-  # connection (signing, CDN uploads, Copilot test setup). Required: only
+  # connection (signing, CDN uploads). Required: only
   # builds of main and release/* branches pass true.
   - name: VSCODE_PRIVILEGED_CONNECTIONS
     type: boolean
@@ -68,8 +68,6 @@ steps:
     condition: and(succeeded(), ne(variables['NPM_REGISTRY'], 'none'))
     displayName: "Agent SDK: authenticate npm"
 
-  # The SDK validation pipeline (sdk-validation-build.yml) never publishes
-  # and must not reference the vscode connection.
   - ${{ if eq(parameters.VSCODE_PRIVILEGED_CONNECTIONS, true) }}:
     - task: AzureCLI@2
       displayName: "Agent SDK: fetch CDN credentials"

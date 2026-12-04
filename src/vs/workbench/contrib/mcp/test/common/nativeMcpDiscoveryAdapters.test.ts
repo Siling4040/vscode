@@ -6,7 +6,6 @@
 import * as assert from 'assert';
 import { VSBuffer } from '../../../../../base/common/buffer.js';
 import { Event } from '../../../../../base/common/event.js';
-import { equals } from '../../../../../base/common/objects.js';
 import { Platform } from '../../../../../base/common/platform.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { upcastPartial } from '../../../../../base/test/common/mock.js';
@@ -20,7 +19,7 @@ import { NullLogService } from '../../../../../platform/log/common/log.js';
 import { INativeMcpDiscoveryData } from '../../../../../platform/mcp/common/nativeMcpDiscoveryHelper.js';
 import { IMcpRegistry } from '../../common/mcpRegistryTypes.js';
 import { NativeFilesystemMcpDiscovery } from '../../common/discovery/nativeMcpDiscoveryAbstract.js';
-import { claudeConfigToServerDefinition, ClaudeDesktopMpcDiscoveryAdapter, CopilotMpcDiscoveryAdapter, CursorDesktopMpcDiscoveryAdapter, WindsurfDesktopMpcDiscoveryAdapter } from '../../common/discovery/nativeMcpDiscoveryAdapters.js';
+import { claudeConfigToServerDefinition, ClaudeDesktopMpcDiscoveryAdapter, CursorDesktopMpcDiscoveryAdapter, WindsurfDesktopMpcDiscoveryAdapter } from '../../common/discovery/nativeMcpDiscoveryAdapters.js';
 import { allDiscoverySources, defaultDiscoverySourceEnablement, ExternalDiscoverySource, isDiscoverySourceEnabled, mcpDiscoverySection } from '../../common/mcpConfiguration.js';
 import { McpServerTransportType } from '../../common/mcpTypes.js';
 
@@ -86,60 +85,22 @@ suite('MCP Discovery - nativeMcpDiscoveryAdapters', () => {
 			[ExternalDiscoverySource.Windsurf]: true,
 		}), [
 			'/home/test/.config/Claude/claude_desktop_config.json',
-			'/home/test/.copilot/mcp-config.json',
 			'/home/test/.cursor/mcp.json',
 			'/home/test/.codeium/windsurf/mcp_config.json',
 		]);
 	});
 
-	test('watches the Copilot user MCP configuration', () => {
-		assert.deepStrictEqual(readNativeDiscoveryPaths({
-			[ExternalDiscoverySource.Copilot]: true,
-		}), ['/home/test/.copilot/mcp-config.json']);
-	});
-
-	test('watches only the Copilot user MCP configuration by default and respects explicit values', () => {
-		const copilot = '/home/test/.copilot/mcp-config.json';
-		const claude = '/home/test/.config/Claude/claude_desktop_config.json';
-		const userValues: [string, boolean | Partial<Record<ExternalDiscoverySource, boolean>> | undefined][] = [
-			['unset', undefined],
-			['empty object', {}],
-			['other source enabled', { [ExternalDiscoverySource.ClaudeDesktop]: true }],
-			['copilot disabled', { [ExternalDiscoverySource.Copilot]: false }],
-			['copilot disabled, other enabled', { [ExternalDiscoverySource.Copilot]: false, [ExternalDiscoverySource.ClaudeDesktop]: true }],
-			['legacy false', false],
-			['legacy true', true],
-		];
-		assert.deepStrictEqual(userValues.map(([label, value]) => [label, readNativeDiscoveryPaths(value)]), [
-			['unset', [copilot]],
-			['empty object', [copilot]],
-			['other source enabled', [claude, copilot]],
-			['copilot disabled', []],
-			['copilot disabled, other enabled', [claude]],
-			['legacy false', []],
-			['legacy true', [claude, copilot, '/home/test/.cursor/mcp.json', '/home/test/.codeium/windsurf/mcp_config.json']],
-		]);
-	});
-
 	test('falls back to source defaults when the setting has no registered default', () => {
-		const values: unknown[] = [undefined, null, {}, { [ExternalDiscoverySource.Copilot]: 'yes' }, { [ExternalDiscoverySource.Copilot]: false }, false, true];
+		const values: unknown[] = [undefined, null, {}, { [ExternalDiscoverySource.ClaudeDesktop]: 'yes' }, { [ExternalDiscoverySource.ClaudeDesktop]: true }, false, true];
 		assert.deepStrictEqual(values.map(value => allDiscoverySources.filter(source => isDiscoverySourceEnabled(value, source))), [
-			[ExternalDiscoverySource.Copilot],
-			[ExternalDiscoverySource.Copilot],
-			[ExternalDiscoverySource.Copilot],
-			[ExternalDiscoverySource.Copilot],
 			[],
+			[],
+			[],
+			[],
+			[ExternalDiscoverySource.ClaudeDesktop],
 			[],
 			allDiscoverySources,
 		]);
-	});
-
-	test('watches the configured Copilot home instead of the default', () => {
-		assert.deepStrictEqual(readNativeDiscoveryPaths({
-			[ExternalDiscoverySource.Copilot]: true,
-		}, {
-			copilotHome: URI.file('/custom/copilot'),
-		}), ['/custom/copilot/mcp-config.json']);
 	});
 
 	test('parses the Copilot user MCP configuration schema', async () => {
@@ -294,7 +255,6 @@ suite('MCP Discovery - nativeMcpDiscoveryAdapters', () => {
 		const details: INativeMcpDiscoveryData = { platform: Platform.Linux, homedir };
 		const adapters = [
 			new ClaudeDesktopMpcDiscoveryAdapter('wsl+opensuse'),
-			new CopilotMpcDiscoveryAdapter('wsl+opensuse'),
 			new CursorDesktopMpcDiscoveryAdapter('wsl+opensuse'),
 			new WindsurfDesktopMpcDiscoveryAdapter('wsl+opensuse'),
 		];
@@ -309,30 +269,5 @@ suite('MCP Discovery - nativeMcpDiscoveryAdapters', () => {
 			{ cwd: undefined, defaultCwd: homedir.toString(), preservesTrustedNonce: true },
 			{ cwd: null, defaultCwd: undefined, preservesTrustedNonce: true },
 		]));
-	});
-
-	test('expands environment variables only from the Copilot user configuration', async () => {
-		const contents = VSBuffer.fromString(JSON.stringify({
-			mcpServers: {
-				local: { command: '${TOOLS}/server', env: { API_KEY: '${API_KEY}' } },
-				remote: { url: 'https://${HOST}/mcp', headers: { Authorization: 'Bearer ${TOKEN}' } },
-			},
-		}));
-		const details: INativeMcpDiscoveryData = { platform: Platform.Linux, homedir: URI.file('/home/test') };
-		const adapters = [
-			new ClaudeDesktopMpcDiscoveryAdapter(null),
-			new CopilotMpcDiscoveryAdapter(null),
-			new CursorDesktopMpcDiscoveryAdapter(null),
-			new WindsurfDesktopMpcDiscoveryAdapter(null),
-		];
-		const definitions = await Promise.all(adapters.map(adapter => adapter.adaptFile(contents, details)));
-		assert.deepStrictEqual({
-			expansions: definitions.map(defs => defs?.map(definition => definition.environmentVariableExpansion)),
-			// Trust decisions stay keyed to the unexpanded launch.
-			copilotNoncesMatchClaude: equals(definitions[1]?.map(definition => definition.cacheNonce), definitions[0]?.map(definition => definition.cacheNonce)),
-		}, {
-			expansions: adapters.map(adapter => adapter instanceof CopilotMpcDiscoveryAdapter ? [{}, { url: 'https://${HOST}/mcp' }] : [undefined, undefined]),
-			copilotNoncesMatchClaude: true,
-		});
 	});
 });

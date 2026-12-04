@@ -26,9 +26,8 @@ import { ISessionFileChange } from '../../../../workbench/services/sessions/comm
 import { IsNewChatSessionContext } from '../../../../workbench/contrib/sessions/common/contextkeys.js';
 import { SideBarVisibleContext } from '../../../../workbench/common/contextkeys.js';
 import { AgentsWindowMenus } from '../../agentsWindowMenus.js';
-import { ChatEntitlement, ChatEntitlementService, IChatEntitlementService } from '../../../../workbench/services/chat/common/chatEntitlementService.js';
-import { getAccountTitleBarState, getAccountProfileImageUrl, getAccountTitleBarBadgeKey, resolveAccountInfo, showsGitHubCopilotDetails } from '../../accountTitleBarState.js';
-import { IChatDashboardService } from '../../chatDashboardService.js';
+import { ChatEntitlement, IChatEntitlementService } from '../../../../workbench/services/chat/common/chatEntitlementService.js';
+import { getAccountTitleBarState, getAccountProfileImageUrl, getAccountTitleBarBadgeKey, resolveAccountInfo } from '../../accountTitleBarState.js';
 import { MOBILE_OPEN_CHANGES_VIEW_COMMAND_ID } from './contributions/mobileChangesView.js';
 import { URI } from '../../../../base/common/uri.js';
 import { IHoverService } from '../../../../platform/hover/browser/hover.js';
@@ -98,7 +97,6 @@ export class MobileTitlebarPart extends Disposable {
 	private dismissedBadgeKey: string | undefined;
 	private readonly accountPanelDisposable = this._register(new MutableDisposable<DisposableStore>());
 	private readonly avatarLoadDisposable = this._register(new MutableDisposable());
-	private readonly copilotDashboardStore = this._register(new MutableDisposable<DisposableStore>());
 
 	// Changes pill state — kept here so the click handler can read the
 	// latest set without re-deriving it on each tap.
@@ -114,9 +112,8 @@ export class MobileTitlebarPart extends Disposable {
 		@IContextKeyService protected readonly contextKeyService: IContextKeyService,
 		@IDefaultAccountService private readonly defaultAccountService: IDefaultAccountService,
 		@IAuthenticationService private readonly authenticationService: IAuthenticationService,
-		@IChatEntitlementService private readonly chatEntitlementService: ChatEntitlementService,
+		@IChatEntitlementService private readonly chatEntitlementService: IChatEntitlementService,
 		@IMenuService private readonly menuService: IMenuService,
-		@IChatDashboardService private readonly chatDashboardService: IChatDashboardService,
 		@ICommandService private readonly commandService: ICommandService,
 		@IConfigurationService private readonly configurationService: IConfigurationService,
 		@IHoverService hoverService: IHoverService,
@@ -473,7 +470,6 @@ export class MobileTitlebarPart extends Disposable {
 		panelStore.add({
 			dispose: () => {
 				this.isAccountMenuVisible = false;
-				this.copilotDashboardStore.clear();
 				this.renderAccountState();
 			}
 		});
@@ -506,26 +502,6 @@ export class MobileTitlebarPart extends Disposable {
 			}
 		} else {
 			append(profileInfo, $('div.mobile-account-sheet-name')).textContent = localize('mobileAccount.signedOut', "Not signed in");
-		}
-
-		// Copilot status dashboard — only when signed in AND entitlements
-		// have resolved. When entitlement is Unknown or Available (setup
-		// pending), the dashboard shows a "Set up Copilot" prompt that
-		// doesn't apply in the agents app.
-		const entitlement = this.chatEntitlementService.entitlement;
-		const showDashboard = !this.chatEntitlementService.sentiment.hidden
-			&& !!this.accountName
-			&& showsGitHubCopilotDetails(this.defaultAccountService.currentDefaultAccount)
-			&& entitlement !== ChatEntitlement.Unknown
-			&& entitlement !== ChatEntitlement.Available;
-		if (showDashboard) {
-			const dashboardSection = append(content, $('div.mobile-account-sheet-section'));
-			const store = new DisposableStore();
-			this.copilotDashboardStore.value = store;
-			const dashboardElement = this.chatDashboardService.createDashboardElement(store);
-			if (dashboardElement) {
-				append(dashboardSection, dashboardElement);
-			}
 		}
 
 		// Actions list

@@ -9,7 +9,6 @@ import { GITHUB_COPILOT_PROTECTED_RESOURCE } from '../../../../../../../platform
 import type { AgentInfo } from '../../../../../../../platform/agentHost/common/state/sessionState.js';
 import type { ProtectedResourceMetadata } from '../../../../../../../platform/agentHost/common/state/protocol/state.js';
 import { resolveAgentAuthRequirement } from '../../browser/baseAgentHostSessionsProvider.js';
-import { areLocalModelsLoaded, getSignedOutModelsNotificationState, SignedOutModelsNotificationState } from '../../../../../chat/browser/agentSessions/agentHost/agentHostSignedOutModelsNotification.js';
 import { SessionTypeAuthRequirement } from '../../../../../../services/sessions/common/session.js';
 
 function agent(protectedResources: ProtectedResourceMetadata[] | undefined, modelCount: number): AgentInfo {
@@ -66,94 +65,4 @@ suite('Agent Host - session type auth requirement', () => {
 
 		assert.deepStrictEqual(usable, [true, false, false]);
 	});
-
-	test('no-model notification follows sign-in and model availability', () => {
-		const ready = {
-			accountResolved: true,
-			entitlementResolved: true,
-			signedIn: false,
-			hasCopilotHarness: true,
-			hasModels: false,
-			localModelsLoaded: true,
-			gracePeriodElapsed: false,
-			setupDialogVisible: false,
-		};
-		assert.deepStrictEqual({
-			loading: getSignedOutModelsNotificationState({ ...ready, localModelsLoaded: false }),
-			loadingPastGracePeriod: getSignedOutModelsNotificationState({ ...ready, localModelsLoaded: false, gracePeriodElapsed: true }),
-			accountUnresolved: getSignedOutModelsNotificationState({ ...ready, accountResolved: false }),
-			entitlementUnresolved: getSignedOutModelsNotificationState({ ...ready, entitlementResolved: false }),
-			harnessUnavailable: getSignedOutModelsNotificationState({ ...ready, hasCopilotHarness: false }),
-			visible: getSignedOutModelsNotificationState(ready),
-			modelsAvailable: getSignedOutModelsNotificationState({ ...ready, hasModels: true }),
-			signedIn: getSignedOutModelsNotificationState({ ...ready, signedIn: true }),
-			setupDialogVisible: getSignedOutModelsNotificationState({ ...ready, setupDialogVisible: true }),
-		}, {
-			loading: SignedOutModelsNotificationState.Waiting,
-			loadingPastGracePeriod: SignedOutModelsNotificationState.Visible,
-			accountUnresolved: SignedOutModelsNotificationState.Hidden,
-			entitlementUnresolved: SignedOutModelsNotificationState.Hidden,
-			harnessUnavailable: SignedOutModelsNotificationState.Hidden,
-			visible: SignedOutModelsNotificationState.Visible,
-			modelsAvailable: SignedOutModelsNotificationState.Hidden,
-			signedIn: SignedOutModelsNotificationState.Hidden,
-			setupDialogVisible: SignedOutModelsNotificationState.Hidden,
-		});
-	});
-
-	test('no-model notification distinguishes missing permissions from unavailable authentication', () => {
-		const signedIn = {
-			accountResolved: true,
-			entitlementResolved: true,
-			signedIn: true,
-			hasCopilotHarness: true,
-			hasModels: false,
-			localModelsLoaded: true,
-			gracePeriodElapsed: false,
-			setupDialogVisible: false,
-			copilotAuthentication: 'signedOut' as const,
-		};
-
-		assert.deepStrictEqual({
-			missingPermissions: getSignedOutModelsNotificationState(signedIn),
-			permissionsGranted: getSignedOutModelsNotificationState({ ...signedIn, copilotAuthentication: 'resolved' }),
-			providerUnavailable: getSignedOutModelsNotificationState({ ...signedIn, copilotAuthentication: 'unavailable' }),
-			authenticationLoading: getSignedOutModelsNotificationState({ ...signedIn, copilotAuthentication: undefined }),
-			byokAvailable: getSignedOutModelsNotificationState({ ...signedIn, hasModels: true }),
-			harnessUnavailable: getSignedOutModelsNotificationState({ ...signedIn, hasCopilotHarness: false }),
-			setupDialogVisible: getSignedOutModelsNotificationState({ ...signedIn, setupDialogVisible: true }),
-			modelsLoading: getSignedOutModelsNotificationState({ ...signedIn, localModelsLoaded: false }),
-			loadingPastGracePeriod: getSignedOutModelsNotificationState({ ...signedIn, localModelsLoaded: false, gracePeriodElapsed: true }),
-		}, {
-			missingPermissions: SignedOutModelsNotificationState.VisibleMissingPermissions,
-			permissionsGranted: SignedOutModelsNotificationState.Hidden,
-			providerUnavailable: SignedOutModelsNotificationState.Hidden,
-			authenticationLoading: SignedOutModelsNotificationState.Hidden,
-			byokAvailable: SignedOutModelsNotificationState.Hidden,
-			harnessUnavailable: SignedOutModelsNotificationState.Hidden,
-			setupDialogVisible: SignedOutModelsNotificationState.Hidden,
-			modelsLoading: SignedOutModelsNotificationState.Waiting,
-			loadingPastGracePeriod: SignedOutModelsNotificationState.VisibleMissingPermissions,
-		});
-	});
-
-	test('No-model notification waits for extension, configuration, and provider discovery', () => {
-		const resolvedVendors = new Set(['anthropic']);
-		const hasResolvedVendor = (vendor: string) => resolvedVendors.has(vendor);
-
-		assert.deepStrictEqual({
-			extensionsLoading: areLocalModelsLoaded(false, true, [], hasResolvedVendor),
-			configurationLoading: areLocalModelsLoaded(true, false, [], hasResolvedVendor),
-			providerLoading: areLocalModelsLoaded(true, true, ['anthropic', 'openai'], hasResolvedVendor),
-			settledEmpty: areLocalModelsLoaded(true, true, [], hasResolvedVendor),
-			settledConfigured: areLocalModelsLoaded(true, true, ['anthropic'], hasResolvedVendor),
-		}, {
-			extensionsLoading: false,
-			configurationLoading: false,
-			providerLoading: false,
-			settledEmpty: true,
-			settledConfigured: true,
-		});
-	});
-
 });

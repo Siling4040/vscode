@@ -9,9 +9,8 @@ import { getDefaultHoverDelegate } from '../../../../base/browser/ui/hover/hover
 import { renderLabelWithIcons } from '../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { IAction } from '../../../../base/common/actions.js';
 import { Emitter, Event } from '../../../../base/common/event.js';
-import { MarkdownString } from '../../../../base/common/htmlContent.js';
 import { DisposableStore, toDisposable } from '../../../../base/common/lifecycle.js';
-import { autorun, IObservable, observableValue } from '../../../../base/common/observable.js';
+import { IObservable, observableValue } from '../../../../base/common/observable.js';
 import { isEqual } from '../../../../base/common/resources.js';
 import { ICodeEditor } from '../../../../editor/browser/editorBrowser.js';
 import { ICodeEditorViewState } from '../../../../editor/common/editorCommon.js';
@@ -30,11 +29,8 @@ import { IInstantiationService } from '../../../../platform/instantiation/common
 import { ServiceCollection } from '../../../../platform/instantiation/common/serviceCollection.js';
 import { IKeybindingService } from '../../../../platform/keybinding/common/keybinding.js';
 import { ILayoutService } from '../../../../platform/layout/browser/layoutService.js';
-import { IMarkdownRendererService } from '../../../../platform/markdown/browser/markdownRenderer.js';
-import product from '../../../../platform/product/common/product.js';
 import { asCssVariable, asCssVariableName, editorBackground, inputBackground } from '../../../../platform/theme/common/colorRegistry.js';
 import { EDITOR_DRAG_AND_DROP_BACKGROUND } from '../../../common/theme.js';
-import { IChatEntitlementService } from '../../../services/chat/common/chatEntitlementService.js';
 import { AccessibilityVerbositySettingId } from '../../accessibility/browser/accessibilityConfiguration.js';
 import { AccessibilityCommandId } from '../../accessibility/common/accessibilityCommands.js';
 import { IChatWidgetViewOptions } from '../../chat/browser/chat.js';
@@ -82,7 +78,6 @@ export abstract class InlineChatWidget {
 				h('div.actions.hidden@toolbar1'),
 				h('div.label.status.hidden@statusLabel'),
 				h('div.actions.secondary.hidden@toolbar2'),
-				h('div.label.disclaimer.hidden@disclaimerLabel'),
 			]),
 		]
 	);
@@ -110,8 +105,6 @@ export abstract class InlineChatWidget {
 	readonly #configurationService: IConfigurationService;
 	readonly #accessibleViewService: IAccessibleViewService;
 	readonly #chatService: IChatService;
-	readonly #chatEntitlementService: IChatEntitlementService;
-	readonly #markdownRendererService: IMarkdownRendererService;
 
 	constructor(
 		location: IChatWidgetLocationOptions,
@@ -125,8 +118,6 @@ export abstract class InlineChatWidget {
 		@ITextModelService protected readonly _textModelResolverService: ITextModelService,
 		@IChatService chatService: IChatService,
 		@IHoverService hoverService: IHoverService,
-		@IChatEntitlementService chatEntitlementService: IChatEntitlementService,
-		@IMarkdownRendererService markdownRendererService: IMarkdownRendererService,
 	) {
 		this.#options = options;
 		this.#keybindingService = keybindingService;
@@ -134,8 +125,6 @@ export abstract class InlineChatWidget {
 		this.#configurationService = configurationService;
 		this.#accessibleViewService = accessibleViewService;
 		this.#chatService = chatService;
-		this.#chatEntitlementService = chatEntitlementService;
-		this.#markdownRendererService = markdownRendererService;
 
 		this.scopedContextKeyService = this._store.add(contextKeyService.createScoped(this._elements.chatWidget));
 		const scopedInstaService = _instantiationService.createChild(
@@ -280,7 +269,6 @@ export abstract class InlineChatWidget {
 		this._elements.root.tabIndex = 0;
 		this._elements.statusLabel.tabIndex = 0;
 		this.#updateAriaLabel();
-		this.#setupDisclaimer();
 
 		this._store.add(hoverService.setupManagedHover(getDefaultHoverDelegate('element'), this._elements.statusLabel, () => {
 			return this._elements.statusLabel.dataset['title'];
@@ -307,29 +295,6 @@ export abstract class InlineChatWidget {
 			}
 			this.chatWidget.inputEditor.updateOptions({ ariaLabel: label });
 		}
-	}
-
-	#setupDisclaimer(): void {
-		const disposables = this._store.add(new DisposableStore());
-
-		this._store.add(autorun(reader => {
-			disposables.clear();
-			reset(this._elements.disclaimerLabel);
-
-			const sentiment = this.#chatEntitlementService.sentimentObs.read(reader);
-			const anonymous = this.#chatEntitlementService.anonymousObs.read(reader);
-			const requestInProgress = this.#chatService.requestInProgressObs.read(reader);
-
-			const showDisclaimer = !sentiment.completed && anonymous && !requestInProgress;
-			this._elements.disclaimerLabel.classList.toggle('hidden', !showDisclaimer);
-
-			if (showDisclaimer) {
-				const renderedMarkdown = disposables.add(this.#markdownRendererService.render(new MarkdownString(localize({ key: 'termsDisclaimer', comment: ['{Locked="]({2})"}', '{Locked="]({3})"}'] }, "By continuing with {0} Copilot, you agree to {1}'s [Terms]({2}) and [Privacy Statement]({3})", product.defaultChatAgent?.provider?.default?.name ?? '', product.defaultChatAgent?.provider?.default?.name ?? '', product.defaultChatAgent?.termsStatementUrl ?? '', product.defaultChatAgent?.privacyStatementUrl ?? ''), { isTrusted: true })));
-				this._elements.disclaimerLabel.appendChild(renderedMarkdown.element);
-			}
-
-			this._onDidChangeHeight.fire();
-		}));
 	}
 
 	dispose(): void {
@@ -481,8 +446,6 @@ export class EditorBasedInlineChatWidget extends InlineChatWidget {
 		@IChatService chatService: IChatService,
 		@IHoverService hoverService: IHoverService,
 		@ILayoutService layoutService: ILayoutService,
-		@IChatEntitlementService chatEntitlementService: IChatEntitlementService,
-		@IMarkdownRendererService markdownRendererService: IMarkdownRendererService,
 	) {
 		const overflowWidgetsNode = layoutService.getContainer(getWindow(parentEditor.getContainerDomNode())).appendChild($('.inline-chat-overflow.monaco-editor'));
 		super(location, {
@@ -491,7 +454,7 @@ export class EditorBasedInlineChatWidget extends InlineChatWidget {
 				...options.chatWidgetViewOptions,
 				editorOverflowWidgetsDomNode: overflowWidgetsNode
 			}
-		}, instantiationService, contextKeyService, keybindingService, accessibilityService, configurationService, accessibleViewService, textModelResolverService, chatService, hoverService, chatEntitlementService, markdownRendererService);
+		}, instantiationService, contextKeyService, keybindingService, accessibilityService, configurationService, accessibleViewService, textModelResolverService, chatService, hoverService);
 
 		this._store.add(toDisposable(() => {
 			overflowWidgetsNode.remove();

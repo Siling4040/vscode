@@ -338,7 +338,6 @@ suite('OpenAgentsWindowAction workspace defaults', () => {
 suite('OpenWorkspaceInAgentsWindowTitleBarAction', () => {
 	const disposables = ensureNoDisposablesAreLeakedInTestSuite();
 	const setting = ChatConfiguration.TitleBarOpenInAgentsWindowRevealCurrentSession;
-	const copilotCliSession = URI.from({ scheme: SessionType.CopilotCLI, path: '/session' });
 	const agentHostCopilotSession = URI.from({ scheme: SessionType.AgentHostCopilot, path: '/session' });
 
 	/**
@@ -375,14 +374,10 @@ suite('OpenWorkspaceInAgentsWindowTitleBarAction', () => {
 
 	test('reveals the open session in treatment, opens the workspace in control, and triggers in both arms', async () => {
 		assert.deepStrictEqual({
-			copilotCliTreatment: await click(copilotCliSession, true),
-			copilotCliControl: await click(copilotCliSession, false),
 			agentHostCopilotTreatment: await click(agentHostCopilotSession, true),
 			agentHostCopilotControl: await click(agentHostCopilotSession, false),
-			unassigned: await click(copilotCliSession, undefined),
+			unassigned: await click(agentHostCopilotSession, undefined),
 		}, {
-			copilotCliTreatment: { calls: reveal(copilotCliSession), triggers: triggered },
-			copilotCliControl: { calls: openWorkspace, triggers: triggered },
 			agentHostCopilotTreatment: { calls: reveal(agentHostCopilotSession), triggers: triggered },
 			agentHostCopilotControl: { calls: openWorkspace, triggers: triggered },
 			unassigned: { calls: openWorkspace, triggers: triggered },
@@ -396,7 +391,7 @@ suite('OpenWorkspaceInAgentsWindowTitleBarAction', () => {
 			claudeSession: await click(URI.from({ scheme: SessionType.AgentHostClaude, path: '/session' }), true),
 			remoteSession: await click(URI.from({ scheme: 'remote-host-copilotcli', path: '/session' }), true),
 			localChat: await click(URI.from({ scheme: 'vscode-chat-session', path: '/session' }), true),
-			hiddenChat: await click(copilotCliSession, true, { visible: false }),
+			hiddenChat: await click(agentHostCopilotSession, true, { visible: false }),
 			noChat: await click(undefined, true),
 		}, {
 			untitledSession: notTriggered,
@@ -410,10 +405,10 @@ suite('OpenWorkspaceInAgentsWindowTitleBarAction', () => {
 
 	test('follows a configured setting without a trigger', async () => {
 		assert.deepStrictEqual({
-			configuredOn: await click(copilotCliSession, false, { configured: true }),
-			configuredOff: await click(copilotCliSession, true, { configured: false }),
+			configuredOn: await click(agentHostCopilotSession, false, { configured: true }),
+			configuredOff: await click(agentHostCopilotSession, true, { configured: false }),
 		}, {
-			configuredOn: { calls: reveal(copilotCliSession), triggers: [] },
+			configuredOn: { calls: reveal(agentHostCopilotSession), triggers: [] },
 			configuredOff: { calls: openWorkspace, triggers: [] },
 		});
 	});

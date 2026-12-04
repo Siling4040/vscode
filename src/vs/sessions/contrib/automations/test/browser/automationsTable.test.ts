@@ -17,7 +17,6 @@ import { constObservable, observableValue } from '../../../../../base/common/obs
 import { URI } from '../../../../../base/common/uri.js';
 import { IChatModel, IChatRequestModel } from '../../../../../workbench/contrib/chat/common/model/chatModel.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
-import { IMissionControlEnvironmentService } from '../../../../../platform/agentHost/common/missionControlEnvironment.js';
 import { IRemoteAgentHostEntry, IRemoteAgentHostService, RemoteAgentHostEntryType, RemoteAgentHostsEnabledSettingId } from '../../../../../platform/agentHost/common/remoteAgentHostService.js';
 import { CommandsRegistry, ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { ConfigurationTarget, IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
@@ -39,7 +38,7 @@ import { AgentsWindowMenus } from '../../../../browser/agentsWindowMenus.js';
 import { AutomationsModalCommands } from '../../browser/automationsModalActions.js';
 import { AutomationCommands } from '../../browser/automationCommands.js';
 import { AutomationsModalWidget } from '../../browser/automationsModalWidget.js';
-import { TableAutomationService, TableEnvironmentService, TableRemoteService, tableAutomation, setupModalHistoryServices } from './automationsTableTestUtils.js';
+import { TableAutomationService, TableRemoteService, tableAutomation, setupModalHistoryServices } from './automationsTableTestUtils.js';
 import { createDragEvent, fileDataTransfer, ProtectedModeDataTransfer } from './automationDragTestUtils.js';
 import { createTestSession } from '../../../sessions/test/browser/sessionsListTestUtils.js';
 import { SessionStatus } from '../../../../../workbench/services/sessions/common/session.js';
@@ -113,7 +112,6 @@ suite('Automations modal table', () => {
 			}
 		}());
 		services.stub(IRemoteAgentHostService, remoteAgentHostService);
-		services.stub(IMissionControlEnvironmentService, new TableEnvironmentService());
 		const configurationService = new TestConfigurationService({ chat: { automations: { enabled: true, cloud: { enabled: true } } } });
 		services.stub(IConfigurationService, configurationService);
 		const contextKeyService = store.add(services.createInstance(ContextKeyService));

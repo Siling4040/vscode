@@ -72,7 +72,7 @@ import {
 	resolveAICustomizationManagementOpenEditorTarget,
 	assertAICustomizationManagementSupported,
 } from './aiCustomizationManagement.js';
-import { AICustomizationManagementEditor, CopilotConnectorDetailOpenResult } from './aiCustomizationManagementEditor.js';
+import { AICustomizationManagementEditor } from './aiCustomizationManagementEditor.js';
 import { AICustomizationManagementEditorInput } from './aiCustomizationManagementEditorInput.js';
 import { CUSTOM_AGENT_HOOK_ITEM_KEY_PREFIX } from './aiCustomizationItemSource.js';
 import './customizationMarketplace.contribution.js';
@@ -942,11 +942,6 @@ export class AICustomizationManagementActionsContribution extends Disposable imp
 					const section = typeof target === 'string' ? target : target?.section ?? AICustomizationManagementSection.McpServers;
 					if (typeof target !== 'string' && target?.mcpServer) {
 						await pane.showMcpMarketplaceDetail(target.mcpServer.name, target.mcpServer.registryUrl, preserveFocus);
-					} else if (typeof target !== 'string' && target?.connectorName) {
-						const result = await pane.showCopilotConnectorDetail(target.connectorName, target.connectorDisplayName);
-						if (result === CopilotConnectorDetailOpenResult.NotFound) {
-							throw new Error(`Copilot connector '${target.connectorDisplayName ?? target.connectorName}' is not available`);
-						}
 					} else {
 						const sourceId = typeof target === 'string' ? undefined : target?.sourceId;
 						pane.selectSectionById(section, { showMarketplace: true, marketplaceSourceId: sourceId, preserveFocus });

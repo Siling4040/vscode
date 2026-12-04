@@ -177,7 +177,6 @@ import { ILifecycleService, InternalBeforeShutdownEvent, IWillShutdownEventJoine
 import { IUnattendedRestartService, UnattendedRestartService } from '../../services/lifecycle/common/unattendedRestart.js';
 import { IPaneCompositePartService } from '../../services/panecomposite/browser/panecomposite.js';
 import { IPathService } from '../../services/path/common/pathService.js';
-import { ICopilotHomeService } from '../../../platform/environment/common/copilotHome.js';
 import { QuickInputService } from '../../services/quickinput/browser/quickInputService.js';
 import { NullOpenerService } from '../../../platform/opener/test/common/nullOpenerService.js';
 import { IExtensionHostExitInfo, IRemoteAgentConnection, IRemoteAgentService } from '../../services/remote/common/remoteAgentService.js';
@@ -319,11 +318,6 @@ export function workbenchInstantiationService(
 	instantiationService.stub(ILanguageDetectionService, new TestLanguageDetectionService());
 	const pathService = overrides?.pathService ? overrides.pathService(instantiationService) : new TestPathService();
 	instantiationService.stub(IPathService, pathService);
-	instantiationService.stub(ICopilotHomeService, {
-		_serviceBrand: undefined,
-		get home() { return URI.joinPath(pathService.userHome({ preferLocal: true }), '.copilot'); },
-		source: 'userHome',
-	});
 	const layoutService = new TestLayoutService();
 	instantiationService.stub(IWorkbenchLayoutService, layoutService);
 	instantiationService.stub(IDialogService, new TestDialogService());

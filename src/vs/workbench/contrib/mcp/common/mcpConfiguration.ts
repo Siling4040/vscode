@@ -26,7 +26,6 @@ export const mcpActivationEvent = (contributedCollectionId: string) =>
 
 export const enum ExternalDiscoverySource {
 	ClaudeDesktop = 'claude-desktop',
-	Copilot = 'copilot',
 	Windsurf = 'windsurf',
 	CursorGlobal = 'cursor-global',
 	CursorWorkspace = 'cursor-workspace',
@@ -34,20 +33,17 @@ export const enum ExternalDiscoverySource {
 
 export const allDiscoverySources = Object.keys({
 	[ExternalDiscoverySource.ClaudeDesktop]: true,
-	[ExternalDiscoverySource.Copilot]: true,
 	[ExternalDiscoverySource.Windsurf]: true,
 	[ExternalDiscoverySource.CursorGlobal]: true,
 	[ExternalDiscoverySource.CursorWorkspace]: true,
 } satisfies Record<ExternalDiscoverySource, true>) as ExternalDiscoverySource[];
 
 /**
- * Default enablement for each {@link ExternalDiscoverySource}. The Copilot CLI
- * user configuration is on by default because MCP server migration moves user
- * servers there; other applications' configurations remain opt-in.
+ * Default enablement for each {@link ExternalDiscoverySource}. Other
+ * applications' configurations are opt-in.
  */
 export const defaultDiscoverySourceEnablement: Readonly<Record<ExternalDiscoverySource, boolean>> = {
 	[ExternalDiscoverySource.ClaudeDesktop]: false,
-	[ExternalDiscoverySource.Copilot]: true,
 	[ExternalDiscoverySource.Windsurf]: false,
 	[ExternalDiscoverySource.CursorGlobal]: false,
 	[ExternalDiscoverySource.CursorWorkspace]: false,
@@ -68,14 +64,12 @@ export function isDiscoverySourceEnabled(value: unknown, discoverySource: Extern
 
 export const discoverySourceLabel: Record<ExternalDiscoverySource, string> = {
 	[ExternalDiscoverySource.ClaudeDesktop]: localize('mcp.discovery.source.claude-desktop', "Claude Desktop"),
-	[ExternalDiscoverySource.Copilot]: localize('mcp.discovery.source.copilot', "GitHub Copilot CLI"),
 	[ExternalDiscoverySource.Windsurf]: localize('mcp.discovery.source.windsurf', "Windsurf"),
 	[ExternalDiscoverySource.CursorGlobal]: localize('mcp.discovery.source.cursor-global', "Cursor (Global)"),
 	[ExternalDiscoverySource.CursorWorkspace]: localize('mcp.discovery.source.cursor-workspace', "Cursor (Workspace)"),
 };
 export const discoverySourceSettingsLabel: Record<ExternalDiscoverySource, string> = {
 	[ExternalDiscoverySource.ClaudeDesktop]: localize('mcp.discovery.source.claude-desktop.config', "Claude Desktop configuration (`claude_desktop_config.json`)"),
-	[ExternalDiscoverySource.Copilot]: localize('mcp.discovery.source.copilot.config', "GitHub Copilot CLI configuration (`mcp-config.json` in `COPILOT_HOME`, or `~/.copilot/mcp-config.json` when unset)"),
 	[ExternalDiscoverySource.Windsurf]: localize('mcp.discovery.source.windsurf.config', "Windsurf configurations (`~/.codeium/windsurf/mcp_config.json`)"),
 	[ExternalDiscoverySource.CursorGlobal]: localize('mcp.discovery.source.cursor-global.config', "Cursor global configuration (`~/.cursor/mcp.json`)"),
 	[ExternalDiscoverySource.CursorWorkspace]: localize('mcp.discovery.source.cursor-workspace.config', "Cursor workspace configuration (`.cursor/mcp.json`)"),

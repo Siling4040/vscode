@@ -5,7 +5,6 @@
 
 import type { IAgentHostPlanReview } from '../agentHostPlanReview.js';
 import { ChatInputAnswerState, ChatInputAnswerValueKind, ChatInputResponseKind, type ChatInputAnswer, type ChatInputRequest } from '../state/protocol/state.js';
-import { readCopilotPlanReview } from './copilotd/planReview.js';
 import { readVSCodePlanReview } from './vscode/planReview.js';
 
 export interface IAgentPlanReviewResult {
@@ -45,13 +44,10 @@ function submittedSelectedAnswer(value: string, feedback?: string): ChatInputAns
 
 /** Selects one complete convention for both live requests and restored response parts. */
 export function readAgentPlanReview(request: ChatInputRequest): IAgentPlanReview | undefined {
-	const vscode = Object.hasOwn(request, 'planReview');
-	const copilot = vscode ? undefined : readCopilotPlanReview(request);
-	const review = vscode ? readVSCodePlanReview(request) : copilot?.review;
+	const review = readVSCodePlanReview(request);
 	if (!review) {
 		return undefined;
 	}
-	const feedbackQuestionId = copilot?.feedbackQuestionId;
 
 	return {
 		review,
@@ -59,17 +55,6 @@ export function readAgentPlanReview(request: ChatInputRequest): IAgentPlanReview
 			const feedback = result.feedback?.trim();
 			const action = (result.actionId ? review.actions.find(action => action.id === result.actionId) : undefined)
 				?? (result.action ? review.actions.find(action => action.label === result.action) : undefined);
-			if (feedbackQuestionId) {
-				const answers: Record<string, ChatInputAnswer> = {};
-				if (feedback) {
-					answers[feedbackQuestionId] = submittedTextAnswer(feedback);
-				}
-				if (result.rejected || !action) {
-					return { response: ChatInputResponseKind.Decline, ...(feedback ? { answers } : {}) };
-				}
-				answers[review.answerQuestionId] = submittedSelectedAnswer(action.id);
-				return { response: ChatInputResponseKind.Accept, answers };
-			}
 			if (feedback) {
 				return {
 					response: ChatInputResponseKind.Accept,
@@ -87,23 +72,18 @@ export function readAgentPlanReview(request: ChatInputRequest): IAgentPlanReview
 			};
 		},
 		fromInputCompletion: (response, answers) => {
-			const feedbackAnswer = feedbackQuestionId ? answers?.[feedbackQuestionId] : undefined;
-			const feedback = feedbackAnswer?.state === ChatInputAnswerState.Submitted && feedbackAnswer.value.kind === ChatInputAnswerValueKind.Text
-				? feedbackAnswer.value.value.trim()
-				: undefined;
-			const feedbackResult = feedback ? { feedback, feedbackOverall: feedback } : {};
 			if (response === ChatInputResponseKind.Decline) {
-				return { rejected: !feedback, ...feedbackResult };
+				return { rejected: true };
 			}
 			if (response !== ChatInputResponseKind.Accept) {
 				return undefined;
 			}
 			const answer = answers?.[review.answerQuestionId];
-			if (!answer || answer.state === ChatInputAnswerState.Skipped || (feedbackQuestionId && answer.state !== ChatInputAnswerState.Submitted)) {
+			if (!answer || answer.state === ChatInputAnswerState.Skipped) {
 				return undefined;
 			}
 			const value = answer.value;
-			if (!feedbackQuestionId && value.kind === ChatInputAnswerValueKind.Text) {
+			if (value.kind === ChatInputAnswerValueKind.Text) {
 				const feedback = value.value.trim();
 				return feedback ? { rejected: false, feedback, feedbackOverall: feedback } : undefined;
 			}
@@ -111,12 +91,11 @@ export function readAgentPlanReview(request: ChatInputRequest): IAgentPlanReview
 				return undefined;
 			}
 			const action = review.actions.find(action => action.id === value.value);
-			const freeform = !feedbackQuestionId ? value.freeformValues?.find(value => value.trim().length > 0)?.trim() : undefined;
+			const freeform = value.freeformValues?.find(value => value.trim().length > 0)?.trim();
 			return {
 				rejected: false,
 				action: action?.label ?? value.value,
 				actionId: action?.id ?? value.value,
-				...feedbackResult,
 				...(freeform ? { feedback: freeform, feedbackOverall: freeform } : {}),
 			};
 		},

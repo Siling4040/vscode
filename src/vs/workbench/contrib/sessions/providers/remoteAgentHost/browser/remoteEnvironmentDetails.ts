@@ -476,8 +476,6 @@ export class RemoteEnvironmentDetails extends Disposable {
 			case 'restartDistribution': return localize('remotes.restartDistribution', "Restart Distribution...");
 			case 'refresh': return localize('remotes.refreshAction', "Refresh");
 			case 'deleteTunnel': return localize('remotes.deleteTunnel', "Delete Dev Tunnel...");
-			case 'openEnvironmentSettings': return localize('remotes.openGroupSettings', "Open Settings");
-			case 'removeEnvironment': return localize('remotes.removeEnvironment', "Remove Environment...");
 			case 'showExtension': return localize('remotes.showExtension', "Show {0} Extension", this.remote.contributedBy?.displayName ?? '');
 			case 'reportExtensionIssue': return localize('remotes.reportExtensionIssue', "Report Issue");
 			case 'showLog': return localize('remotes.showLog', "Show Log");
@@ -533,9 +531,6 @@ export class RemoteEnvironmentDetails extends Disposable {
 			case 'openSSHConfig':
 				void this.run(() => this.delegate.openConfiguration('ssh'), 'action');
 				break;
-			case 'openEnvironmentSettings':
-				void this.run(() => this.delegate.openConfiguration('environment'), 'action');
-				break;
 			case 'connectViaSSH':
 				void this.run(async () => { await this.commandService.executeCommand(RemoteAgentHostCommandIds.connectViaSSH); }, 'action');
 				break;
@@ -554,7 +549,6 @@ export class RemoteEnvironmentDetails extends Disposable {
 				break;
 			}
 			case 'deleteTunnel':
-			case 'removeEnvironment':
 			case 'deleteDevContainer':
 				void this.run(() => this.delegate.deleteRemote(), 'action');
 				break;

@@ -37,10 +37,9 @@ import { parseGitHubOwnerRepoFromUrl } from './agentHostGitService.js';
 import { findPullRequestByHeadBranch } from './agentHostPullRequestAssociationResolver.js';
 import { IAgentHostPullRequestAutopilotService, type IPullRequestAutopilotResult } from './agentHostPullRequestAutopilot.js';
 import { AgentHostStateManager, IAgentHostStateManager } from './agentHostStateManager.js';
-import { AgentHostUtilityModelUnavailableError, AgentHostUtilityModelUnavailableReason, IAgentHostUtilityModelService, type IAgentHostUtilityModelContext } from './agentHostUtilityModelService.js';
+import { AgentHostUtilityModelUnavailableError, AgentHostUtilityModelUnavailableReason, IAgentHostUtilityModelService, type IAgentHostUtilityModelContext, type IAgentHostUtilityChatMessage } from './agentHostUtilityModelService.js';
 import { getAgentMergeConfiguration, isAgentMergeEnabled } from './agentMergeConfiguration.js';
 import { IAgentBranchNameGenerator } from './shared/agentBranchNameGenerator.js';
-import { type ICopilotUtilityChatMessage } from './shared/copilotApiService.js';
 
 /**
  * Soft upper bound, in characters, for the conversation context fed to the
@@ -784,10 +783,8 @@ export class AgentHostPullRequestOperationHandler implements IChangesetOperation
 
 	private _utilityModelUnavailableMessage(reason: AgentHostUtilityModelUnavailableReason): string {
 		switch (reason) {
-			case AgentHostUtilityModelUnavailableReason.CopilotSignInRequired:
-				return localize('agentHost.changeset.pr.generationAuthRequired', "Sign in to Copilot to generate a pull request title and description, or enter them manually.");
 			case AgentHostUtilityModelUnavailableReason.NotConfigured:
-				return localize('agentHost.changeset.pr.generationUtilityModelNotConfigured', "No utility model is configured for the selected BYOK model. Configure {0} or {1} to generate a pull request title and description, or enter them manually.", 'chat.utilitySmallModel', 'chat.byokUtilityModelDefault');
+				return localize('agentHost.changeset.pr.generationUtilityModelNotConfigured', "No utility model is configured. Configure {0} or {1} to generate a pull request title and description, or enter them manually.", 'chat.utilitySmallModel', 'chat.byokUtilityModelDefault');
 			case AgentHostUtilityModelUnavailableReason.ByokModelUnavailable:
 				return localize('agentHost.changeset.pr.generationByokModelUnavailable', "The BYOK model used to generate a pull request title and description is unavailable. Enter them manually.");
 		}
@@ -799,7 +796,7 @@ export class AgentHostPullRequestOperationHandler implements IChangesetOperation
 		return message;
 	}
 
-	private _buildTitleAndDescriptionPrompt(branchName: string, base: string, conversation: string | undefined, changeSummary: string): ICopilotUtilityChatMessage[] {
+	private _buildTitleAndDescriptionPrompt(branchName: string, base: string, conversation: string | undefined, changeSummary: string): IAgentHostUtilityChatMessage[] {
 		const userSections: string[] = [
 			`Branch: ${branchName}`,
 			`Base branch: ${base}`,

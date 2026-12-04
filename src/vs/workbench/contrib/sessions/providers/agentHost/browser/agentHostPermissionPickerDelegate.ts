@@ -11,7 +11,6 @@ import { isWeb } from '../../../../../../base/common/platform.js';
 import { localize } from '../../../../../../nls.js';
 import { createAgentHostSandboxToggle } from '../../../../../../platform/agentHost/browser/agentHostSandboxToggle.js';
 import { IAgentHostEnablementService } from '../../../../../../platform/agentHost/common/agentHostEnablementService.js';
-import { AgentHostCustomTerminalToolEnabledSettingId } from '../../../../../../platform/agentHost/common/copilotCliConfig.js';
 import { SessionConfigKey } from '../../../../../../platform/agentHost/common/sessionConfigKeys.js';
 import { getAvailableSessionApprovalValues, getEffectiveSessionApprovalValue, getSessionApprovalProperty, isSessionConfigWritable, getWithheldSessionApprovalValues, readSessionApprovalLevel, writeSessionApprovalLevel } from '../../../../../../platform/agentHost/common/sessionConfigProperties.js';
 import { narrowClaudePermissionMode } from '../../../../../../platform/agentHost/common/claudeSessionConfigKeys.js';
@@ -19,7 +18,7 @@ import { narrowCodexPermissionsPreset } from '../../../../../../platform/agentHo
 import { SessionConfigPropertySchema } from '../../../../../../platform/agentHost/common/state/protocol/commands.js';
 import { ChatConfiguration, ChatPermissionLevel, isChatPermissionLevel } from '../../../../chat/common/constants.js';
 import { disableGlobalAutoApproveForPermissionSelection, isApprovalLevelDisabledByKnownPolicy, isAutoApprovePolicyRestricted } from '../../../../chat/common/agentHostConfigPolicy.js';
-import { IPermissionLevelMeta, IPermissionPickerDelegate } from '../../copilotChatSessions/browser/permissionPicker.js';
+import { IPermissionLevelMeta, IPermissionPickerDelegate } from './permissionPicker.js';
 import { getSessionConfigProvider, LOCAL_AGENT_HOST_PROVIDER_ID } from '../../../common/agentHostSessionsProvider.js';
 import { ISessionConfigProvider, ISessionsProvider } from '../../../common/sessionsProvider.js';
 import { ISessionsProvidersService } from '../../../browser/sessionsProvidersService.js';
@@ -63,7 +62,6 @@ export class AgentHostPermissionPickerDelegate extends Disposable implements IPe
 	private readonly _sandboxState: AgentHostSessionSandbox['state'];
 	readonly sandboxToggleSettingId: IObservable<string | undefined>;
 	readonly sandboxToggleConfigurationKeys = [
-		AgentHostCustomTerminalToolEnabledSettingId,
 		AgentSandboxSettingId.AgentSandboxEnabled,
 	];
 

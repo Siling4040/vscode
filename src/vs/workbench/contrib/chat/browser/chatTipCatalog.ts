@@ -20,7 +20,6 @@ import { ChatInputCanScheduleContext, SessionIsCreatedContext } from '../../sess
 import { SEND_IN_BACKGROUND_COMMAND_ID } from '../../sessions/common/sessionCommands.js';
 import { SESSIONS_SEND_LATER_ENABLED_SETTING } from '../../sessions/common/sessionConfig.js';
 import { ChatAutomationsEnabledContext } from '../common/automations/automationsEnabled.js';
-import { COPILOT_CLI_LOCAL_AH_SCHEME } from './copilotCliEventsUri.js';
 import {
 	GENERATE_AGENT_COMMAND_ID,
 	GENERATE_AGENT_INSTRUCTIONS_COMMAND_ID,
@@ -547,7 +546,7 @@ export const TIP_CATALOG: readonly ITipDefinition[] = [
 		// Only the local Agent Host publishes `off`, and only on macOS and Windows, which have a build of the plugin.
 		when: ContextKeyExpr.and(
 			ChatContextKeys.enabled,
-			ChatContextKeys.chatSessionType.isEqualTo(COPILOT_CLI_LOCAL_AH_SCHEME),
+			ChatContextKeys.chatSessionType.isEqualTo('agent-host-copilotcli'),
 			ChatContextKeys.computerUseAvailability.isEqualTo('off'),
 		),
 	},

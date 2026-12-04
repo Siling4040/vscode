@@ -8,7 +8,7 @@ import { Event } from '../../../../../../base/common/event.js';
 import { ResourceSet } from '../../../../../../base/common/map.js';
 import { derived } from '../../../../../../base/common/observable.js';
 import { URI } from '../../../../../../base/common/uri.js';
-import { isCopilotAgentHostProvider, parseAgentHostHarness } from '../../../../../../platform/agentHost/common/agentHostSessionType.js';
+import { parseAgentHostHarness } from '../../../../../../platform/agentHost/common/agentHostSessionType.js';
 import { withCustomizationEnablement } from '../../../../../../platform/agentHost/common/customizationEnablement.js';
 import { CustomizationEnablementKind } from '../../../../../../platform/agentHost/common/state/protocol/state.js';
 import { InstantiationType, registerSingleton } from '../../../../../../platform/instantiation/common/extensions.js';
@@ -197,7 +197,6 @@ export class AgentHostClientCustomizationsService implements IAgentHostClientCus
 	 * discovers its own installations natively and uses its own enablement.
 	 */
 	private _collectPlugins(sessionType: string, syncProvider: ICustomizationSyncProvider): readonly IClientPlugin[] {
-		const nativeHarnessPlugins = isCopilotAgentHostProvider(parseAgentHostHarness(sessionType) ?? sessionType);
 		return this._agentPluginService.plugins.get().map(plugin => {
 			const harnessOwned = plugin.discovery === 'harness';
 			return {
@@ -208,7 +207,7 @@ export class AgentHostClientCustomizationsService implements IAgentHostClientCus
 				enabled: harnessOwned
 					? isContributionEnabled(plugin.enablement.get())
 					: this._agentPluginService.enablementModel.readProfileEnabled(plugin.uri.toString()),
-				forwarded: !(harnessOwned && nativeHarnessPlugins),
+				forwarded: true,
 			};
 		});
 	}

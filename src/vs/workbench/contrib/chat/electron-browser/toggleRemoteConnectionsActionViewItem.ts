@@ -19,18 +19,13 @@ import { IActionListOptions } from '../../../../platform/actionWidget/browser/ac
 import { IActionWidgetDropdownAction } from '../../../../platform/actionWidget/browser/actionWidgetDropdown.js';
 import { IHoverService } from '../../../../platform/hover/browser/hover.js';
 import { IProductService } from '../../../../platform/product/common/productService.js';
-import { GitHubEnvironmentsEnabledSettingId, IMissionControlSharingService } from '../../../../platform/agentHost/common/missionControlEnvironment.js';
 import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
 import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
 import { IRemoteTunnelService } from '../../../../platform/remoteTunnel/common/remoteTunnel.js';
 import { RemoteTunnelCommandIds } from '../../remoteTunnel/electron-browser/remoteTunnel.contribution.js';
-import { IPreferencesService } from '../../../services/preferences/common/preferences.js';
-import { getDevTunnelsDetail, getGitHubEnvironmentsDetail, getOffDetail, IRemoteTunnelAccessState, RemoteConnectionsCompactMenuSettingId, RemoteConnectionsMethod, RemoteConnectionsSharing, RemoteConnectionsState, TUNNEL_ACCESS_DOCS_URL } from './remoteConnectionsSharing.js';
-import { IOpenerService } from '../../../../platform/opener/common/opener.js';
-import { getManagedSupportUrl, IManagedSettingsService } from '../../../../platform/policy/common/copilotManagedSettings.js';
+import { getDevTunnelsDetail, getOffDetail, IRemoteTunnelAccessState, RemoteConnectionsCompactMenuSettingId, RemoteConnectionsMethod, RemoteConnectionsSharing, RemoteConnectionsState, TUNNEL_ACCESS_DOCS_URL } from './remoteConnectionsSharing.js';
 import { logSettingExperimentTrigger } from '../../../../platform/telemetry/common/experimentTrigger.js';
 import { ITelemetryService } from '../../../../platform/telemetry/common/telemetry.js';
-import { getOrganizationSupportActionLabel, getOrganizationSupportActionTooltip, openOrganizationSupport } from '../../../services/policies/common/organizationSupport.js';
 
 export interface IRemoteConnectionsActionViewItemOptions {
 	/** Adds a separate menu entry after the connection methods, e.g. to manage remote environments. */
@@ -56,17 +51,12 @@ export class RemoteConnectionsActionViewItem extends BaseActionViewItem {
 	private readonly _primaryAction: ToggleRemoteConnectionsActionViewItem;
 	private readonly _dropdown: ActionWidgetDropdownActionViewItem;
 	private readonly _sharing: RemoteConnectionsSharing;
-	/** The support URL behind the policy footer of the last opened menu, if it showed that footer. */
-	private _policyFooterSupportUrl: { readonly url: string | undefined } | undefined;
 
 	constructor(
 		action: IAction,
 		private readonly _isChatInput: boolean,
 		private readonly _options: IRemoteConnectionsActionViewItemOptions,
 		@IInstantiationService instantiationService: IInstantiationService,
-		@IPreferencesService private readonly _preferencesService: IPreferencesService,
-		@IManagedSettingsService private readonly _managedSettingsService: IManagedSettingsService,
-		@IOpenerService private readonly _openerService: IOpenerService,
 		@IConfigurationService private readonly _configurationService: IConfigurationService,
 		@ITelemetryService private readonly _telemetryService: ITelemetryService,
 	) {
@@ -83,12 +73,6 @@ export class RemoteConnectionsActionViewItem extends BaseActionViewItem {
 			},
 		));
 		this._register(this._primaryAction.onDidChangeState(() => this._updateDropdownState()));
-		// The policy footer's link is resolved when the menu opens, so it closes rather than going stale.
-		this._register(this._managedSettingsService.onDidChangeManagedSettings(() => {
-			if (this._policyFooterSupportUrl && getManagedSupportUrl(this._managedSettingsService) !== this._policyFooterSupportUrl.url) {
-				this._dropdown.hide();
-			}
-		}));
 	}
 
 	override set actionRunner(actionRunner: IActionRunner) {
@@ -163,50 +147,16 @@ export class RemoteConnectionsActionViewItem extends BaseActionViewItem {
 			widgetClassName: 'remote-connections-picker',
 			hideDefaultKeybindingTooltip: true,
 		};
-		if (this._sharing.gitHubEnvironmentsAvailability !== 'policyDisabled') {
-			this._policyFooterSupportUrl = undefined;
-			return options;
-		}
-		const supportUrl = getManagedSupportUrl(this._managedSettingsService);
-		this._policyFooterSupportUrl = { url: supportUrl };
-		const label = supportUrl ? getOrganizationSupportActionLabel() : localize('remoteConnections.viewSetting', "View Setting");
-		return {
-			...options,
-			footerText: supportUrl
-				? localize('remoteConnections.policyFooterWithSupport', "GitHub Environments is disabled by your organization. {0}", label)
-				: localize('remoteConnections.policyFooter', "GitHub Environments is disabled by your organization. Contact your administrator. {0}", label),
-			footerAction: supportUrl
-				? toAction({
-					id: 'remoteConnections.organizationSupport',
-					label,
-					tooltip: getOrganizationSupportActionTooltip(supportUrl),
-					run: async () => {
-						this._dropdown.hide();
-						await openOrganizationSupport(this._openerService, supportUrl);
-					},
-				})
-				: toAction({
-					id: 'remoteConnections.viewSetting',
-					label,
-					tooltip: localize('remoteConnections.viewManagedSetting', "View the Organization-Managed GitHub Environments Setting"),
-					run: async () => {
-						this._dropdown.hide();
-						await this._preferencesService.openSettings({ query: `@id:${GitHubEnvironmentsEnabledSettingId}` });
-					},
-				}),
-		};
+		return options;
 	}
 
 	/** Shows the name this computer is shared under above the connection methods, linked to rename it. */
 	private _getNameHeader(): Pick<IActionListOptions, 'headerIcon' | 'headerText' | 'headerAction'> {
 		const state = this._sharing.getState();
-		const usesGitHubEnvironment = this._sharing.usesGitHubEnvironment;
 		const name = this._sharing.name;
 		const headerText = name
 			? state.isSharing
-				? usesGitHubEnvironment
-					? localize('remoteConnections.registeredEnvironment', "Registered as GitHub environment: {0}", name)
-					: localize('remoteConnections.sharedTunnel', "Shared as Dev Tunnel: {0}", name)
+				? localize('remoteConnections.sharedTunnel', "Shared as Dev Tunnel: {0}", name)
 				: state.isConnecting
 					? localize('remoteConnections.connectingName', "Connecting as: {0}", name)
 					: localize('remoteConnections.name', "Will be shared as: {0}", name)
@@ -221,13 +171,13 @@ export class RemoteConnectionsActionViewItem extends BaseActionViewItem {
 				label: name,
 				tooltip: localize('remoteConnections.rename', "Rename Remote Environment"),
 				enabled: this.isEnabled() && !state.isConnecting,
-				run: () => this._rename(usesGitHubEnvironment),
+				run: () => this._rename(),
 			}) : undefined,
 		};
 	}
 
-	private async _rename(githubEnvironment: boolean): Promise<void> {
-		if (!this.isEnabled() || this._sharing.getState().isConnecting || githubEnvironment !== this._sharing.usesGitHubEnvironment) {
+	private async _rename(): Promise<void> {
+		if (!this.isEnabled() || this._sharing.getState().isConnecting) {
 			return;
 		}
 		this._dropdown.hide();
@@ -246,7 +196,6 @@ export class RemoteConnectionsActionViewItem extends BaseActionViewItem {
 		const explain = (explanation: string): Pick<IActionWidgetDropdownAction, 'detail' | 'hover' | 'ariaDescription'> => compact
 			? { hover: { content: explanation }, ariaDescription: explanation }
 			: { detail: explanation };
-		const environments = this._sharing.gitHubEnvironmentsAvailability;
 		// Checks the method chosen last, also in another surface, while choices are being applied.
 		const active = this._sharing.pendingMethod ?? this._sharing.activeMethod;
 		const methods: IActionWidgetDropdownAction[] = [
@@ -261,22 +210,6 @@ export class RemoteConnectionsActionViewItem extends BaseActionViewItem {
 				...explain(getOffDetail()),
 			},
 		];
-		if (environments !== 'unavailable') {
-			methods.push({
-				...toAction({
-					id: 'remoteConnections.githubEnvironment',
-					label: compact
-						? localize('remoteConnections.githubEnvironmentMethod', "GitHub Environment")
-						: localize('remoteConnections.githubEnvironment', "GitHub Environments"),
-					enabled: environments === 'enabled',
-					checked: active === 'githubEnvironment',
-					run: () => this._selectConnectionMethod('githubEnvironment'),
-				}),
-				labelIcon: environments === 'policyDisabled' ? Codicon.briefcase : compact ? undefined : Codicon.github,
-				...explain(getGitHubEnvironmentsDetail(environments)),
-				badge: localize('remoteConnections.preview', "Preview"),
-			});
-		}
 		methods.push({
 			...toAction({
 				id: 'remoteConnections.devTunnel',
@@ -335,12 +268,10 @@ export class ToggleRemoteConnectionsActionViewItem extends BaseActionViewItem {
 		@IRemoteTunnelService remoteTunnelService: IRemoteTunnelService,
 		@IHoverService private readonly _hoverService: IHoverService,
 		@IProductService private readonly _productService: IProductService,
-		@IConfigurationService configurationService: IConfigurationService,
-		@IMissionControlSharingService missionControlSharingService: IMissionControlSharingService,
 	) {
 		super(undefined, action);
 
-		this._state = this._register(new RemoteConnectionsState(remoteTunnelService, configurationService, missionControlSharingService));
+		this._state = this._register(new RemoteConnectionsState(remoteTunnelService));
 		this._register(this._state.onDidChangeState(() => this._updateState()));
 	}
 
@@ -381,21 +312,11 @@ export class ToggleRemoteConnectionsActionViewItem extends BaseActionViewItem {
 
 	}
 
-	private _usesMissionControl(): boolean {
-		return this._state.usesGitHubEnvironment;
-	}
-
 	getState(): IRemoteTunnelAccessState {
 		return this._state.getState();
 	}
 
 	private _getHoverContent(): IManagedHoverContent {
-		if (this._usesMissionControl()) {
-			return localize('missionControlSharing.hover', "{0}\n\n{1}",
-				this.getAriaLabel(),
-				getGitHubEnvironmentsDetail('enabled'),
-			);
-		}
 		const lines: string[] = [];
 		const state = this.getState();
 
@@ -421,13 +342,6 @@ export class ToggleRemoteConnectionsActionViewItem extends BaseActionViewItem {
 
 	getAriaLabel(): string {
 		const state = this.getState();
-		if (this._usesMissionControl()) {
-			return state.isConnecting
-				? localize('missionControlSharing.connecting', "Registering GitHub environment...")
-				: state.isSharing
-					? localize('missionControlSharing.enabled', "Remote Connections via GitHub environment are enabled")
-					: localize('missionControlSharing.disabled', "Allow Remote Connections via GitHub environment");
-		}
 		if (state.isConnecting) {
 			return localize('tunnelHost.hover.connecting', "Establishing tunnel connection...");
 		}

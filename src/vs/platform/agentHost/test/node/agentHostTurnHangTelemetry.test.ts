@@ -433,7 +433,7 @@ suite('AgentSideEffects — turn hang telemetry', () => {
 	test('tags a silent long-running tool call as runningTool, then reports a real stall once it completes', () => runWithFakedTimers({}, async () => {
 		setupSession();
 		startTurn('turn-tool');
-		fire(chatToolCallStart('turn-tool', 'tc-slow', 'bash', 'bash'));
+		fire(chatToolCallStart('turn-tool', 'tc-slow', 'Bash', 'Bash'));
 		fire(chatToolCallReady('turn-tool', 'tc-slow', 'Run build', { confirmed: ToolCallConfirmationReason.NotNeeded }));
 		await timeout(TURN_HANG_THRESHOLD_MS);
 
@@ -451,7 +451,7 @@ suite('AgentSideEffects — turn hang telemetry', () => {
 		})), [
 			// The agent-host tool is named even though it never entered the
 			// session input queue, which is what `toolCallStalled` cannot see.
-			{ hangReason: 'runningTool', isExpected: true, toolId: 'bash', toolSourceKind: 'agentHost', inFlightToolCallCount: 1 },
+			{ hangReason: 'runningTool', isExpected: true, toolId: 'Bash', toolSourceKind: 'agentHost', inFlightToolCallCount: 1 },
 			{ hangReason: 'stalledAfterProgress', isExpected: false, toolId: undefined, toolSourceKind: undefined, inFlightToolCallCount: 0 },
 		]);
 	}));
@@ -806,7 +806,7 @@ suite('AgentSideEffects — turn hang telemetry', () => {
 	test('names the longest-running tool when several are in flight', () => runWithFakedTimers({}, async () => {
 		setupSession();
 		startTurn('turn-parallel');
-		fire(chatToolCallStart('turn-parallel', 'tc-a', 'bash', 'bash'));
+		fire(chatToolCallStart('turn-parallel', 'tc-a', 'Bash', 'Bash'));
 		fire(chatToolCallStart('turn-parallel', 'tc-b', 'read_file', 'read_file'));
 		await timeout(TURN_HANG_THRESHOLD_MS);
 
@@ -815,7 +815,7 @@ suite('AgentSideEffects — turn hang telemetry', () => {
 		assert.deepStrictEqual(hangEvents().map(e => ({
 			toolId: e.data.toolId,
 			inFlightToolCallCount: e.data.inFlightToolCallCount,
-		})), [{ toolId: 'bash', inFlightToolCallCount: 2 }]);
+		})), [{ toolId: 'Bash', inFlightToolCallCount: 2 }]);
 	}));
 
 	test('refines the tool source kind when tool metadata arrives after the start', () => runWithFakedTimers({}, async () => {
@@ -864,7 +864,7 @@ suite('AgentSideEffects — turn hang telemetry', () => {
 		startTurn('turn-mixed');
 		// A long-running tool starts first, so it is the earliest entry in
 		// the in-flight set...
-		fire(chatToolCallStart('turn-mixed', 'tc-running', 'bash', 'bash'));
+		fire(chatToolCallStart('turn-mixed', 'tc-running', 'Bash', 'Bash'));
 		fire(chatToolCallReady('turn-mixed', 'tc-running', 'Run build', { confirmed: ToolCallConfirmationReason.NotNeeded }));
 		// ...but a second tool is what actually blocks on the user, so that
 		// is the one the report must name.

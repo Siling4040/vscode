@@ -28,7 +28,6 @@ import { TestInstantiationService } from '../../../platform/instantiation/test/c
 import { SideBarVisibleContext } from '../../../workbench/common/contextkeys.js';
 import { ACCOUNTS_AVATAR_SETTING, IAuthenticationService } from '../../../workbench/services/authentication/common/authentication.js';
 import { ChatEntitlement, IChatEntitlementService } from '../../../workbench/services/chat/common/chatEntitlementService.js';
-import { IChatDashboardService } from '../../browser/chatDashboardService.js';
 import { MobileTitlebarPart as MobileWorkbenchTitlebarPart } from '../../browser/mobile/mobileTitlebarPart.js';
 import { MOBILE_OPEN_CHANGES_VIEW_COMMAND_ID } from '../../browser/parts/mobile/contributions/mobileChangesView.js';
 import { MobileTitlebarPart } from '../../browser/parts/mobile/mobileTitlebarPart.js';
@@ -88,13 +87,6 @@ async function createHarness(store: Pick<DisposableStore, 'add'>, ctor: typeof M
 		sentiment: {},
 		quotas: {},
 	});
-	let dashboardDisposals = 0;
-	instantiationService.stub(IChatDashboardService, {
-		createDashboardElement: dashboardStore => {
-			dashboardStore.add(toDisposable(() => dashboardDisposals++));
-			return dom.$('div', undefined, 'Account status');
-		},
-	});
 	const commands: string[] = [];
 	instantiationService.stub(ICommandService, {
 		executeCommand: async id => { commands.push(id); return undefined; },
@@ -126,7 +118,6 @@ async function createHarness(store: Pick<DisposableStore, 'add'>, ctor: typeof M
 	await timeout(0);
 	return {
 		bar, container, title, changes, session, activeSession, isNewChat, sidebarVisible, commands,
-		getDashboardDisposals: () => dashboardDisposals,
 		getToolbarFocusCount: () => toolbarFocusCount,
 		setToolbarItems: (count: number) => { itemCount = count; menuChanged.fire(toolbar); },
 	};
@@ -218,28 +209,6 @@ suite('Sessions - MobileTitlebarPart isolation', () => {
 			});
 		});
 
-		test(`${titlebar} shows the account dashboard only for an account with a GitHub credential`, async () => {
-			const sheetShowsDashboard = async (providerId: string, providerName: string) => {
-				const h = await createHarness(store, ctor, {
-					authenticationProvider: { id: providerId, name: providerName, enterprise: false },
-					accountName: 'Alex',
-					sessionId: 'test-session',
-					enterprise: false,
-				});
-				query<HTMLButtonElement>(h.container, '.mobile-account-indicator').click();
-				const sheet = query(h.container, '.mobile-account-sheet');
-				return { provider: query(sheet, '.mobile-account-sheet-provider').textContent, dashboard: !!sheet.textContent?.includes('Account status') };
-			};
-
-			assert.deepStrictEqual({
-				microsoft: await sheetShowsDashboard('microsoft', 'Microsoft'),
-				github: await sheetShowsDashboard('github', 'GitHub'),
-			}, {
-				microsoft: { provider: 'Microsoft', dashboard: false },
-				github: { provider: 'GitHub', dashboard: true },
-			});
-		});
-
 		test(`${titlebar} keeps account presentation defaults and cleans up repeated sheets`, async () => {
 			const h = await createHarness(store, ctor);
 			const account = query<HTMLButtonElement>(h.container, '.mobile-account-indicator');
@@ -257,7 +226,6 @@ suite('Sessions - MobileTitlebarPart isolation', () => {
 			const closed = {
 				sheetRemoved: !sheet.isConnected,
 				accountFocused: dom.getActiveElement() === account,
-				dashboardDisposals: h.getDashboardDisposals(),
 			};
 			account.click();
 			account.click();
@@ -267,15 +235,15 @@ suite('Sessions - MobileTitlebarPart isolation', () => {
 			sheet.dispatchEvent(staleEscape);
 			assert.deepStrictEqual({
 				initial, closed, remaining: h.container.childElementCount,
-				dashboardDisposals: h.getDashboardDisposals(), staleEscapeHandled: staleEscape.defaultPrevented,
+				staleEscapeHandled: staleEscape.defaultPrevented,
 			}, {
 				initial: {
 					role: mobileWorkbench ? 'dialog' : null, modal: mobileWorkbench ? 'true' : null,
 					label: mobileWorkbench ? 'Account' : null, tabIndex: mobileWorkbench ? '-1' : null,
 					focus: mobileWorkbench ? 'close' : 'account', profile: 'Test Account',
 				},
-				closed: { sheetRemoved: true, accountFocused: true, dashboardDisposals: 1 },
-				remaining: 0, dashboardDisposals: 3, staleEscapeHandled: false,
+				closed: { sheetRemoved: true, accountFocused: true },
+				remaining: 0, staleEscapeHandled: false,
 			});
 		});
 	}
@@ -304,11 +272,11 @@ suite('Sessions - MobileTitlebarPart isolation', () => {
 			wrappedBackward, wrappedForward, handled: [backward.defaultPrevented, forward.defaultPrevented, escape.defaultPrevented],
 			dismissed, accountFocused: dom.getActiveElement() === account,
 			sheetRemoved: !h.container.querySelector('.mobile-account-sheet'),
-			commands: h.commands, dashboardDisposals: h.getDashboardDisposals(),
+			commands: h.commands,
 		}, {
 			wrappedBackward: true, wrappedForward: true, handled: [true, true, true],
 			dismissed: true, accountFocused: true, sheetRemoved: true,
-			commands: ['test.First'], dashboardDisposals: 2,
+			commands: ['test.First'],
 		});
 	});
 });

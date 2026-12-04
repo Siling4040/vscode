@@ -12,7 +12,6 @@ import { ThemeIcon } from '../../../../base/common/themables.js';
 import { URI } from '../../../../base/common/uri.js';
 import { localize } from '../../../../nls.js';
 import { IClipboardService } from '../../../../platform/clipboard/common/clipboardService.js';
-import { ICommandService } from '../../../../platform/commands/common/commands.js';
 import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
 import { IFileDialogService } from '../../../../platform/dialogs/common/dialogs.js';
 import { IFileService } from '../../../../platform/files/common/files.js';
@@ -23,7 +22,6 @@ import { IOpenerService } from '../../../../platform/opener/common/opener.js';
 import { ISharedWebContentExtractorService } from '../../../../platform/webContentExtractor/common/webContentExtractor.js';
 import { getChatPillResourceLocation, IChatPillEntry, IChatPillSection } from '../../../browser/chatPills.js';
 import { downloadFile } from '../../../browser/download.js';
-import { ChatMemoryFileResource } from '../common/chatArtifactExtraction.js';
 import { getChatImageResourceComparisonKey } from '../common/chatImageExtraction.js';
 import { ChatConfiguration } from '../common/constants.js';
 import { ArtifactSource, IChatArtifact, IChatArtifacts, IChatArtifactsService } from '../common/tools/chatArtifactsService.js';
@@ -41,7 +39,6 @@ export class ChatArtifactPillSource extends Disposable {
 		@IChatImageCarouselService private readonly imageCarouselService: IChatImageCarouselService,
 		@IFileService private readonly fileService: IFileService,
 		@IFileDialogService private readonly fileDialogService: IFileDialogService,
-		@ICommandService private readonly commandService: ICommandService,
 		@IOpenerService private readonly openerService: IOpenerService,
 		@IClipboardService private readonly clipboardService: IClipboardService,
 		@ILabelService private readonly labelService: ILabelService,
@@ -140,14 +137,6 @@ export class ChatArtifactPillSource extends Disposable {
 	}
 
 	private async openResource(uri: URI): Promise<void> {
-		if (ChatMemoryFileResource.isChatMemoryFileUri(uri)) {
-			const { memoryPath, sessionResource } = ChatMemoryFileResource.parse(uri);
-			const resolved: string | undefined = await this.commandService.executeCommand('github.copilot.chat.tools.memory.resolveMemoryFileUri', memoryPath, sessionResource);
-			if (!resolved) {
-				throw new Error(localize('chat.artifactPill.unresolvedMemory', "The memory artifact could not be resolved."));
-			}
-			uri = URI.parse(resolved);
-		}
 		await this.openerService.open(uri, {
 			fromUserGesture: true,
 			editorOptions: { override: getEditorOverrideForChatResource(uri, this.configurationService) },

@@ -33,8 +33,7 @@ import { TestWorkspace } from '../../../platform/workspace/test/common/testWorks
 import { GroupIdentifier, IRevertOptions, ISaveOptions, SaveReason } from '../../common/editor.js';
 import { EditorInput } from '../../common/editor/editorInput.js';
 import { IActivity, IActivityService, IViewTitleBadge } from '../../services/activity/common/activity.js';
-import { ChatEntitlement, ChatEntitlementContext, IChatEntitlementService } from '../../services/chat/common/chatEntitlementService.js';
-import { Lazy } from '../../../base/common/lazy.js';
+import { ChatEntitlement, IChatEntitlementService } from '../../services/chat/common/chatEntitlementService.js';
 import { NullExtensionService } from '../../services/extensions/common/extensions.js';
 import { IAutoSaveConfiguration, IAutoSaveMode, IFilesConfigurationService } from '../../services/filesConfiguration/common/filesConfigurationService.js';
 import { IHistoryService } from '../../services/history/common/history.js';
@@ -827,8 +826,6 @@ export class InMemoryTestFileService extends TestFileService {
 export class TestChatEntitlementService implements IChatEntitlementService {
 
 	_serviceBrand: undefined;
-
-	context: Lazy<ChatEntitlementContext> | undefined;
 
 	readonly organisations: undefined;
 	readonly isInternal: boolean = false;

@@ -11,7 +11,6 @@ import { registerEditorWindowSessionsSingleton } from '../../../browser/editorWi
 import { IInstantiationService, ServicesAccessor } from '../../../../../../platform/instantiation/common/instantiation.js';
 import { IAgentsViewProvidersReleaseParticipant, IAgentsViewProvidersService } from '../../../browser/agentsView/agentsViewProviders.js';
 import { registerLocalAgentHostSessionsProvider } from '../../agentHost/browser/localAgentHostSessionsProviderRegistration.js';
-import { registerCopilotChatSessionsProviders } from '../../copilotChatSessions/browser/copilotChatSessionsProvidersRegistration.js';
 import { registerAgentsViewComposerControls } from './agentsViewComposerControls.js';
 import '../../remoteAgentHost/browser/devContainerAgentHostService.contribution.js';
 
@@ -28,7 +27,6 @@ function registerAgentsViewProviders(accessor: ServicesAccessor): IDisposable {
 	if (!isWeb) {
 		disposables.add(instantiationService.invokeFunction(registerLocalAgentHostSessionsProvider));
 	}
-	disposables.add(instantiationService.invokeFunction(registerCopilotChatSessionsProviders));
 	return disposables;
 }
 

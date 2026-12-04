@@ -29,7 +29,7 @@ import { ITelemetryService, TELEMETRY_CRASH_REPORTER_SETTING_ID, TELEMETRY_OLD_S
 import { getTelemetryLevel } from '../../../../platform/telemetry/common/telemetryUtils.js';
 import { AuthenticationSession, IAuthenticationExtensionsService, IAuthenticationService } from '../../authentication/common/authentication.js';
 import { IWorkbenchGitHubService, toGitHubAuthorizationContext } from '../common/githubService.js';
-import { getWorkbenchMissionControlOptions, WorkbenchGitHubCredentialProvider } from './githubCredentialProvider.js';
+import { WorkbenchGitHubCredentialProvider } from './githubCredentialProvider.js';
 
 export class WorkbenchGitHubService extends GitHubService implements IWorkbenchGitHubService {
 
@@ -218,7 +218,6 @@ export class WorkbenchGitHubService extends GitHubService implements IWorkbenchG
 				},
 				apiBaseUri: endpoints.apiBaseUri,
 				graphQlUri: endpoints.graphQlUri,
-				missionControl: getWorkbenchMissionControlOptions(provider.id, endpoints.enterpriseHost),
 			},
 			accountId: selected.account.id,
 			generation,

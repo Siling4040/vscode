@@ -14,7 +14,6 @@ import { AgentHostAuthenticationRecovery, AgentHostAuthTokenCache } from '../../
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../../base/test/common/utils.js';
 import { type IAgentConnection } from '../../../../../../platform/agentHost/common/agentService.js';
 import { type IAgentHostAdvertisedAuthenticationResolver, type IAgentHostAuthenticationSessionRemoval } from '../../../../../../platform/agentHost/common/agentHostAdvertisedAuthentication.js';
-import { ICommandService } from '../../../../../../platform/commands/common/commands.js';
 import { type IRemoteAgentHostConnectionInfo, type IRemoteAgentHostEntry, type IRemoteAgentHostService, getEntryAddress, RemoteAgentHostConnectionStatus, RemoteAgentHostEntryType } from '../../../../../../platform/agentHost/common/remoteAgentHostService.js';
 import { AuthRequiredReason, NotificationType, type INotification } from '../../../../../../platform/agentHost/common/state/sessionActions.js';
 import { type ProtectedResourceMetadata } from '../../../../../../platform/agentHost/common/state/protocol/state.js';
@@ -24,12 +23,7 @@ import { IConfigurationService } from '../../../../../../platform/configuration/
 import { IDefaultAccountService } from '../../../../../../platform/defaultAccount/common/defaultAccount.js';
 import { TestConfigurationService } from '../../../../../../platform/configuration/test/common/testConfigurationService.js';
 import { TestInstantiationService } from '../../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
-import { getSingletonServiceDescriptors } from '../../../../../../platform/instantiation/common/extensions.js';
-import { ICloudSandboxAgentHostService, ICloudSandboxApiService } from '../../../../../../platform/agentHost/common/cloudSandboxAgentHost.js';
-import { IMissionControlEnvironmentService } from '../../../../../../platform/agentHost/common/missionControlEnvironment.js';
 import { type ISSHRemoteAgentHostService } from '../../../../../../platform/agentHost/common/sshRemoteAgentHost.js';
-import { IUserDataProfileService } from '../../../../../../workbench/services/userDataProfile/common/userDataProfile.js';
-import { IUserDataProfile } from '../../../../../../platform/userDataProfile/common/userDataProfile.js';
 import { ILogService, NullLogService } from '../../../../../../platform/log/common/log.js';
 import { NullTelemetryService } from '../../../../../../platform/telemetry/common/telemetryUtils.js';
 import { ITelemetryService } from '../../../../../../platform/telemetry/common/telemetry.js';
@@ -39,13 +33,10 @@ import { RemoteAgentHostContribution } from '../../../../../../workbench/contrib
 import { IRemoteAgentHostConnectionCustomization } from '../../../../../../workbench/contrib/chat/browser/remoteAgentHost/remoteAgentHostConnectionCustomization.js';
 import { IRemoteAgentHostAuthenticationService, RemoteAgentHostAuthenticationService } from '../../../../../../workbench/contrib/chat/browser/remoteAgentHost/remoteAgentHostAuthentication.js';
 import { RemoteAgentHostLogForwarder } from '../../../../../../workbench/contrib/chat/browser/remoteAgentHost/remoteAgentHostLogForwarder.js';
-import { CloudSandboxApiService } from '../../../../../../workbench/contrib/chat/browser/remoteAgentHost/cloudSandboxApiService.js';
-import { CloudSandboxAgentHostService } from '../../../../../../workbench/contrib/chat/browser/remoteAgentHost/cloudSandboxAgentHostService.js';
-import { createCloudSandboxConnectionCustomization } from '../../../../../../workbench/contrib/chat/browser/remoteAgentHost/cloudSandboxConnectionCustomization.js';
+import { AgentHostSessionListStore } from '../../../../../../workbench/contrib/chat/browser/agentSessions/agentHost/agentHostSessionListStore.js';
 import { SSHAgentHostContribution } from '../../browser/sshAgentHost.contribution.js';
 import { WebSocketAgentHostContribution } from '../../browser/webSocketAgentHost.contribution.js';
 import { IExtensionRemoteAgentHostsService } from '../../../../../../platform/agentHost/common/extensionRemoteAgentHosts.js';
-import { MissionControlAgentHostContribution } from '../../../../../../workbench/contrib/sessions/providers/remoteAgentHost/browser/missionControlAgentHostContribution.js';
 import { IEntryDrivenProviderOptions } from '../../../../../../workbench/contrib/sessions/providers/remoteAgentHost/browser/entryDrivenProviderContribution.js';
 import '../../browser/remoteAgentHost.contribution.js';
 
@@ -86,7 +77,7 @@ function createAuthenticationInstantiationService(store: Pick<DisposableStore, '
 }
 
 function createAuthenticationHarness(store: Pick<DisposableStore, 'add'>) {
-	const address = 'cloudsandbox:authentication-test';
+	const address = 'test-host:authentication-test';
 	const authenticationService = new RemoteAgentHostAuthenticationService();
 	const pending = store.add(authenticationService.acquire(address)).object;
 	const instantiationService = createAuthenticationInstantiationService(store);
@@ -98,6 +89,7 @@ function createAuthenticationHarness(store: Pick<DisposableStore, 'add'>) {
 		getSessions: async () => [{ id: 'session-id', account: { id: 'account-id', label: 'Test Account' }, scopes: ['session:read'], accessToken: 'session-token' }],
 	});
 	instantiationService.stubInstance(RemoteAgentHostLogForwarder, Disposable.None);
+	instantiationService.stubInstance(AgentHostSessionListStore, Disposable.None);
 	const contribution = Object.create(RemoteAgentHostContribution.prototype) as IRemoteAuthenticationHarness;
 	const removedSessions: IAgentHostAuthenticationSessionRemoval[] = [];
 	contribution._initialAuthentication = { takePendingSessionRemovals: () => removedSessions.splice(0) };
@@ -217,192 +209,6 @@ suite('RemoteAgentHost connection authentication readiness', () => {
 suite('RemoteAgentHost auth notifications', () => {
 	const store = ensureNoDisposablesAreLeakedInTestSuite();
 
-	test('renews repeated sandbox expiry without prompting for an unchanged GitHub session', async () => {
-		const h = createAuthenticationHarness(store);
-		const forwarded: string[] = [];
-		const connection = h.connect(async request => {
-			forwarded.push(request.token);
-			return { authenticated: true };
-		});
-		let prompts = 0;
-		h.contribution._instantiationService.stub(ICommandService, {
-			executeCommand: async <R>() => {
-				prompts++;
-				return { success: undefined } as R;
-			},
-		});
-		let renewals = 0;
-		const sandboxService = new class extends mock<ICloudSandboxAgentHostService>() {
-			override getSealedGitHubToken(): string {
-				return 'copilot-sealed.v1.key.cached';
-			}
-			override async refreshSealedGitHubToken(): Promise<string> {
-				return `copilot-sealed.v1.key.renewed-${++renewals}`;
-			}
-		}();
-		h.contribution._connectionCustomizations = {
-			get: address => createCloudSandboxConnectionCustomization(address, sandboxService),
-		};
-		const notification: INotification = {
-			type: NotificationType.AuthRequired,
-			channel: 'ahp-root://',
-			resource: { ...h.resource, resource: 'https://api.github.com' },
-			reason: AuthRequiredReason.Expired,
-		};
-
-		await h.contribution._authenticateWithConnection(h.address, connection, [{ ...h.agents[0], protectedResources: [notification.resource] }]);
-		for (let i = 0; i < 3; i++) {
-			h.contribution._handleAuthenticationRequiredNotification(h.address, connection, notification);
-			await timeout(0);
-		}
-
-		assert.deepStrictEqual({ forwarded, prompts, renewals }, {
-			forwarded: ['copilot-sealed.v1.key.cached', 'copilot-sealed.v1.key.renewed-1', 'copilot-sealed.v1.key.renewed-2', 'copilot-sealed.v1.key.renewed-3'],
-			prompts: 0,
-			renewals: 3,
-		});
-	});
-
-	test('shares sandbox renewal through authentication completion without resolving GitHub sessions', async () => {
-		const h = createAuthenticationHarness(store);
-		let sessionLookups = 0;
-		h.contribution._instantiationService.stub(IAuthenticationService, {
-			getOrActivateProviderIdForServer: async () => {
-				sessionLookups++;
-				throw new Error('Sandbox renewal must not resolve a user session');
-			},
-		});
-		const renewed = new DeferredPromise<string>();
-		const authenticated = new DeferredPromise<{ authenticated: true }>();
-		const forwarded: string[] = [];
-		const connection = h.connect(async request => {
-			forwarded.push(request.token);
-			return authenticated.p;
-		});
-		let renewals = 0;
-		const sandboxService = new class extends mock<ICloudSandboxAgentHostService>() {
-			override refreshSealedGitHubToken(): Promise<string> {
-				renewals++;
-				return renewed.p;
-			}
-		}();
-		h.contribution._connectionCustomizations = {
-			get: address => createCloudSandboxConnectionCustomization(address, sandboxService),
-		};
-		const notification: INotification = {
-			type: NotificationType.AuthRequired,
-			channel: 'ahp-root://',
-			resource: { ...h.resource, resource: 'https://api.github.com' },
-			reason: AuthRequiredReason.Expired,
-		};
-
-		h.contribution._handleAuthenticationRequiredNotification(h.address, connection, notification);
-		h.contribution._handleAuthenticationRequiredNotification(h.address, connection, notification);
-		await renewed.complete('copilot-sealed.v1.key.renewed');
-		await timeout(0);
-		h.contribution._handleAuthenticationRequiredNotification(h.address, connection, notification);
-		await authenticated.complete({ authenticated: true });
-		await timeout(0);
-
-		assert.deepStrictEqual({ forwarded, renewals, sessionLookups }, {
-			forwarded: ['copilot-sealed.v1.key.renewed'],
-			renewals: 1,
-			sessionLookups: 0,
-		});
-	});
-
-	test('logs failed sandbox renewal without forwarding stale credentials or prompting and allows a later retry', async () => {
-		const h = createAuthenticationHarness(store);
-		const forwarded: string[] = [];
-		const connection = h.connect(async request => {
-			forwarded.push(request.token);
-			return { authenticated: true };
-		});
-		const errors: string[] = [];
-		h.contribution._logService = new class extends NullLogService {
-			override error(message: string): void {
-				errors.push(message);
-			}
-		}();
-		let prompts = 0;
-		h.contribution._instantiationService.stub(ICommandService, {
-			executeCommand: async <R>() => {
-				prompts++;
-				return { success: undefined } as R;
-			},
-		});
-		let renewals = 0;
-		const sandboxService = new class extends mock<ICloudSandboxAgentHostService>() {
-			override getSealedGitHubToken(): string {
-				throw new Error('Must not fall back to cached credentials');
-			}
-			override async refreshSealedGitHubToken(): Promise<string> {
-				if (++renewals === 1) {
-					throw new Error('renewal unavailable');
-				}
-				return 'copilot-sealed.v1.key.renewed';
-			}
-		}();
-		h.contribution._connectionCustomizations = {
-			get: address => createCloudSandboxConnectionCustomization(address, sandboxService),
-		};
-		const notification: INotification = {
-			type: NotificationType.AuthRequired,
-			channel: 'ahp-root://',
-			resource: { ...h.resource, resource: 'https://api.github.com' },
-			reason: AuthRequiredReason.Expired,
-		};
-
-		h.contribution._handleAuthenticationRequiredNotification(h.address, connection, notification);
-		await timeout(0);
-		const forwardedAfterFailure = [...forwarded];
-		h.contribution._handleAuthenticationRequiredNotification(h.address, connection, notification);
-		await timeout(0);
-
-		assert.deepStrictEqual({ forwardedAfterFailure, forwarded, prompts, renewals, errors }, {
-			forwardedAfterFailure: [],
-			forwarded: ['copilot-sealed.v1.key.renewed'],
-			prompts: 0,
-			renewals: 2,
-			errors: ['[RemoteAgentHost] Failed to authenticate notified resource https://api.github.com'],
-		});
-	});
-
-	test('does not forward renewed sandbox credentials after the connection is replaced', async () => {
-		const h = createAuthenticationHarness(store);
-		const forwarded: string[] = [];
-		const connection = h.connect(async request => {
-			forwarded.push(request.token);
-			return { authenticated: true };
-		});
-		const renewed = new DeferredPromise<string>();
-		const sandboxService = new class extends mock<ICloudSandboxAgentHostService>() {
-			override refreshSealedGitHubToken(): Promise<string> {
-				return renewed.p;
-			}
-		}();
-		h.contribution._connectionCustomizations = {
-			get: address => ({ ...createCloudSandboxConnectionCustomization(address, sandboxService), createSessionPreparation: undefined }),
-		};
-		const notification: INotification = {
-			type: NotificationType.AuthRequired,
-			channel: 'ahp-root://',
-			resource: { ...h.resource, resource: 'https://api.github.com' },
-			reason: AuthRequiredReason.Expired,
-		};
-
-		h.contribution._handleAuthenticationRequiredNotification(h.address, connection, notification);
-		await timeout(0);
-		h.connect(async request => {
-			forwarded.push(request.token);
-			return { authenticated: true };
-		});
-		await renewed.complete('copilot-sealed.v1.key.renewed');
-		await timeout(0);
-
-		assert.deepStrictEqual(forwarded, []);
-	});
-
 	test('resends the current token for an expired notification resource that is not advertised by root agents', async () => {
 		const instantiationService = createAuthenticationInstantiationService(store);
 		instantiationService.stub(IAuthenticationService, {
@@ -490,12 +296,14 @@ suite('RemoteAgentHost auth notifications', () => {
 		});
 		instantiationService.stub(ILogService, new NullLogService());
 		let promptCount = 0;
-		instantiationService.stub(ICommandService, {
-			executeCommand: async <R>() => {
+		instantiationService.stub(IDefaultAccountService, new class extends mock<IDefaultAccountService>() {
+			override readonly currentDefaultAccount = null;
+			override getDefaultAccountAuthenticationProvider() { return { id: 'test-provider', name: 'Test Provider', enterprise: false }; }
+			override async signIn() {
 				promptCount++;
-				return { success: true } as R;
-			},
-		});
+				return upcastPartial<NonNullable<Awaited<ReturnType<IDefaultAccountService['signIn']>>>>({});
+			}
+		}());
 		const envelopes: string[] = [];
 		const reasons: (AuthRequiredReason | undefined)[] = [];
 		let envelopeNumber = 0;
@@ -589,16 +397,6 @@ interface IProviderOwnerHarness {
 	_reconcileProviders(): void;
 }
 
-interface IMissionControlProviderOwnerHarness extends IProviderOwnerHarness {
-	_inventory: IMissionControlEnvironmentService;
-	_profileService: IUserDataProfileService;
-	_getProviderOptions(entry: IRemoteAgentHostEntry): IEntryDrivenProviderOptions;
-	_remoteAgentHostService: IProviderOwnerHarness['_remoteAgentHostService'] & {
-		getConnection(address: string): Pick<IAgentConnection, 'rootState'> | undefined;
-	};
-	_getProviderEntries(): readonly IRemoteAgentHostEntry[];
-}
-
 interface IExtensionProviderOwnerHarness {
 	_extensionRemoteAgentHostsService: Pick<IExtensionRemoteAgentHostsService, 'setDisconnected'>;
 	_remoteAgentHostService: Pick<IRemoteAgentHostService, 'removeRemoteAgentHost' | 'reconnect' | 'waitForConnection'>;
@@ -637,48 +435,6 @@ suite('Remote agent host provider ownership', () => {
 		return contribution;
 	}
 
-	test('the Agents Window entry point loads the shared sandbox services', () => {
-		const services = new Map(getSingletonServiceDescriptors());
-		assert.deepStrictEqual([
-			services.get(ICloudSandboxApiService)?.ctor,
-			services.get(ICloudSandboxAgentHostService)?.ctor,
-		], [CloudSandboxApiService, CloudSandboxAgentHostService]);
-	});
-
-	test('native MC providers use endpoint inventory rather than staged managed sandbox entries and cannot be removed locally', () => {
-		const entries: IRemoteAgentHostEntry[] = [
-			{ name: 'Native', connection: { type: RemoteAgentHostEntryType.CloudSandbox, address: 'cloudsandbox:native', environmentId: 'native', environmentKind: 'user-local' } },
-			{ name: 'Sandbox', connection: { type: RemoteAgentHostEntryType.CloudSandbox, address: 'cloudsandbox:sandbox', environmentId: 'sandbox' } },
-		];
-		const owner = Object.create(MissionControlAgentHostContribution.prototype) as IMissionControlProviderOwnerHarness;
-		owner._configurationService = { getValue: () => true };
-		owner._entryType = RemoteAgentHostEntryType.CloudSandbox;
-		owner._providerInstances = new Map([['cloudsandbox:native', { label: 'Native', defaultLabel: 'Native' }]]);
-		owner._remoteAgentHostService = { configuredEntries: entries, getConnection: () => undefined };
-		owner._inventory = new class extends mock<IMissionControlEnvironmentService>() {
-			override readonly enabled = true;
-			override readonly accountKey = 'account';
-			override readonly hosts = observableValue(this, [
-				{ id: 'native', name: 'Native', kind: 'user-local', status: 'offline' },
-			]);
-			override readonly ownEnvironmentId = observableValue<string | undefined>(this, undefined);
-		}();
-		owner._profileService = new class extends mock<IUserDataProfileService>() {
-			override readonly currentProfile = new class extends mock<IUserDataProfile>() {
-				override readonly id = 'profile';
-			}();
-		}();
-		const options = owner._getProviderOptions(entries[0]);
-		assert.deepStrictEqual({
-			entries: owner._getProviderEntries(),
-			connectable: typeof options.connectOnDemand === 'function' && typeof options.disconnectOnDemand === 'function',
-			canRemove: options.canRemove,
-			remove: options.removeOnDemand,
-			retained: options.retainSessionsOnDisconnect,
-			readOnlyOffline: options.readOnlyWhenDisconnected,
-		}, { entries: [entries[0]], connectable: true, canRemove: false, remove: undefined, retained: undefined, readOnlyOffline: true });
-	});
-
 	test('extension hosts cannot be removed, disconnecting one keeps it from being dialed again, and connecting it dials it as the user asked', async () => {
 		const address = '127.0.0.1:8445';
 		const events: string[] = [];
@@ -707,7 +463,6 @@ suite('Remote agent host provider ownership', () => {
 		const entries: IRemoteAgentHostEntry[] = [
 			{ name: 'Tunnel', connection: { type: RemoteAgentHostEntryType.Tunnel, tunnelId: 'my-tunnel', clusterId: 'usw2' } },
 			{ name: 'WSL', connection: { type: RemoteAgentHostEntryType.WSL, address: 'wsl:Ubuntu-24.04', distro: 'Ubuntu-24.04' } },
-			{ name: 'Sandbox', connection: { type: RemoteAgentHostEntryType.CloudSandbox, address: 'cloudsandbox:abc', environmentId: 'abc' } },
 			{ name: 'Dev Container', connection: { type: RemoteAgentHostEntryType.DevContainer, address: 'devcontainer:abc', hostPath: '/repo' } },
 			{ name: 'Socket', connection: { type: RemoteAgentHostEntryType.WebSocket, address: 'ws://host:8080' } },
 			{ name: 'Remote', connection: { type: RemoteAgentHostEntryType.SSH, address: 'localhost:4321', sshConfigHost: 'myserver', hostName: 'myserver' } },
@@ -777,7 +532,6 @@ suite('Remote agent host provider ownership', () => {
 
 suite('Remote Agent Host chat session contribution', () => {
 	const store = ensureNoDisposablesAreLeakedInTestSuite();
-	const sandboxService = new class extends mock<ICloudSandboxAgentHostService>() { }();
 
 	function registerAgent(address: string, provider: string): IChatSessionsExtensionPoint | undefined {
 		const agent: AgentInfo = {
@@ -791,9 +545,7 @@ suite('Remote Agent Host chat session contribution', () => {
 		const agents = store.add(new DisposableMap<string, DisposableStore>());
 		const harness = Object.create(RemoteAgentHostContribution.prototype) as IRemoteAgentRegistrationHarness;
 		harness._connections = new Map([[address, { agents, store: connectionStore }]]);
-		harness._connectionCustomizations = {
-			get: address => createCloudSandboxConnectionCustomization(address, sandboxService),
-		};
+		harness._connectionCustomizations = { get: () => undefined };
 
 		let registeredContribution: IChatSessionsExtensionPoint | undefined;
 		harness._chatSessionsService = {
@@ -823,14 +575,5 @@ suite('Remote Agent Host chat session contribution', () => {
 			canDelegate: true,
 			supportsDelegation: false,
 		});
-	});
-
-	test('uses the Copilot input placeholder only for sandbox Copilot sessions', () => {
-		assert.deepStrictEqual([
-			registerAgent('cloudsandbox:test-host', 'copilot')?.inputPlaceholder,
-			registerAgent('cloudsandbox:test-host', 'other-agent')?.inputPlaceholder,
-			registerAgent('test-host', 'copilot')?.inputPlaceholder,
-			registerAgent('test-host', 'other-agent')?.inputPlaceholder,
-		], ['Chat with Copilot Cloud', undefined, undefined, undefined]);
 	});
 });

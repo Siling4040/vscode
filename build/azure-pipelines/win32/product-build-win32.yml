@@ -11,7 +11,7 @@ parameters:
     type: boolean
     default: false
   # Whether to include the steps and jobs that need a privileged service
-  # connection (signing, CDN uploads, Copilot test setup). Required: only
+  # connection (signing, CDN uploads). Required: only
   # builds of main and release/* branches pass true.
   - name: VSCODE_PRIVILEGED_CONNECTIONS
     type: boolean
@@ -26,7 +26,7 @@ parameters:
 # never repeats the work of the jobs that already succeeded:
 #   1. Compile: compiles the client, server and web server builds and
 #      publishes them as the compilation_win32_<arch> artifact.
-#   2. Package: adds the CLI and the Copilot shim to the builds of the
+#   2. Package: adds the CLI to the client build from the
 #      compilation artifact, packages them and publishes the product
 #      artifacts. With the privileged connections, it code signs the builds
 #      and the setup packages and also publishes the standalone CLI. Without
@@ -34,7 +34,7 @@ parameters:
 # The test jobs are declared next to this template (see
 # product-build-win32-test.yml) and depend on the compile job. The package job
 # also depends on the CLI job (see product-build-win32-cli.yml), which builds
-# the unsigned CLI and Copilot shim in parallel with the compile job, so the
+# the unsigned CLI in parallel with the compile job, so the
 # CLI job must be part of the same stage. The package and test jobs run in
 # parallel, but the Publish stage only publishes the x64 product artifacts once
 # all Windows_<arch>_Test_<name> jobs have succeeded (see artifactsByGatingJob

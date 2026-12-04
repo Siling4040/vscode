@@ -13,7 +13,6 @@ import { ConfigurationTarget, IConfigurationService } from '../../../../../../pl
 import { TestInstantiationService } from '../../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
 import { ILogService, NullLogService } from '../../../../../../platform/log/common/log.js';
 import { IAgentConnection, IAgentHostService } from '../../../../../../platform/agentHost/common/agentService.js';
-import { AgentHostCustomTerminalToolEnabledSettingId } from '../../../../../../platform/agentHost/common/copilotCliConfig.js';
 import { IAgentHostConnectionsService } from '../../../../../../platform/agentHost/common/agentHostConnectionsService.js';
 import { AgentHostConnectionsService } from '../../../../../../platform/agentHost/browser/agentHostConnectionsService.js';
 import { IRemoteAgentHostService, IRemoteAgentHostConnectionInfo } from '../../../../../../platform/agentHost/common/remoteAgentHostService.js';
@@ -185,7 +184,6 @@ interface ITestSetup {
 }
 
 function setup(disposables: DisposableStore, configValues: Record<string, unknown> = {}, configurationService = new TestConfigurationService({
-	[AgentHostCustomTerminalToolEnabledSettingId]: false,
 	...configValues,
 })): ITestSetup {
 	const instantiationService = disposables.add(new TestInstantiationService());
@@ -555,11 +553,10 @@ suite('AgentHostSandboxForwarder', () => {
 			assert.deepStrictEqual(local.dispatched, []);
 		});
 
-		test('forwards user values verbatim when customTerminalTool is enabled', () => {
+		test('forwards user values verbatim', () => {
 			const { local } = setup(disposables, {
 				[AgentSandboxSettingId.AgentSandboxEnabled]: AgentSandboxEnabledValue.On,
 				[AgentSandboxSettingId.AgentSandboxAllowNetwork]: true,
-				[AgentHostCustomTerminalToolEnabledSettingId]: true,
 			});
 
 			local.setRootState(rootStateWithSandboxSchema());
@@ -580,7 +577,6 @@ suite('AgentHostSandboxForwarder', () => {
 				[AgentSandboxSettingId.AgentSandboxEnabled]: AgentSandboxEnabledValue.On,
 				[AgentSandboxSettingId.AgentSandboxAllowNetwork]: false,
 				[AgentSandboxSettingId.AgentSandboxLinuxFileSystem]: { denyRead: ['./deniedRead/', '~/.ssh/'], allowRead: [], allowWrite: [], denyWrite: ['./deniedWrite/'] },
-				[AgentHostCustomTerminalToolEnabledSettingId]: false,
 			});
 
 			local.setRootState(rootStateWithSandboxSchema({ [AgentHostSandboxKey.Enabled]: AgentSandboxEnabledValue.Off }));
@@ -601,7 +597,6 @@ suite('AgentHostSandboxForwarder', () => {
 			const { local } = setup(disposables, {
 				[AgentSandboxSettingId.AgentSandboxEnabled]: AgentSandboxEnabledValue.Off,
 				[AgentSandboxSettingId.AgentSandboxAllowUnsandboxedCommands]: true,
-				[AgentHostCustomTerminalToolEnabledSettingId]: false,
 			});
 
 			local.setRootState(rootStateWithSandboxSchema());
@@ -621,7 +616,6 @@ suite('AgentHostSandboxForwarder', () => {
 			const { local } = setup(disposables, {
 				[AgentSandboxSettingId.AgentSandboxEnabled]: AgentSandboxEnabledValue.On,
 				[AgentSandboxSettingId.AgentSandboxAllowNetwork]: true,
-				[AgentHostCustomTerminalToolEnabledSettingId]: false,
 			});
 
 			local.setRootState(rootStateWithSandboxSchema());
@@ -640,7 +634,6 @@ suite('AgentHostSandboxForwarder', () => {
 		test('enables sandboxing with the shared setting', () => {
 			const { local } = setup(disposables, {
 				[AgentSandboxSettingId.AgentSandboxEnabled]: AgentSandboxEnabledValue.On,
-				[AgentHostCustomTerminalToolEnabledSettingId]: false,
 			});
 
 			local.setRootState(rootStateWithSandboxSchema());
@@ -658,7 +651,6 @@ suite('AgentHostSandboxForwarder', () => {
 		test('re-dispatches when the unified sandbox setting is enabled', () => {
 			const { local, configurationService } = setup(disposables, {
 				[AgentSandboxSettingId.AgentSandboxEnabled]: AgentSandboxEnabledValue.Off,
-				[AgentHostCustomTerminalToolEnabledSettingId]: false,
 			});
 			local.setRootState(rootStateWithSandboxSchema({
 				[AgentHostSandboxKey.Enabled]: AgentSandboxEnabledValue.Off,
@@ -686,7 +678,6 @@ suite('AgentHostSandboxForwarder', () => {
 		test('re-dispatches when general sandboxing is disabled', () => {
 			const { local, configurationService } = setup(disposables, {
 				[AgentSandboxSettingId.AgentSandboxEnabled]: AgentSandboxEnabledValue.On,
-				[AgentHostCustomTerminalToolEnabledSettingId]: false,
 			});
 			local.setRootState(rootStateWithSandboxSchema({
 				[AgentHostSandboxKey.Enabled]: AgentSandboxEnabledValue.On,
@@ -714,7 +705,6 @@ suite('AgentHostSandboxForwarder', () => {
 		test('forwards the separate allowNetwork policy when SDK sandboxing is on', () => {
 			const { local, configurationService } = setup(disposables, {
 				[AgentSandboxSettingId.AgentSandboxEnabled]: AgentSandboxEnabledValue.On,
-				[AgentHostCustomTerminalToolEnabledSettingId]: false,
 			});
 			local.setRootState(rootStateWithSandboxSchema({
 				[AgentHostSandboxKey.Enabled]: AgentSandboxEnabledValue.On,
@@ -738,24 +728,6 @@ suite('AgentHostSandboxForwarder', () => {
 					},
 				},
 			}]);
-		});
-
-		test('does not change sandbox enablement when switching terminal implementations', () => {
-			const { local, configurationService } = setup(disposables, {
-				[AgentSandboxSettingId.AgentSandboxEnabled]: AgentSandboxEnabledValue.On,
-				[AgentHostCustomTerminalToolEnabledSettingId]: false,
-			});
-			local.setRootState(rootStateWithSandboxSchema({ [AgentHostSandboxKey.Enabled]: AgentSandboxEnabledValue.On }));
-
-			configurationService.setUserConfiguration(AgentHostCustomTerminalToolEnabledSettingId, true);
-			configurationService.onDidChangeConfigurationEmitter.fire({
-				source: ConfigurationTarget.USER,
-				affectsConfiguration: (key: string) => key === AgentHostCustomTerminalToolEnabledSettingId,
-				affectedKeys: new Set([AgentHostCustomTerminalToolEnabledSettingId]),
-				change: { keys: [AgentHostCustomTerminalToolEnabledSettingId], overrides: [] },
-			});
-
-			assert.deepStrictEqual(local.dispatched, []);
 		});
 	});
 

@@ -61,24 +61,9 @@ function updateExtensionPackageJSON(input: Stream, update: (data: any) => any): 
 		.pipe(packageJsonFilter.restore);
 }
 
-/**
- * The esbuild scripts of the extensions whose build doesn't use `esbuild.mts`, with their arguments.
- * With `typeCheckAfterBuild`, the type check runs after the script instead of alongside it.
- */
-const esbuildScriptsByExtension: Record<string, { readonly script: string; readonly args: readonly string[]; readonly typeCheckAfterBuild?: boolean }> = {
-	// Builds the bundles that ship, without the test bundles that would make the integration tests run
-	// the extension tests too. The source maps go to `dist-sourcemaps`, which the product build uploads
-	// (see `build/azure-pipelines/copilot/upload-sourcemaps-steps.yml`). The script ends with Copilot's
-	// postinstall.
-	'copilot': { script: '.esbuild.mts', args: ['--sourcemaps', '--shipped-bundles-only'], typeCheckAfterBuild: true },
-};
-
 function fromLocal(extensionPath: string, forWeb: boolean): Stream {
 
-	const esbuildScript = !forWeb ? esbuildScriptsByExtension[path.basename(extensionPath)] : undefined;
-	const esbuildConfigFileName = esbuildScript?.script ?? (forWeb
-		? 'esbuild.browser.mts'
-		: 'esbuild.mts');
+	const esbuildConfigFileName = forWeb ? 'esbuild.browser.mts' : 'esbuild.mts';
 
 	const hasEsbuild = fs.existsSync(path.join(extensionPath, esbuildConfigFileName));
 
@@ -87,13 +72,11 @@ function fromLocal(extensionPath: string, forWeb: boolean): Stream {
 
 	if (hasEsbuild) {
 		const typeCheckRoots = getBuildRootsForExtension(extensionPath);
-		input = esbuildScript?.typeCheckAfterBuild
-			? fromLocalEsbuild(extensionPath, esbuildConfigFileName, esbuildScript.args, () => Promise.all(typeCheckRoots.map(root => typeCheckExtension(root, forWeb))))
-			: merge(
-				fromLocalEsbuild(extensionPath, esbuildConfigFileName, esbuildScript?.args ?? []),
-				// Esbuild extensions need a separate type check step
-				...typeCheckRoots.map(root => typeCheckExtensionStream(root, forWeb)),
-			);
+		input = merge(
+			fromLocalEsbuild(extensionPath, esbuildConfigFileName),
+			// Esbuild extensions need a separate type check step
+			...typeCheckRoots.map(root => typeCheckExtensionStream(root, forWeb)),
+		);
 		isBundled = true;
 	} else {
 		input = fromLocalNormal(extensionPath);
@@ -201,7 +184,7 @@ export function createVscodeignoreFilter(extensionPath: string): (filePath: stri
 	return filePath => !ignored.some(pattern => matches(filePath, pattern)) || negated.some(pattern => matches(filePath, pattern));
 }
 
-function fromLocalEsbuild(extensionPath: string, esbuildConfigFileName: string, esbuildArgs: readonly string[], afterBuild?: () => Promise<unknown>): Stream {
+function fromLocalEsbuild(extensionPath: string, esbuildConfigFileName: string): Stream {
 	const vsce = require('@vscode/vsce') as typeof import('@vscode/vsce');
 	const result = through();
 	const extensionName = path.basename(extensionPath);
@@ -210,7 +193,6 @@ function fromLocalEsbuild(extensionPath: string, esbuildConfigFileName: string, 
 	// Ensure those externals are included in the packaged built-in extension.
 	const packagedDependenciesByExtension: Record<string, string[]> = {
 		'git': ['@vscode/fs-copyfile'],
-		'copilot': ['@vscode/copilot-typescript-server-plugin'],
 	};
 	const packagedDependencies = packagedDependenciesByExtension[extensionName] ?? [];
 
@@ -218,7 +200,7 @@ function fromLocalEsbuild(extensionPath: string, esbuildConfigFileName: string, 
 
 	// Run esbuild, then collect the files
 	new Promise<void>((resolve, reject) => {
-		const proc = cp.execFile(process.argv[0], [esbuildScript, ...esbuildArgs], { cwd: extensionPath }, (error, _stdout, stderr) => {
+		const proc = cp.execFile(process.argv[0], [esbuildScript], { cwd: extensionPath }, (error, _stdout, stderr) => {
 			if (error) {
 				return reject(error);
 			}
@@ -234,7 +216,7 @@ function fromLocalEsbuild(extensionPath: string, esbuildConfigFileName: string, 
 		proc.stdout!.on('data', (data) => {
 			fancyLog(`${ansiColors.green('esbuilding')}: ${data.toString('utf8')}`);
 		});
-	}).then(() => afterBuild?.()).then(() => {
+	}).then(() => {
 		// After esbuild completes, collect all files using vsce
 		return vsce.listFiles({ cwd: extensionPath, packageManager: vsce.PackageManager.None });
 	}).then(fileNames => {
@@ -366,7 +348,6 @@ const nativeExtensions = [
 ];
 
 const excludedExtensions = [
-	'copilot',
 	'vscode-api-tests',
 	'vscode-colorize-tests',
 	'vscode-colorize-perf-tests',
@@ -581,24 +562,6 @@ export function getSharedExtensionDependencyStream(folder: string, destination: 
 			file.path = path.join(file.cwd, destination, relative);
 			return file;
 		}));
-}
-
-/**
- * Packages the built-in Copilot extension like the other local extensions (see
- * {@link doPackageLocalExtensionsStream}), on its own because the platform Compile jobs build it
- * after preparing it (see `build/azure-pipelines/copilot/builtin-steps.yml`). Its packaged
- * dependencies hold the parts of `node_modules` that Copilot loads at runtime.
- */
-export function packageCopilotExtensionStream(): Stream {
-	const extensionPath = path.join(root, 'extensions', 'copilot');
-	if (!fs.existsSync(extensionPath)) {
-		return Readable.from([]);
-	}
-
-	return minifyExtensionResources(
-		fromLocal(extensionPath, false)
-			.pipe(rename(p => p.dirname = `extensions/copilot/${p.dirname}`))
-	).pipe(util2.setExecutableBit(['**/*.sh']));
 }
 
 export function packageMarketplaceExtensionsStream(forWeb: boolean): Stream {

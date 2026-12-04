@@ -54,12 +54,12 @@ suite('hookActions', () => {
 		});
 	});
 
-	test('workspace hooks go in .github/hooks at the git repository root, user hooks in the Copilot home', async () => {
+	test('workspace hooks go in .github/hooks at the git repository root, user hooks in ~/.copilot/hooks', async () => {
 		const fileService = store.add(new FileService(new NullLogService()));
 		store.add(fileService.registerProvider('file', store.add(new InMemoryFileSystemProvider())));
 		await fileService.createFolder(URI.file('/repo/.git'));
 		await fileService.createFolder(URI.file('/home/me/.git'));
-		const folderFor = async (storage: PromptsStorage.local | PromptsStorage.user, projectRoot: URI | undefined, copilotHome = URI.file('/home/me/.copilot')) => (await getCopilotHooksFolder(fileService, URI.file('/home/me'), copilotHome, storage, projectRoot))?.path;
+		const folderFor = async (storage: PromptsStorage.local | PromptsStorage.user, projectRoot: URI | undefined) => (await getCopilotHooksFolder(fileService, URI.file('/home/me'), storage, projectRoot))?.path;
 		assert.deepStrictEqual({
 			repositoryRoot: await folderFor(PromptsStorage.local, URI.file('/repo')),
 			subfolder: await folderFor(PromptsStorage.local, URI.file('/repo/packages/app')),
@@ -67,7 +67,6 @@ suite('hookActions', () => {
 			insideHomeRepository: await folderFor(PromptsStorage.local, URI.file('/home/me/project')),
 			noFolder: await folderFor(PromptsStorage.local, undefined),
 			user: await folderFor(PromptsStorage.user, URI.file('/repo')),
-			userWithCopilotHomeSet: await folderFor(PromptsStorage.user, URI.file('/repo'), URI.file('/custom/copilot-home')),
 		}, {
 			repositoryRoot: '/repo/.github/hooks',
 			subfolder: '/repo/.github/hooks',
@@ -75,7 +74,6 @@ suite('hookActions', () => {
 			insideHomeRepository: '/home/me/project/.github/hooks',
 			noFolder: undefined,
 			user: '/home/me/.copilot/hooks',
-			userWithCopilotHomeSet: '/custom/copilot-home/hooks',
 		});
 	});
 

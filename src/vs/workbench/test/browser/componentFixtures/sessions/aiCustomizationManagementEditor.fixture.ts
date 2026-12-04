@@ -31,8 +31,7 @@ import { IHoverService } from '../../../../../platform/hover/browser/hover.js';
 import { HoverService } from '../../../../../platform/hover/browser/hoverService.js';
 import { ILayoutService } from '../../../../../platform/layout/browser/layoutService.js';
 import { PluginFormat } from '../../../../../platform/agentPlugins/common/pluginParsers.js';
-import { IAgentCustomizationInstallationConfigurationRequest, IAgentExtensionInventory } from '../../../../../platform/agentHost/common/agent.js';
-import { CanvasesEnabledSettingId } from '../../../../../platform/agentHost/common/agentService.js';
+import { IAgentCustomizationInstallationConfigurationRequest } from '../../../../../platform/agentHost/common/agent.js';
 import { IListService, ListService, WorkbenchList } from '../../../../../platform/list/browser/listService.js';
 import { IQuickInputService } from '../../../../../platform/quickinput/common/quickInput.js';
 import { IRequestService } from '../../../../../platform/request/common/request.js';
@@ -63,10 +62,6 @@ import { IWebviewService } from '../../../../contrib/webview/browser/webview.js'
 import { IAICustomizationWorkspaceService, AICustomizationManagementSection, AICustomizationScope, AICustomizationSource, AICustomizationSources } from '../../../../contrib/chat/common/aiCustomizationWorkspaceService.js';
 import { matchesCustomizationSearchQuery } from '../../../../contrib/chat/common/aiCustomizationSearch.js';
 import { createCustomizationMarketplaceInstallationSnapshot, CustomizationMarketplaceInstallationTarget, CustomizationMarketplaceInstallState, emptyCustomizationMarketplaceInstallationSnapshot, ICustomizationMarketplaceInstallService, RecordedCustomizationMarketplaceInstallState } from '../../../../contrib/chat/common/customizationMarketplaceInstallService.js';
-import { CustomizationMarketplaceInstallService } from '../../../../contrib/chat/browser/aiCustomization/customizationMarketplaceInstallService.js';
-import { ICopilotConnector, ICopilotConnectorsService } from '../../../../contrib/chat/browser/aiCustomization/copilotConnectorsService.js';
-import { ICopilotExtensionsService } from '../../../../contrib/chat/browser/aiCustomization/copilotExtensionsService.js';
-import { EmbeddedConnectorDetail } from '../../../../contrib/chat/browser/aiCustomization/embeddedConnectorDetail.js';
 import { ICustomizationHarnessService, ICustomizationItem, ICustomizationItemProvider, ICustomizationMarketplaceManagementProvider, ICustomizationMcpServerCompatibility, ICustomizationMcpServerMigrationProvider, ICustomizationOrganizationControl, ICustomizationSectionNotice, ICustomizationSourceFolder, IHarnessDescriptor, createVSCodeHarnessDescriptor } from '../../../../contrib/chat/common/customizationHarnessService.js';
 import { IChatSessionsService } from '../../../../contrib/chat/common/chatSessionsService.js';
 import { getChatSessionType, LocalChatSessionUri } from '../../../../contrib/chat/common/model/chatUri.js';
@@ -75,7 +70,6 @@ import { ICustomizationMigrationTelemetryService } from '../../../../contrib/cha
 import { CustomizationMigrationService } from '../../../../contrib/chat/browser/aiCustomization/customizationMigrationServiceImpl.js';
 import { CustomizationMigrationCategoryId, getCustomizationMigrationCategory } from '../../../../contrib/chat/browser/aiCustomization/customizationMigrationCategories.js';
 import { AgentHostMcpServerMigrationProvider } from '../../../../contrib/chat/browser/agentSessions/agentHost/agentHostMcpServerMigrationProvider.js';
-import { IMcpCopilotGlobalConfigurationService } from '../../../../contrib/mcp/common/mcpCopilotGlobalConfigurationService.js';
 import { IPromptsService, AgentInstructionFileType, PromptsStorage, IAgentSkill, IChatPromptSlashCommand, IAgentInstructionFile } from '../../../../contrib/chat/common/promptSyntax/service/promptsService.js';
 import { IResolvedPromptSourceFolder } from '../../../../contrib/chat/common/promptSyntax/config/promptFileLocations.js';
 import { ParsedPromptFile, PromptFileParser } from '../../../../contrib/chat/common/promptSyntax/promptFileParser.js';
@@ -94,7 +88,7 @@ import { ILabelService } from '../../../../../platform/label/common/label.js';
 import { IPluginMarketplaceService, IMarketplacePlugin, MarketplaceType, PluginSourceKind } from '../../../../contrib/chat/common/plugins/pluginMarketplaceService.js';
 import { IMarketplaceReference, MarketplaceReferenceKind, parseMarketplaceReference } from '../../../../contrib/chat/common/plugins/marketplaceReference.js';
 import { IPluginInstallService } from '../../../../contrib/chat/common/plugins/pluginInstallService.js';
-import { AICustomizationManagementEditor, CopilotConnectorDetailOpenResult } from '../../../../contrib/chat/browser/aiCustomization/aiCustomizationManagementEditor.js';
+import { AICustomizationManagementEditor } from '../../../../contrib/chat/browser/aiCustomization/aiCustomizationManagementEditor.js';
 import { aiCustomizationManagementSectionRegistry } from '../../../../contrib/chat/browser/aiCustomization/aiCustomizationManagementSectionRegistry.js';
 import { IAICustomizationItemSource, IAICustomizationListItem } from '../../../../contrib/chat/browser/aiCustomization/aiCustomizationItemSource.js';
 import { AICustomizationItemsModel, IAICustomizationItemsModel, ItemsModelSection } from '../../../../contrib/chat/browser/aiCustomization/aiCustomizationItemsModel.js';
@@ -122,7 +116,6 @@ import { McpListWidget } from '../../../../contrib/chat/browser/aiCustomization/
 import { PluginListWidget } from '../../../../contrib/chat/browser/aiCustomization/pluginListWidget.js';
 import { IIterativePager } from '../../../../../base/common/paging.js';
 import { IAgentHostCustomizationService } from '../../../../contrib/chat/browser/agentSessions/agentHost/agentHostCustomizationService.js';
-import { ICanvasContext, ICanvasContextService, ICanvasDefinition, ICanvasService } from '../../../../contrib/canvases/common/canvas.js';
 import { CustomizationEnablementKind, McpAuthRequiredReason, McpServerStatus } from '../../../../../platform/agentHost/common/state/protocol/state.js';
 import { IAgentFeedbackService } from '../../../../contrib/sessions/browser/agentFeedback.js';
 import { ICodeReviewService } from '../../../../contrib/sessions/browser/codeReviewService.js';
@@ -138,7 +131,6 @@ import '../../../../../platform/theme/common/colors/listColors.js';
 import '../../../../contrib/chat/browser/aiCustomization/media/aiCustomizationManagement.css';
 import '../../../../contrib/chat/browser/aiCustomization/customizationMarketplace.contribution.js';
 import { ISecretStorageService } from '../../../../../platform/secrets/common/secrets.js';
-import '../../../../contrib/chat/browser/aiCustomization/copilotCanvases.contribution.js';
 import { TestSecretStorageService } from '../../../../../platform/secrets/test/common/testSecretStorageService.js';
 import { getExtensionSuggestionsSectionBadge, IAgentsWindowExtensionSuggestionsService } from '../../../../contrib/sessions/browser/agentsWindowExtensionSuggestions.js';
 import { testIWorkspace } from '../../../../../platform/workspace/test/common/testWorkspace.js';
@@ -779,11 +771,6 @@ const activeSessionMcpServers: FixtureAgentHostMcpServer[] = [
 	{ id: 'mcp-top-level:fixture:session:Remote Search', name: 'Remote Search', enabled: true, status: McpServerStatus.Error, state: { kind: McpServerStatus.Error, error: { errorType: 'fixture', message: 'Fixture error' } }, logOutputChannelId: 'fixture-agent-host', start: mcpLifecycleNoop, stop: mcpLifecycleNoop, setEnabled() { } },
 ];
 
-const reconciledConnectorMcpServers: FixtureAgentHostMcpServer[] = [
-	{ ...activeSessionMcpServers[1], id: 'session/github-copilot-connector-93f713b9a912cfbc0384', name: 'github-copilot-connector-93f713b9a912cfbc0384', displayName: 'Microsoft Learn Docs', source: 'managed', sourceUri: undefined },
-	{ ...activeSessionMcpServers[1], id: 'session/github-copilot-connector-94d26095770df60673dd', name: 'github-copilot-connector-94d26095770df60673dd', displayName: 'Azure Data Explorer', source: 'managed', sourceUri: undefined },
-];
-
 // Organization managed-settings states for the agent-host harness.
 const organizationManagedMcpServers: FixtureAgentHostMcpServer[] = [
 	{ ...activeSessionMcpServers[0], id: 'session/contoso-tickets', name: 'contoso-tickets', displayName: 'Contoso Tickets', source: 'managed', sourceUri: undefined },
@@ -1078,107 +1065,6 @@ const curatedMarketplaceSections = [{
 	],
 }] satisfies ICustomizationMarketplaceBrowseSection[];
 
-const connectorIconDataUri = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#5b5fc7"/><path d="M13 20h38v27H13z" fill="#fff"/><path d="m13 20 19 16 19-16" fill="none" stroke="#5b5fc7" stroke-width="4"/></svg>')}`;
-
-const fixtureCopilotConnectors: readonly ICopilotConnector[] = [
-	{
-		name: 'workiq-mail',
-		displayName: 'Work IQ Mail',
-		description: 'Search and summarize Outlook mail through a connection managed by GitHub Copilot.',
-		icon: URI.parse(connectorIconDataUri),
-		version: '1.0.0',
-		author: { name: 'Microsoft', url: URI.parse('https://www.microsoft.com') },
-		homepage: 'https://github.com/features/copilot',
-		releaseTag: 'Preview',
-		tags: ['mail', 'productivity'],
-		keywords: ['outlook', 'messages'],
-		capabilities: ['Search messages'],
-		representativeQueries: ['Find recent messages from my project team'],
-		connectionStatus: 'connected',
-		scopes: ['write:plugin_gateway_connections'],
-		mcpServers: [{ name: 'workiq-mail-mcp', type: 'http', url: URI.parse('https://api.github.com/connectors/workiq-mail/mcp') }],
-	},
-	{
-		name: 'workiq-calendar',
-		displayName: 'Work IQ Calendar',
-		description: 'Find meetings and availability across your calendar.',
-		tags: ['calendar'],
-		keywords: ['meetings'],
-		capabilities: ['Search meetings'],
-		representativeQueries: [],
-		connectionStatus: 'not_connected',
-		scopes: [],
-		mcpServers: [],
-	},
-	{
-		name: 'workiq-documents',
-		displayName: 'Work IQ Documents',
-		description: 'Search documents shared with your organization.',
-		tags: ['documents'],
-		keywords: ['files'],
-		capabilities: ['Search documents'],
-		representativeQueries: [],
-		connectionStatus: 'error',
-		connectionStatusDetail: 'retryable_error',
-		connectionErrorMessage: 'The previous authorization expired.',
-		scopes: [],
-		mcpServers: [],
-	},
-	{
-		name: 'workiq-crm',
-		displayName: 'CRM',
-		description: 'Review customer records and account activity.',
-		tags: ['crm'],
-		keywords: ['customers'],
-		capabilities: ['Search accounts'],
-		representativeQueries: [],
-		connectionStatus: 'error',
-		connectionStatusDetail: 'review_required',
-		scopes: [],
-		mcpServers: [],
-	},
-];
-
-const reconciledCopilotConnectors: readonly ICopilotConnector[] = [
-	{
-		name: 'microsoftlearndocsmcpserver',
-		displayName: 'Microsoft Learn Docs',
-		description: 'Search official Microsoft documentation.',
-		tags: ['documentation'],
-		keywords: ['microsoft', 'learn'],
-		capabilities: ['Search documentation'],
-		representativeQueries: [],
-		connectionStatus: 'connected',
-		scopes: [],
-		mcpServers: [{ name: 'microsoftlearndocsmcpserver', type: 'http', url: URI.parse('https://api.github.com/copilot-connectors/api/v1/connectors/microsoftlearndocsmcpserver/mcp') }],
-	},
-	{
-		name: 'kusto',
-		displayName: 'Azure Data Explorer',
-		description: 'Query Azure Data Explorer.',
-		tags: ['data'],
-		keywords: ['kusto'],
-		capabilities: ['Query data'],
-		representativeQueries: [],
-		connectionStatus: 'connected',
-		scopes: [],
-		mcpServers: [{ name: 'kusto', type: 'http', url: URI.parse('https://api.github.com/copilot-connectors/api/v1/connectors/kusto/mcp') }],
-	},
-];
-
-const copilotConnectorMarketplaceResource: ICustomizationMarketplaceResource = {
-	sourceId: 'copilotConnectors',
-	identifier: 'workiq-mail',
-	displayName: 'Work IQ Mail',
-	description: fixtureCopilotConnectors[0].description,
-	mediaType: CustomizationMarketplaceMediaType.McpServer,
-	publisher: 'GitHub Copilot',
-	tags: fixtureCopilotConnectors[0].tags,
-	capabilities: fixtureCopilotConnectors[0].capabilities,
-	representativeQueries: fixtureCopilotConnectors[0].representativeQueries,
-	installation: { kind: 'copilotConnector', name: fixtureCopilotConnectors[0].name },
-};
-
 function createEmptyCustomizationMarketplaceInstallService(): ICustomizationMarketplaceInstallService {
 	return new class extends mock<ICustomizationMarketplaceInstallService>() {
 		override readonly onDidChange = Event.None;
@@ -1203,79 +1089,6 @@ function isRecordedCustomizationMarketplaceInstallState(state: CustomizationMark
 		|| state?.kind === 'error';
 }
 
-function createMockCopilotConnectorsService(
-	enabled: boolean,
-	availableConnectors: readonly ICopilotConnector[] = fixtureCopilotConnectors,
-	options?: {
-		readonly onDidChange?: Emitter<void>;
-		readonly onDidDisconnect?: Emitter<string>;
-		readonly onConnect?: () => Promise<void> | void;
-	},
-): ICopilotConnectorsService {
-	let connectors = enabled ? [...availableConnectors] : [];
-	return new class extends mock<ICopilotConnectorsService>() {
-		override readonly onDidChange = options?.onDidChange?.event ?? Event.None;
-		override readonly onDidChangeAccount = Event.None;
-		override readonly onDidDisconnect = options?.onDidDisconnect?.event ?? Event.None;
-		override readonly account = { providerId: 'github', accountName: 'octocat', enterprise: false };
-		override readonly connectionStateKnown = true;
-		override get connectors() { return connectors; }
-		override get connectedMcpServers() {
-			return connectors
-				.filter(connector => connector.connectionStatus === 'connected')
-				.flatMap(connector => connector.mcpServers.map(server => ({ id: `${connector.name}:${server.name}`, connector, serverName: server.name })));
-		}
-		override async getConnectors() { return this.connectors; }
-		override async getConnectorsSnapshot() { return { connectors: this.connectors, cacheToken: CancellationToken.None }; }
-		override async refresh() { return this.connectors; }
-		override async connect(name: string) {
-			await options?.onConnect?.();
-			connectors = connectors.map(connector => connector.name === name ? { ...connector, connectionStatus: 'connected' } : connector);
-			options?.onDidChange?.fire();
-		}
-		override async disconnect(name: string) {
-			connectors = connectors.map(connector => connector.name === name ? { ...connector, connectionStatus: 'not_connected' } : connector);
-			options?.onDidChange?.fire();
-			options?.onDidDisconnect?.fire(name);
-		}
-	}();
-}
-
-function renderPendingConnectorDetail(ctx: ComponentFixtureContext): void {
-	ctx.container.style.width = '900px';
-	ctx.container.style.height = '600px';
-	ctx.container.classList.add('ai-customization-management-editor');
-	ctx.container.dataset.connectorConnectCalls = '0';
-	const connectorChangedEmitter = ctx.disposableStore.add(new Emitter<void>());
-	const connectorDisconnectedEmitter = ctx.disposableStore.add(new Emitter<string>());
-	let connectorConnectCalls = 0;
-	const connectorsService = createMockCopilotConnectorsService(true, [{
-		...fixtureCopilotConnectors[0],
-		connectionStatus: 'pending',
-	}], {
-		onDidChange: connectorChangedEmitter,
-		onDidDisconnect: connectorDisconnectedEmitter,
-		onConnect: async () => {
-			ctx.container.dataset.connectorConnectCalls = String(++connectorConnectCalls);
-			await timeout(2500);
-		},
-	});
-	const instantiationService = createEditorServices(ctx.disposableStore, {
-		colorTheme: ctx.theme,
-		additionalServices: reg => {
-			reg.defineInstance(ICopilotConnectorsService, connectorsService);
-		},
-	});
-	const host = DOM.append(ctx.container, DOM.$('.connector-detail-container'));
-	host.style.height = '100%';
-	const detail = ctx.disposableStore.add(instantiationService.createInstance(EmbeddedConnectorDetail, host, () => { }));
-	const connector = connectorsService.connectors[0];
-	if (!connector) {
-		throw new Error('The pending connector detail fixture requires a connector.');
-	}
-	detail.setInput(connector);
-}
-
 interface IRenderEditorOptions {
 	readonly sessionResource: URI;
 	readonly files?: readonly IFixtureFile[];
@@ -1287,11 +1100,6 @@ interface IRenderEditorOptions {
 	readonly selectedSection?: AICustomizationManagementSection;
 	readonly showPluginMarketplaces?: boolean;
 	readonly agentFinderPublicFeedEnabled?: boolean;
-	readonly copilotConnectorsEnabled?: boolean;
-	readonly copilotConnectors?: readonly ICopilotConnector[];
-	readonly copilotExtensionInventory?: IAgentExtensionInventory;
-	readonly copilotCanvases?: readonly ICanvasDefinition[];
-	readonly connectorConnectDelayMs?: number;
 	readonly marketplaceVisibilityEnabled?: boolean;
 	readonly curatedFeedsEnabled?: boolean;
 	readonly otherSourceEnabled?: boolean;
@@ -1299,11 +1107,9 @@ interface IRenderEditorOptions {
 	readonly customizationMarketplaceState?: 'ready' | 'empty' | 'error' | 'loading' | 'loadingMore' | 'partialLoading' | 'cachedRefresh';
 	readonly customizationMarketplaceInstallationState?: 'mixed' | 'missing' | 'error' | 'requiredPlugin';
 	readonly customizationMarketplaceDetailState?: 'missing' | 'error' | 'unavailable';
-	readonly useRealConnectorInstallService?: boolean;
 	readonly discoveryQuery?: string;
 	/** Adds catalog entries named `handy-commands` and "Chrome DevTools MCP". */
 	readonly searchSeparatorResources?: boolean;
-	readonly directConnectorName?: string;
 	readonly clearDiscoveryQuery?: boolean;
 	readonly selectDiscoveryResult?: boolean;
 	readonly customizationSearchQuery?: string;
@@ -1382,13 +1188,11 @@ async function renderEditor(ctx: ComponentFixtureContext, options: IRenderEditor
 	const discoverEnabled = marketplaceVisibilityEnabled;
 	const marketplaceResources = [
 		...(agentFinderPublicFeedEnabled ? customizationMarketplaceResources : []),
-		...(options.copilotConnectorsEnabled ? [copilotConnectorMarketplaceResource] : []),
 		...(options.searchSeparatorResources ? searchSeparatorMarketplaceResources : []),
 	];
 	const skillUIIntegrations = options.skillUIIntegrations ?? new Map();
 	const managementSections = options.managementSections ?? [
 		AICustomizationManagementSection.Plugins,
-		AICustomizationManagementSection.Canvases,
 		AICustomizationManagementSection.McpServers,
 		AICustomizationManagementSection.Skills,
 		AICustomizationManagementSection.Instructions,
@@ -1453,66 +1257,6 @@ async function renderEditor(ctx: ComponentFixtureContext, options: IRenderEditor
 		delayedReadFiles.add(pluginReadmeUri);
 	}
 	const promptFilesDidChangeEmitter = ctx.disposableStore.add(new Emitter<void>());
-	const connectorChangedEmitter = ctx.disposableStore.add(new Emitter<void>());
-	const connectorDisconnectedEmitter = ctx.disposableStore.add(new Emitter<string>());
-	let connectorConnectCalls = 0;
-	const copilotConnectorsService = createMockCopilotConnectorsService(options.copilotConnectorsEnabled ?? false, options.copilotConnectors, {
-		onDidChange: connectorChangedEmitter,
-		onDidDisconnect: connectorDisconnectedEmitter,
-		onConnect: async () => {
-			ctx.container.dataset.connectorConnectCalls = String(++connectorConnectCalls);
-			if (options.connectorConnectDelayMs) {
-				await timeout(options.connectorConnectDelayMs);
-			}
-		},
-	});
-	let copilotExtensionInventory = options.copilotExtensionInventory ?? { mode: 'disabled', extensions: [] };
-	const copilotExtensionsService = new class extends mock<ICopilotExtensionsService>() {
-		override async listExtensions(): Promise<IAgentExtensionInventory> {
-			return copilotExtensionInventory;
-		}
-		override async setExtensionEnabled(_sessionResource: URI, extensionId: string, enabled: boolean): Promise<void> {
-			copilotExtensionInventory = {
-				...copilotExtensionInventory,
-				extensions: copilotExtensionInventory.extensions.map(extension => extension.id === extensionId ? {
-					...extension,
-					status: enabled ? 'running' : 'disabled',
-				} : extension),
-			};
-		}
-	}();
-	const copilotCanvasDefinitions = options.copilotCanvases ?? [];
-	const copilotCanvasContext: ICanvasContext = {
-		owner: {
-			providerId: 'copilot',
-			session: options.sessionResource,
-			chat: URI.parse('ahp-chat:/fixture-chat'),
-		},
-		canvases: constObservable([]),
-		definitionProvider: {
-			onDidChangeDefinitions: Event.None,
-			async listCanvases() { return copilotCanvasDefinitions; },
-			async openCanvas(canvas, instanceId) {
-				ctx.container.dataset.openedCanvas = `${canvas.extensionId}:${canvas.canvasId}:${instanceId}`;
-			},
-		},
-	};
-	const canvasContextService = new class extends mock<ICanvasContextService>() {
-		override readonly contexts = constObservable(copilotCanvasDefinitions.length ? [copilotCanvasContext] : []);
-		override readonly onDidRemoveOwner = Event.None;
-		override isOwnerVisible() { return true; }
-		override getContext() { return copilotCanvasDefinitions.length ? copilotCanvasContext : undefined; }
-		override getFrontendSessionResource() { return options.sessionResource; }
-		override getEditorGroup() { return undefined; }
-	}();
-	const canvasService = new class extends mock<ICanvasService>() {
-		override readonly enabled = constObservable(true);
-		override readonly reopenableCanvases = constObservable([]);
-		override isOwnerPresentable() { return true; }
-		override async revealCanvas() { }
-		override async reopenCanvas() { }
-	}();
-	ctx.container.dataset.connectorConnectCalls = '0';
 	const createdFolders = new ResourceSet();
 	const migrationFileService = new class extends mock<IFileService>() {
 		override async readFile(resource: URI) {
@@ -1533,9 +1277,7 @@ async function renderEditor(ctx: ComponentFixtureContext, options: IRenderEditor
 	const browseHomeReady = new DeferredPromise<void>();
 	let marketplaceConfiguration: TestConfigurationService | undefined;
 	const customizationMarketplaceInstallChanged = ctx.disposableStore.add(new Emitter<void>());
-	const getFixtureInstallationTarget = (resource: ICustomizationMarketplaceResource): CustomizationMarketplaceInstallationTarget => resource.installation?.kind === 'copilotConnector'
-		? { kind: 'copilotConnector', name: resource.installation.name }
-		: resource.mediaType === CustomizationMarketplaceMediaType.Skill
+	const getFixtureInstallationTarget = (resource: ICustomizationMarketplaceResource): CustomizationMarketplaceInstallationTarget => resource.mediaType === CustomizationMarketplaceMediaType.Skill
 			? { kind: 'skill', uri: URI.file(`/workspace/.github/skills/${resource.identifier.split('/').pop()}/SKILL.md`) }
 			: resource.mediaType === CustomizationMarketplaceMediaType.McpServer
 				? { kind: 'mcp', id: 'mcp.config.ws0.remote-browser' }
@@ -1593,10 +1335,8 @@ async function renderEditor(ctx: ComponentFixtureContext, options: IRenderEditor
 			const configurationService = marketplaceConfiguration = new PolicyTestConfigurationService(options.policyConfiguration ?? {}, {
 				[ChatConfiguration.ChatCustomizationsStructuredPreviewEnabled]: true,
 				[ChatConfiguration.ChatCustomizationsMigrationEnabled]: true,
-				[CustomizationMarketplaceConfiguration.CopilotConnectorsEnabled]: options.copilotConnectorsEnabled ?? false,
 				'test.marketplace.other.enabled': options.otherSourceEnabled ?? false,
 				[CustomizationMarketplaceConfiguration.MarketplaceEnabled]: marketplaceVisibilityEnabled,
-				[CanvasesEnabledSettingId]: true,
 				[ChatConfiguration.PluginMarketplaces]: options.pluginMarketplaceMigration ? ['microsoft/vscode-team-kit'] : undefined,
 				...options.configuration,
 				[CustomizationMarketplaceConfiguration.AgentFinderPublicFeedEnabled]: agentFinderPublicFeedEnabled,
@@ -1635,9 +1375,6 @@ async function renderEditor(ctx: ComponentFixtureContext, options: IRenderEditor
 				override readonly sentiment = { hidden: false };
 				override readonly onDidChangeSentiment = Event.None;
 			}());
-			reg.defineInstance(ICopilotExtensionsService, copilotExtensionsService);
-			reg.defineInstance(ICanvasContextService, canvasContextService);
-			reg.defineInstance(ICanvasService, canvasService);
 			reg.defineInstance(ICustomizationMarketplaceService, new class extends mock<ICustomizationMarketplaceService>() {
 				override readonly sources = [
 					CustomizationMarketplaceSources.PluginMarketplaces,
@@ -1645,7 +1382,6 @@ async function renderEditor(ctx: ComponentFixtureContext, options: IRenderEditor
 					{ id: 'testSource', displayName: 'Marketplace 1', enablementSetting: CustomizationMarketplaceConfiguration.AgentFinderPublicFeedEnabled, requiresMarketplaceVisibility: true },
 					{ id: 'otherSource', displayName: 'Marketplace 2', enablementSetting: CustomizationMarketplaceConfiguration.AgentFinderPublicFeedEnabled, requiresMarketplaceVisibility: true },
 					{ id: 'additionalSource', displayName: 'Additional Feed', enablementSetting: 'test.marketplace.other.enabled', requiresMarketplaceVisibility: true },
-					CustomizationMarketplaceSources.CopilotConnectors,
 				];
 				override getBrowseSections(query: Pick<ICustomizationMarketplaceQuery, 'sourceIds'>, _token: CancellationToken, onProgress?: (progress: ICustomizationMarketplaceBrowseSectionsProgress) => void) {
 					if (!options.curatedFeedsEnabled || query.sourceIds && !query.sourceIds.includes('testSource')) {
@@ -1726,50 +1462,46 @@ async function renderEditor(ctx: ComponentFixtureContext, options: IRenderEditor
 					return response;
 				}
 			}());
-			if (options.useRealConnectorInstallService) {
-				reg.define(ICustomizationMarketplaceInstallService, CustomizationMarketplaceInstallService);
-			} else {
-				reg.defineInstance(ICustomizationMarketplaceInstallService, new class extends mock<ICustomizationMarketplaceInstallService>() {
-					override readonly onDidChange = customizationMarketplaceInstallChanged.event;
-					override readonly installations = observableFromEvent(customizationMarketplaceInstallChanged.event, getCustomizationMarketplaceInstallations);
-					override findInstallation(resource: ICustomizationMarketplaceResource) {
-						return getCustomizationMarketplaceInstallations().findByResource(resource);
+			reg.defineInstance(ICustomizationMarketplaceInstallService, new class extends mock<ICustomizationMarketplaceInstallService>() {
+				override readonly onDidChange = customizationMarketplaceInstallChanged.event;
+				override readonly installations = observableFromEvent(customizationMarketplaceInstallChanged.event, getCustomizationMarketplaceInstallations);
+				override findInstallation(resource: ICustomizationMarketplaceResource) {
+					return getCustomizationMarketplaceInstallations().findByResource(resource);
+				}
+				override getInstallState(resource: ICustomizationMarketplaceResource): CustomizationMarketplaceInstallState {
+					// The outgoing Discover view may read installation state while the visibility change disposes it.
+					assert(sourceEnabled() || (options.toggleMarketplaceVisibility === true && customizationMarketplaceQueryCount > 0), 'A disabled Marketplace fixture must not request installation state.');
+					return customizationMarketplaceInstallStates.get(getCustomizationMarketplaceResourceKey(resource)) ?? { kind: 'available' };
+				}
+				override async install(resource: ICustomizationMarketplaceResource): Promise<void> {
+					assert(sourceEnabled(), 'A fixture with no enabled sources must not install resources.');
+					if (options.customizationMarketplaceInstallationState === 'error') {
+						throw new Error('Choose a writable installation destination and try again.');
 					}
-					override getInstallState(resource: ICustomizationMarketplaceResource): CustomizationMarketplaceInstallState {
-						// The outgoing Discover view may read installation state while the visibility change disposes it.
-						assert(sourceEnabled() || (options.toggleMarketplaceVisibility === true && customizationMarketplaceQueryCount > 0), 'A disabled Marketplace fixture must not request installation state.');
-						return customizationMarketplaceInstallStates.get(getCustomizationMarketplaceResourceKey(resource)) ?? { kind: 'available' };
-					}
-					override async install(resource: ICustomizationMarketplaceResource): Promise<void> {
-						assert(sourceEnabled(), 'A fixture with no enabled sources must not install resources.');
-						if (options.customizationMarketplaceInstallationState === 'error') {
-							throw new Error('Choose a writable installation destination and try again.');
-						}
-						customizationMarketplaceInstallStates.set(getCustomizationMarketplaceResourceKey(resource), { kind: 'installing' });
-						customizationMarketplaceInstallChanged.fire();
-						await Promise.resolve();
-						customizationMarketplaceInstallStates.set(getCustomizationMarketplaceResourceKey(resource), { kind: 'installed', target: getFixtureInstallationTarget(resource) });
-						customizationMarketplaceInstallChanged.fire();
-					}
-					override async repair(resource: ICustomizationMarketplaceResource): Promise<void> {
-						assert(sourceEnabled(), 'A disabled Marketplace fixture must not repair resources.');
-						const target = getFixtureInstallationTarget(resource);
-						customizationMarketplaceInstallStates.set(getCustomizationMarketplaceResourceKey(resource), { kind: 'repairing', target });
-						customizationMarketplaceInstallChanged.fire();
-						await Promise.resolve();
-						customizationMarketplaceInstallStates.set(getCustomizationMarketplaceResourceKey(resource), { kind: 'installed', target });
-						customizationMarketplaceInstallChanged.fire();
-					}
-					override async uninstall(resource: ICustomizationMarketplaceResource): Promise<void> {
-						assert(sourceEnabled(), 'A disabled Marketplace fixture must not uninstall resources.');
-						customizationMarketplaceInstallStates.set(getCustomizationMarketplaceResourceKey(resource), { kind: 'uninstalling', target: getFixtureInstallationTarget(resource) });
-						customizationMarketplaceInstallChanged.fire();
-						await Promise.resolve();
-						customizationMarketplaceInstallStates.set(getCustomizationMarketplaceResourceKey(resource), { kind: 'available' });
-						customizationMarketplaceInstallChanged.fire();
-					}
-				}());
-			}
+					customizationMarketplaceInstallStates.set(getCustomizationMarketplaceResourceKey(resource), { kind: 'installing' });
+					customizationMarketplaceInstallChanged.fire();
+					await Promise.resolve();
+					customizationMarketplaceInstallStates.set(getCustomizationMarketplaceResourceKey(resource), { kind: 'installed', target: getFixtureInstallationTarget(resource) });
+					customizationMarketplaceInstallChanged.fire();
+				}
+				override async repair(resource: ICustomizationMarketplaceResource): Promise<void> {
+					assert(sourceEnabled(), 'A disabled Marketplace fixture must not repair resources.');
+					const target = getFixtureInstallationTarget(resource);
+					customizationMarketplaceInstallStates.set(getCustomizationMarketplaceResourceKey(resource), { kind: 'repairing', target });
+					customizationMarketplaceInstallChanged.fire();
+					await Promise.resolve();
+					customizationMarketplaceInstallStates.set(getCustomizationMarketplaceResourceKey(resource), { kind: 'installed', target });
+					customizationMarketplaceInstallChanged.fire();
+				}
+				override async uninstall(resource: ICustomizationMarketplaceResource): Promise<void> {
+					assert(sourceEnabled(), 'A disabled Marketplace fixture must not uninstall resources.');
+					customizationMarketplaceInstallStates.set(getCustomizationMarketplaceResourceKey(resource), { kind: 'uninstalling', target: getFixtureInstallationTarget(resource) });
+					customizationMarketplaceInstallChanged.fire();
+					await Promise.resolve();
+					customizationMarketplaceInstallStates.set(getCustomizationMarketplaceResourceKey(resource), { kind: 'available' });
+					customizationMarketplaceInstallChanged.fire();
+				}
+			}());
 			if (options.migrationActivity) {
 				const storageService = ctx.disposableStore.add(new InMemoryStorageService());
 				storageService.store('chat.customizationMigration.activity.profile.agent-host-copilotcli', {
@@ -1923,9 +1655,6 @@ async function renderEditor(ctx: ComponentFixtureContext, options: IRenderEditor
 				configurationService,
 				new FixtureConfigurationResolverService(),
 				mcpService,
-				new class extends mock<IMcpCopilotGlobalConfigurationService>() {
-					override async getConfigurationResource() { return undefined; }
-				}(),
 				new class extends mock<IWorkspaceContextService>() {
 					override getWorkspace(): IWorkspace { return testIWorkspace({ id: 'test', folders: [] }); }
 				}(),
@@ -2184,7 +1913,6 @@ async function renderEditor(ctx: ComponentFixtureContext, options: IRenderEditor
 			}());
 			reg.define(IMarkdownRendererService, MarkdownRendererService);
 			reg.defineInstance(IWebviewService, new class extends mock<IWebviewService>() { }());
-			reg.defineInstance(ICopilotConnectorsService, copilotConnectorsService);
 			reg.defineInstance(IMcpWorkbenchService, new class extends mock<IMcpWorkbenchService>() {
 				override readonly onChange = Event.None;
 				override readonly onReset = Event.None;
@@ -2257,13 +1985,6 @@ async function renderEditor(ctx: ComponentFixtureContext, options: IRenderEditor
 
 	modelServiceRef.value = instantiationService.get(IModelService);
 	languageServiceRef.value = instantiationService.get(ILanguageService);
-	if (options.useRealConnectorInstallService) {
-		const installService = instantiationService.get(ICustomizationMarketplaceInstallService);
-		if (!(installService instanceof CustomizationMarketplaceInstallService)) {
-			throw new Error('The connector fixture must use the real Marketplace install service.');
-		}
-		ctx.disposableStore.add(installService);
-	}
 	if (options.pluginReadmeContent !== undefined) {
 		instantiationService.get(IMarkdownRendererService).setDefaultCodeBlockRenderer({
 			async renderCodeBlock(_languageAlias, value) {
@@ -2306,25 +2027,6 @@ async function renderEditor(ctx: ComponentFixtureContext, options: IRenderEditor
 	}
 	if (options.curatedFeedsEnabled || options.clearDiscoveryQuery) {
 		await browseHomeReady.p;
-	}
-	const expectedCopilotRows = options.selectedSection === AICustomizationManagementSection.Canvases
-		? options.copilotCanvases?.length ?? 0
-		: 0;
-	if (expectedCopilotRows > 0) {
-		await waitForFixtureCondition(
-			() => ctx.container.querySelector('.copilot-customizations-widget .copilot-customization-tree-item') !== null,
-			'Copilot customization rows did not finish rendering.',
-		);
-	}
-	if (options.selectedSection === AICustomizationManagementSection.Canvases) {
-		const create = ctx.container.querySelector<HTMLElement>('[aria-label="Create a Canvas"]');
-		const browse = ctx.container.querySelector<HTMLElement>('[aria-label="Browse Canvas Extensions"]');
-		assert(create !== null && create.style.display !== 'none', 'Canvases must render its Create a Canvas action.');
-		assert(browse !== null, 'Canvases must render its Browse action.');
-		assert(
-			browse.style.display === (marketplaceVisibilityEnabled ? '' : 'none'),
-			`Canvases Browse visibility must follow Marketplace availability; received "${browse.style.display}".`,
-		);
 	}
 	assert(!ctx.container.querySelector<HTMLButtonElement>('.sidebar-home-button')?.title, 'Home button must not duplicate its managed hover with a native tooltip.');
 	if (options.selectedSection === AICustomizationManagementSection.McpServers && options.marketplaceVisibilityEnabled === false) {
@@ -2396,15 +2098,6 @@ async function renderEditor(ctx: ComponentFixtureContext, options: IRenderEditor
 			const expectedOrder = curatedMarketplaceSections.flatMap(section => [section.title, ...section.items.map(item => item.displayName)]);
 			assert(actualOrder.join('\n') === expectedOrder.join('\n'), 'Discover must preserve the saved feed section and item order.');
 			assert(renderedSections[0]?.classList.contains('featured') && renderedSections.slice(1).every(section => !section.classList.contains('featured')), 'Curated feeds must retain the existing Browse card styling.');
-			if (options.copilotConnectorsEnabled) {
-				const connectorSection = renderedSections[curatedMarketplaceSections.length];
-				assert(
-					connectorSection?.querySelector('.customization-discovery-section-title')?.textContent === 'Copilot Connectors'
-					&& connectorSection.querySelector('.customization-discovery-card-name')?.textContent === 'Work IQ Mail'
-					&& connectorSection.querySelector<HTMLButtonElement>('.customization-discovery-show-all')?.ariaLabel === 'View all customizations from Copilot Connectors',
-					'Curated Browse must append the Copilot Connectors source shelf with its View All action.',
-				);
-			}
 		}
 		const header = ctx.container.querySelector<HTMLElement>('.customization-discovery-header');
 		const searchRow = ctx.container.querySelector<HTMLElement>('.customization-discovery-search-row');
@@ -2429,10 +2122,6 @@ async function renderEditor(ctx: ComponentFixtureContext, options: IRenderEditor
 			'Discover browse content must use the expected responsive width.',
 		);
 		assert(!browseScrollHost || browseScrollHost.scrollWidth <= browseScrollHost.clientWidth, 'Discover browse must not overflow horizontally.');
-	}
-
-	if (options.directConnectorName) {
-		assert(await editor.showCopilotConnectorDetail(options.directConnectorName) === CopilotConnectorDetailOpenResult.Opened, `Connector ${options.directConnectorName} must open directly.`);
 	}
 
 	if (options.toggleMarketplaceVisibility) {
@@ -2501,7 +2190,7 @@ async function renderEditor(ctx: ComponentFixtureContext, options: IRenderEditor
 			.filter(row => row.querySelector('.customization-discovery-result-actions .monaco-button')?.textContent === 'Install');
 		assert(availableRows.every(row => {
 			const detail = row.querySelector('.customization-discovery-result-detail')?.textContent;
-			return detail?.includes('Marketplace 1') || detail?.includes('Marketplace 2') || detail?.includes('Copilot Connectors');
+			return detail?.includes('Marketplace 1') || detail?.includes('Marketplace 2');
 		}), 'Marketplace results must show their source name.');
 		const availablePrimaryAction = availableRows[0]?.querySelector<HTMLButtonElement>(':scope > .customization-discovery-result-primary');
 		if (availableRows[0] && availablePrimaryAction) {
@@ -2926,7 +2615,6 @@ async function renderMcpBrowseMode(ctx: ComponentFixtureContext): Promise<void> 
 			reg.defineInstance(IMcpGalleryManifestService, createMockMcpGalleryManifestService());
 			reg.defineInstance(ICustomizationMarketplaceInstallService, createEmptyCustomizationMarketplaceInstallService());
 			reg.defineInstance(ICustomizationMarketplaceService, createEmptyCustomizationMarketplaceService());
-			reg.defineInstance(ICopilotConnectorsService, createMockCopilotConnectorsService(false));
 			reg.defineInstance(IMcpWorkbenchService, new class extends mock<IMcpWorkbenchService>() {
 				override readonly onChange = Event.None;
 				override readonly onReset = Event.None;
@@ -3230,7 +2918,6 @@ function renderMcpDisabled(ctx: ComponentFixtureContext, byPolicy: boolean): voi
 			reg.defineInstance(ICustomizationMarketplaceInstallService, createEmptyCustomizationMarketplaceInstallService());
 			reg.defineInstance(ICustomizationMarketplaceService, createEmptyCustomizationMarketplaceService());
 			reg.defineInstance(IConfigurationService, createDisabledConfigService(mcpAccessConfig, McpAccessValue.None, byPolicy));
-			reg.defineInstance(ICopilotConnectorsService, createMockCopilotConnectorsService(false));
 			reg.defineInstance(IMcpWorkbenchService, new class extends mock<IMcpWorkbenchService>() {
 				override readonly onChange = Event.None;
 				override readonly onReset = Event.None;
@@ -3580,136 +3267,7 @@ function makeMarketplacePluginItem(name: string, description: string): IAgentPlu
 
 const localSessionResource = LocalChatSessionUri.getNewSessionUri();
 const agentHostCopilotSessionResource = URI.from({ scheme: 'agent-host-copilotcli', path: '/fixture-session' });
-const fixtureCopilotExtensionInventory: IAgentExtensionInventory = {
-	mode: 'load_and_augment',
-	extensions: [
-		{
-			id: 'user:token-tracker',
-			name: 'token-tracker',
-			resource: URI.file('/home/dev/.copilot/extensions/token-tracker/extension.mjs'),
-			source: 'user',
-			status: 'running',
-		},
-		{
-			id: 'user:scratchpad',
-			name: 'scratchpad',
-			resource: URI.file('/home/dev/.copilot/extensions/scratchpad/extension.mjs'),
-			source: 'user',
-			status: 'running',
-		},
-		{
-			id: 'user:old-notes',
-			name: 'old-notes',
-			resource: URI.file('/home/dev/.copilot/extensions/old-notes/extension.mjs'),
-			source: 'user',
-			status: 'disabled',
-		},
-		{
-			id: 'project:pr-tools',
-			name: 'pr-tools',
-			source: 'project',
-			status: 'running',
-		},
-		{
-			id: 'plugin:circleci:artifact-explorer',
-			name: 'artifact-explorer',
-			resource: URI.file('/workspace/.copilot/plugins/circleci/extensions/artifact-explorer/extension.mjs'),
-			source: 'plugin',
-			status: 'running',
-			pluginName: 'CircleCI',
-		},
-		{
-			id: 'plugin:azure-tools:resource-map',
-			name: 'resource-map',
-			resource: URI.file('/workspace/.copilot/plugins/azure-tools/extensions/resource-map/extension.mjs'),
-			source: 'plugin',
-			status: 'disabled',
-			pluginName: 'azure-tools',
-		},
-		{
-			id: 'plugin:microsoft-foundry:microsoft-foundry',
-			name: 'microsoft-foundry',
-			resource: URI.file('/workspace/.copilot/plugins/microsoft-foundry/extensions/microsoft-foundry/extension.mjs'),
-			source: 'plugin',
-			status: 'running',
-			pluginName: 'microsoft-foundry',
-		},
-	],
-};
-const fixtureCopilotCanvases: readonly ICanvasDefinition[] = [
-	{
-		canvasId: 'token-usage',
-		extensionId: 'user:token-tracker',
-		extensionSource: 'user',
-		extensionName: 'token-tracker',
-		displayName: 'Token Usage',
-		description: 'Track model token usage across the turns in this chat.',
-		requiresInput: false,
-	},
-	{
-		canvasId: 'scratchpad',
-		extensionId: 'user:scratchpad',
-		extensionSource: 'user',
-		extensionName: 'scratchpad',
-		displayName: 'Scratchpad',
-		description: 'A shared notes surface that you and Copilot can both edit.',
-		requiresInput: false,
-	},
-	{
-		canvasId: 'diagram',
-		extensionId: 'user:scratchpad',
-		extensionSource: 'user',
-		extensionName: 'scratchpad',
-		displayName: 'Diagram Sketch',
-		description: 'Sketch architecture diagrams that Copilot can read and update.',
-		requiresInput: false,
-	},
-	{
-		canvasId: 'notes',
-		extensionId: 'user:old-notes',
-		extensionSource: 'user',
-		extensionName: 'old-notes',
-		displayName: 'old-notes',
-		description: 'Legacy notes canvas.',
-		requiresInput: false,
-	},
-	{
-		canvasId: 'review',
-		extensionId: 'project:pr-tools',
-		extensionSource: 'project',
-		extensionName: 'pr-tools',
-		displayName: 'PR Review Board',
-		description: 'Review open pull requests side by side with their checks.',
-		requiresInput: false,
-	},
-	{
-		canvasId: 'release-notes',
-		extensionId: 'project:pr-tools',
-		extensionSource: 'project',
-		extensionName: 'pr-tools',
-		displayName: 'Release Notes Draft',
-		description: 'Draft release notes from pull requests merged since the last tag.',
-		requiresInput: false,
-	},
-	{
-		canvasId: 'artifact-explorer',
-		extensionId: 'plugin:circleci:artifact-explorer',
-		extensionSource: 'plugin',
-		extensionName: 'Artifact Explorer',
-		displayName: 'Artifact Explorer',
-		description: 'Browse workflow artifacts and preview static sites.',
-		requiresInput: false,
-	},
-	{
-		canvasId: 'resource-map',
-		extensionId: 'plugin:azure-tools:resource-map',
-		extensionSource: 'plugin',
-		extensionName: 'Resource Map',
-		displayName: 'Resource Map',
-		description: 'Visualize Azure resources.',
-		requiresInput: false,
-	},
-];
+
 
 async function renderCodexSkillMissingDescriptionHover(ctx: ComponentFixtureContext, isSessionsWindow: boolean): Promise<void> {
 	const skill: IFixtureFile = {
@@ -3780,31 +3338,6 @@ export default defineThemedFixtureGroup({ path: 'chat/aiCustomizations/' }, {
 		labels: { kind: 'screenshot', blocksCi: false },
 		expectedVisualDescriptions: ['Narrow Discover uses one browse-card column with right-aligned actions, the same horizontal inset as Plugins, a toolbar filter, and no horizontal overflow. Featured cards retain their subtle recessed surface and two-line text hierarchy.'],
 		render: ctx => renderEditor(ctx, { sessionResource: localSessionResource, marketplaceVisibilityEnabled: true, width: 550, height: 500, expectedDiscoveryContentWidth: 310 }),
-	}),
-
-	CanvasesTab: defineComponentFixture({
-		labels: { kind: 'screenshot', blocksCi: false },
-		expectedVisualDescriptions: ['Canvases reuses the shared Tools content container, including its recessed panel background, border, padding, title/search alignment, and scope-group styling. Workspace appears before User. Each scope lists Canvas extension and plugin parent rows with their Canvases nested beneath; plugin parents follow the user\'s own extensions under User and link "Plugin: name", while other parents show "Extension: name". Enablement switches and source actions appear only on parent rows, including the microsoft-foundry plugin, which reports no Canvases. Canvas child rows show only their names, and Workspace-provided Canvas extensions remain read-only.'],
-		render: ctx => renderEditor(ctx, {
-			sessionResource: agentHostCopilotSessionResource,
-			selectedSection: AICustomizationManagementSection.Canvases,
-			marketplaceVisibilityEnabled: true,
-			copilotExtensionInventory: fixtureCopilotExtensionInventory,
-			copilotCanvases: fixtureCopilotCanvases,
-			height: 1000,
-		}),
-	}),
-
-	CanvasesTabWithoutBrowse: defineComponentFixture({
-		labels: { kind: 'screenshot', blocksCi: false },
-		expectedVisualDescriptions: ['Canvases keeps the Create a Canvas action plus the same title, documentation, search, and source-group tree layout when customization marketplace discovery is unavailable, without showing the Browse action.'],
-		render: ctx => renderEditor(ctx, {
-			sessionResource: agentHostCopilotSessionResource,
-			selectedSection: AICustomizationManagementSection.Canvases,
-			marketplaceVisibilityEnabled: false,
-			copilotExtensionInventory: fixtureCopilotExtensionInventory,
-			copilotCanvases: fixtureCopilotCanvases,
-		}),
 	}),
 
 	// Full editor with Local (VS Code) harness — all sections visible, harness dropdown,
@@ -3996,50 +3529,6 @@ export default defineThemedFixtureGroup({ path: 'chat/aiCustomizations/' }, {
 				target: 'com.contoso/notes',
 				choices: [{ choiceId: 'operation', transport: 'http', endpointSummary: 'https://mcp.contoso.com/notes', configurationFields: ['tools', 'type', 'url'], values: [], secrets: [] }],
 			},
-		}),
-	}),
-
-	McpServersCopilotConnectors: defineComponentFixture({
-		labels: { kind: 'screenshot' },
-		expectedVisualDescriptions: ['The MCP Servers tree includes the connected Work IQ Mail MCP server with its catalog icon, Connector source, and row actions. Disconnected and unavailable connectors are not shown.'],
-		render: async ctx => {
-			await renderEditor(ctx, {
-				sessionResource: localSessionResource,
-				selectedSection: AICustomizationManagementSection.McpServers,
-				copilotConnectorsEnabled: true,
-				mcpSearchQuery: 'workiq',
-			});
-			const icon = ctx.container.querySelector<HTMLImageElement>('.mcp-server-item .mcp-server-icon img');
-			assert(icon !== null, 'The connected Connector row must render its catalog icon.');
-			await icon.decode();
-		},
-	}),
-
-	McpServersCopilotConnectorsEmpty: defineComponentFixture({
-		labels: { kind: 'screenshot' },
-		expectedVisualDescriptions: ['When no connectors are connected, the MCP Servers page keeps the source-grouped tree without an empty Connector section.'],
-		render: ctx => renderEditor(ctx, {
-			sessionResource: localSessionResource,
-			selectedSection: AICustomizationManagementSection.McpServers,
-			copilotConnectorsEnabled: true,
-			copilotConnectors: [],
-		}),
-	}),
-
-	McpServersReconciledConnectors: defineComponentFixture({
-		labels: { kind: 'screenshot', blocksCi: false },
-		expectedVisualDescriptions: ['The Plugins group contains one Kusto row and one Microsoft Learn Docs row, each with its Connector provenance and Sign In action. No opaque github-copilot-connector rows or Built-In group appear.'],
-		render: ctx => renderEditor(ctx, {
-			sessionResource: localSessionResource,
-			isSessionsWindow: true,
-			selectedSection: AICustomizationManagementSection.McpServers,
-			copilotConnectorsEnabled: true,
-			copilotConnectors: reconciledCopilotConnectors,
-			marketplaceVisibilityEnabled: true,
-			activeSessionMcpServers: reconciledConnectorMcpServers,
-			mcpWorkbenchServers: [],
-			mcpRuntimeServers: [],
-			height: 460,
 		}),
 	}),
 
@@ -4797,17 +4286,6 @@ export default defineThemedFixtureGroup({ path: 'chat/aiCustomizations/' }, {
 		}),
 	}),
 
-	OverviewWithConnectorsEnabled: defineComponentFixture({
-		labels: { kind: 'screenshot', blocksCi: false },
-		expectedVisualDescriptions: ['Overview remains visible when Copilot connectors are enabled but Marketplace is off.'],
-		render: ctx => renderEditor(ctx, {
-			sessionResource: localSessionResource,
-			marketplaceVisibilityEnabled: false,
-			agentFinderPublicFeedEnabled: false,
-			copilotConnectorsEnabled: true,
-		}),
-	}),
-
 	OverviewWithMarketplaceDisabled: defineComponentFixture({
 		labels: { kind: 'screenshot' },
 		expectedVisualDescriptions: ['The original Overview remains available when Marketplace visibility is off, even though the GitHub Feed is enabled by default.'],
@@ -4858,13 +4336,12 @@ export default defineThemedFixtureGroup({ path: 'chat/aiCustomizations/' }, {
 	BrowseCuratedFeeds: defineComponentFixture({
 		labels: { kind: 'screenshot', blocksCi: false },
 		expectedVisualDescriptions: [
-			'Browse leads with the three GitHub editorial sections in feed order, followed by a Copilot Connectors shelf with four or fewer items and a View All action. Editor\'s picks retains the existing featured-section treatment, and the remaining sections use the existing two-column card grid.',
+			'Browse leads with the three GitHub editorial sections in feed order. Editor\'s picks retains the existing featured-section treatment, and the remaining sections use the existing two-column card grid.',
 		],
 		render: ctx => renderEditor(ctx, {
 			sessionResource: agentHostCopilotSessionResource,
 			marketplaceVisibilityEnabled: true,
 			curatedFeedsEnabled: true,
-			copilotConnectorsEnabled: true,
 			width: 1200,
 			height: 760,
 		}),
@@ -4939,52 +4416,6 @@ export default defineThemedFixtureGroup({ path: 'chat/aiCustomizations/' }, {
 			discoveryQuery: 'correctness',
 			selectDiscoveryResult: true,
 		}),
-	}),
-
-	DiscoverCopilotConnector: defineComponentFixture({
-		labels: { kind: 'screenshot' },
-		additionalThemes: ['darkHighContrast', 'lightHighContrast'],
-		expectedVisualDescriptions: ['Discover shows Work IQ Mail as an available MCP resource from Copilot Connectors with a Connect action.'],
-		render: ctx => renderEditor(ctx, {
-			sessionResource: localSessionResource,
-			copilotConnectorsEnabled: true,
-			marketplaceVisibilityEnabled: true,
-			discoveryQuery: 'Work IQ Mail',
-		}),
-	}),
-
-	DiscoverCopilotConnectorDetail: defineComponentFixture({
-		labels: { kind: 'screenshot' },
-		expectedVisualDescriptions: ['Activating the WorkIQ recommendation opens Work IQ Mail directly in its in-product connector detail with Back, the connector identity and image, a Connect action, and its catalog metadata.'],
-		render: ctx => renderEditor(ctx, {
-			sessionResource: localSessionResource,
-			copilotConnectorsEnabled: true,
-			copilotConnectors: fixtureCopilotConnectors.map(connector => connector.name === 'workiq-mail' ? { ...connector, connectionStatus: 'not_connected' } : connector),
-			marketplaceVisibilityEnabled: true,
-			directConnectorName: 'workiq-mail',
-		}),
-	}),
-
-	DiscoverPendingCopilotConnector: defineComponentFixture({
-		labels: { kind: 'screenshot', blocksCi: false },
-		expectedVisualDescriptions: ['A pending Copilot Connector remains actionable with a Connect button so interrupted authorization can be retried.'],
-		render: ctx => renderEditor(ctx, {
-			sessionResource: localSessionResource,
-			copilotConnectorsEnabled: true,
-			copilotConnectors: [{ ...fixtureCopilotConnectors[0], connectionStatus: 'pending' }],
-			connectorConnectDelayMs: 2500,
-			useRealConnectorInstallService: true,
-			marketplaceVisibilityEnabled: true,
-			discoveryQuery: 'Work IQ Mail',
-			selectDiscoveryResult: true,
-		}),
-	}),
-
-	PendingConnectorRetry: defineComponentFixture({
-		labels: { kind: 'screenshot', blocksCi: false },
-		virtualTime: { enabled: false },
-		expectedVisualDescriptions: ['The connector detail presents a pending connection with a Try Again action so authorization can be retried.'],
-		render: renderPendingConnectorDetail,
 	}),
 
 	DiscoverAvailableSearchResultNarrow: defineComponentFixture({
@@ -5366,34 +4797,6 @@ export default defineThemedFixtureGroup({ path: 'chat/aiCustomizations/' }, {
 		}),
 	}),
 
-	ConnectorDetail: defineComponentFixture({
-		labels: { kind: 'screenshot' },
-		expectedVisualDescriptions: ['The Work IQ Mail connector detail shows connection controls, metadata, contained MCP servers, and external information instead of a raw MCP configuration.'],
-		render: ctx => renderEditor(ctx, {
-			sessionResource: localSessionResource,
-			selectedSection: AICustomizationManagementSection.McpServers,
-			copilotConnectorsEnabled: true,
-			mcpSearchQuery: 'workiq',
-			openFirstItem: true,
-			openItemLabel: 'Work IQ Mail',
-		}),
-	}),
-
-	ConnectorDetailNarrow: defineComponentFixture({
-		labels: { kind: 'screenshot' },
-		expectedVisualDescriptions: ['The connector name and connection action remain within the detail header at a narrow width, with the homepage link in the Details table.'],
-		render: ctx => renderEditor(ctx, {
-			sessionResource: localSessionResource,
-			selectedSection: AICustomizationManagementSection.McpServers,
-			copilotConnectorsEnabled: true,
-			mcpSearchQuery: 'workiq',
-			openFirstItem: true,
-			openItemLabel: 'workiq-mail-mcp',
-			width: 550,
-			height: 500,
-		}),
-	}),
-
 	// Plugin detail view — same alignment check for the detail back button.
 	PluginDetail: defineComponentFixture({
 		labels: { kind: 'screenshot', blocksCi: false },
@@ -5439,22 +4842,6 @@ export default defineThemedFixtureGroup({ path: 'chat/aiCustomizations/' }, {
 			editableConfiguration: {
 				config: { type: McpServerType.LOCAL, command: 'npx', args: ['-y', '@modelcontextprotocol/server-github'], env: { GITHUB_PERSONAL_ACCESS_TOKEN: '${GITHUB_TOKEN}', GITHUB_HOST: 'github.com' } },
 				format: McpResourceFormat.WorkspaceRoot,
-				save: async () => { },
-			},
-		}),
-	}),
-
-	// Configuration form for a server from the Copilot CLI's mcp-config.json, which has no environment file.
-	EmbeddedMcpDetailCopilotGlobalForm: defineComponentFixture({
-		labels: { kind: 'screenshot', blocksCi: false },
-		additionalThemes: ['light2026'],
-		render: ctx => renderEmbeddedMcpDetail(ctx, makeLocalMcpServer('local-memory', 'local-memory', LocalMcpServerScope.User), {
-			width: 560,
-			height: 760,
-			source: { uri: URI.file('/Users/me/.copilot/mcp-config.json') },
-			editableConfiguration: {
-				config: { type: McpServerType.LOCAL, command: 'npx', args: ['-y', '@modelcontextprotocol/server-memory'], env: { MEMORY_FILE_PATH: '/Users/me/.copilot/memory.json' } },
-				format: McpResourceFormat.CopilotGlobal,
 				save: async () => { },
 			},
 		}),

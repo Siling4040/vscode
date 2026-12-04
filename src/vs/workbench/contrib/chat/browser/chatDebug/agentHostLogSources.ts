@@ -3,8 +3,6 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { VSBuffer, type VSBufferReadableStream } from '../../../../../base/common/buffer.js';
-import { CancellationTokenSource } from '../../../../../base/common/cancellation.js';
 import { joinPath } from '../../../../../base/common/resources.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { isAhpLogFileFor } from '../../../../../platform/agentHost/common/ahpJsonlLogger.js';
@@ -13,8 +11,6 @@ import { findRemoteAgentHostSessionTypeAuthority, isRemoteAgentHostSessionType }
 import { localize } from '../../../../../nls.js';
 import { agentHostAuthority, toAgentHostUri } from '../../../../../platform/agentHost/common/agentHostUri.js';
 import { IAgentConnection, IAgentHostService } from '../../../../../platform/agentHost/common/agentService.js';
-import { AgentHostClientConnectionKind } from '../../../../../platform/agentHost/common/agentHostTelemetry.js';
-import { MISSION_CONTROL_AHP_LOG_ID } from '../../../../../platform/agentHost/common/missionControlEnvironment.js';
 import { readAgentHostAhpLogDirectory } from '../../../../../platform/agentHost/common/meta/agentHostDebugLogsMeta.js';
 import { AGENT_HOST_LOG_OUTPUT_CHANNEL_ID, IRemoteAgentHostConnectionInfo, IRemoteAgentHostService, remoteAgentHostLogOutputChannelId } from '../../../../../platform/agentHost/common/remoteAgentHostService.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
@@ -24,40 +20,21 @@ import { ILogService } from '../../../../../platform/log/common/log.js';
 import { IProductService } from '../../../../../platform/product/common/productService.js';
 import { ITextModelService } from '../../../../../editor/common/services/resolverService.js';
 import { IOutputService } from '../../../../services/output/common/output.js';
-import { ICopilotHomeService } from '../../../../services/environment/common/copilotHomeService.js';
-import { buildLocalCopilotLogsUri, buildRemoteCopilotLogsUri, getCopilotCliSessionRawId, resolveEventsUri } from '../copilotCliEventsUri.js';
 
 /** Output channel ID for the current window's renderer log. */
 const WINDOW_LOG_CHANNEL_ID = 'rendererLog';
 /** Output channel ID for the shared process compound log. */
 const SHARED_PROCESS_LOG_CHANNEL_ID = 'shared';
-/** Bound the best-effort scan of Copilot SDK process logs. */
-export const MAX_COPILOT_LOG_SCAN_FILES = 10;
-export const MAX_COPILOT_LOG_SCAN_FILE_SIZE = 1024 * 1024 * 1024;
-const MAX_COPILOT_LOG_VIEW_FILE_SIZE = 10 * 1024 * 1024;
 /** Default cap for the amount of text loaded into the inline raw-log viewer. */
 export const DEFAULT_RAW_LOG_VIEW_CAP_BYTES = 2 * 1024 * 1024;
-
-/**
- * A selected Copilot process log that can be read lazily.
- */
-export interface ICopilotLogFile {
-	readonly path: string;
-	readonly resource: URI;
-	readonly size: number;
-}
 
 /**
  * Discriminates the kind of agent-host log a {@link IAgentHostLogSource}
  * points at, so the viewer can pick the appropriate reader and syntax.
  */
 export const enum AgentHostLogSourceKind {
-	/** The Copilot CLI `events.jsonl` model/conversation stream. */
-	Events = 'events',
 	/** The AHP JSON-RPC wire log, owned by the window or Mission Control host. */
 	WireLog = 'wire',
-	/** The Copilot SDK process logs under `<COPILOT_HOME>/logs`. */
-	CliLog = 'cliLog',
 	/** A VS Code output channel (agent host process, renderer, shared). */
 	ProcessChannel = 'processChannel',
 	/** The remote machine's `agenthost.log`, downloaded on demand. */
@@ -78,15 +55,12 @@ export interface IAgentHostLogSource {
 	readonly resource?: URI;
 	/** Output channel id for channel-backed sources. */
 	readonly channelId?: string;
-	/** Copilot logs directory + session id, for the lazy session-matched CLI log read. */
-	readonly cliLogs?: { readonly dir: URI; readonly rawSessionId: string };
 	/** Remote connection for lazily downloading `agenthost.log`. */
 	readonly remoteConnection?: IRemoteAgentHostConnectionInfo;
 }
 
 /** Bag of services required to enumerate and read agent-host log sources. */
 export interface IAgentHostLogSourceServices {
-	readonly copilotHomeService: ICopilotHomeService;
 	readonly agentHostService: IAgentHostService;
 	readonly agentHostConnectionsService: IAgentHostConnectionsService;
 	readonly remoteAgentHostService: IRemoteAgentHostService;
@@ -142,36 +116,16 @@ export async function enumerateAgentHostLogSources(
 		return [];
 	}
 
-	const { copilotHomeService, agentHostService, agentHostConnectionsService, remoteAgentHostService, outputService, fileService, environmentService } = services;
-	const copilotHome = copilotHomeService.home;
+	const { agentHostService, agentHostConnectionsService, remoteAgentHostService, outputService, fileService, environmentService } = services;
 	const isLocal = sessionResource.scheme.startsWith(LOCAL_AGENT_HOST_SCHEME_PREFIX);
 	const remoteConnection = isLocal ? undefined : getRemoteConnectionForSession(sessionResource, remoteAgentHostService.connections);
 	const remoteAddress = isLocal ? undefined : agentHostConnectionsService.resolveSessionResourceIdentity(sessionResource)?.connectionAddress ?? remoteConnection?.address;
 
 	const sources: IAgentHostLogSource[] = [];
 
-	// 1. events.jsonl (model/conversation stream)
-	const eventsResult = resolveEventsUri(
-		sessionResource,
-		copilotHome,
-		authority => remoteAgentHostService.connections.find(c => agentHostAuthority(c.address) === authority),
-	);
-	if (eventsResult.kind === 'ok') {
-		sources.push({
-			id: 'events',
-			label: localize('agentHostLogs.events', "Session Events (events.jsonl)"),
-			kind: AgentHostLogSourceKind.Events,
-			isRemote: !isLocal,
-			resource: eventsResult.resource,
-		});
-	}
-
 	// 2. Existing AHP wire log(s). The setting controls logger creation, not whether historical files remain discoverable.
-	const connection = remoteAddress ? remoteAgentHostService.getConnection(remoteAddress) : undefined;
-	const hostWireDirectory = connection?.clientConnectionKind === AgentHostClientConnectionKind.MissionControl
-		? getAgentHostWireLogDirectory(connection) : undefined;
-	const ahpLogId = hostWireDirectory ? MISSION_CONTROL_AHP_LOG_ID : isLocal ? agentHostService.clientId : remoteAddress;
-	const wireFiles = await listAgentHostWireLogFiles(fileService, hostWireDirectory ?? joinPath(environmentService.logsHome, 'ahp'), ahpLogId, services.logService);
+	const ahpLogId = isLocal ? agentHostService.clientId : remoteAddress;
+	const wireFiles = await listAgentHostWireLogFiles(fileService, joinPath(environmentService.logsHome, 'ahp'), ahpLogId, services.logService);
 	wireFiles.forEach((file, index) => {
 		sources.push({
 			id: `wire:${file.resource.toString()}`,
@@ -217,23 +171,6 @@ export async function enumerateAgentHostLogSources(
 		});
 	}
 
-	// 5. Copilot SDK process logs (<COPILOT_HOME>/logs), matched lazily by session id with a newest-log fallback.
-	const rawSessionId = getCopilotCliSessionRawId(sessionResource);
-	if (rawSessionId) {
-		const copilotLogsDir = isLocal
-			? buildLocalCopilotLogsUri(copilotHome)
-			: remoteConnection ? buildRemoteCopilotLogsUri(remoteConnection) : undefined;
-		if (copilotLogsDir) {
-			sources.push({
-				id: 'cliLog',
-				label: localize('agentHostLogs.cliLog', "Copilot Logs"),
-				kind: AgentHostLogSourceKind.CliLog,
-				isRemote: !isLocal,
-				cliLogs: { dir: copilotLogsDir, rawSessionId },
-			});
-		}
-	}
-
 	return sources;
 }
 
@@ -247,10 +184,9 @@ export async function readAgentHostLogSourceContent(
 	services: IAgentHostLogSourceServices,
 	capBytes: number = DEFAULT_RAW_LOG_VIEW_CAP_BYTES,
 ): Promise<IAgentHostLogContent | undefined> {
-	const { fileService, outputService, textModelService, productService, logService } = services;
+	const { fileService, outputService, textModelService, productService } = services;
 
 	switch (source.kind) {
-		case AgentHostLogSourceKind.Events:
 		case AgentHostLogSourceKind.WireLog: {
 			if (!source.resource) {
 				return undefined;
@@ -279,17 +215,6 @@ export async function readAgentHostLogSourceContent(
 			}
 			const value = await readRemoteAgentHostLog(source.remoteConnection, productService.serverDataFolderName, fileService);
 			return value === undefined ? undefined : tailString(value, capBytes);
-		}
-		case AgentHostLogSourceKind.CliLog: {
-			if (!source.cliLogs) {
-				return undefined;
-			}
-			const files = await readCopilotLogsForSession(source.cliLogs.dir, source.cliLogs.rawSessionId, fileService, logService);
-			if (files.length === 0) {
-				return { text: '', totalBytes: 0, truncated: false };
-			}
-			const combined = files.map(f => `===== ${f.path} =====\n${f.contents}`).join('\n\n');
-			return tailString(combined, capBytes);
 		}
 	}
 }
@@ -360,134 +285,6 @@ function tailString(value: string, capBytes: number): IAgentHostLogContent {
 		text = text.slice(firstNewline + 1);
 	}
 	return { text, totalBytes: value.length, truncated: true };
-}
-
-/**
- * Reads Copilot process logs selected for a session, or the newest log when
- * none mention the session id. Bounded by
- * {@link MAX_COPILOT_LOG_SCAN_FILES} and {@link MAX_COPILOT_LOG_SCAN_FILE_SIZE}.
- */
-export async function readCopilotLogsForSession(
-	logsDir: URI,
-	rawSessionId: string,
-	fileService: IFileService,
-	logService: ILogService,
-): Promise<{ path: string; contents: string }[]> {
-	const matchingLogs = await findRelevantCopilotLogs(logsDir, rawSessionId, fileService, logService);
-	const files: { path: string; contents: string }[] = [];
-	for (const log of matchingLogs) {
-		try {
-			const content = log.size > MAX_COPILOT_LOG_VIEW_FILE_SIZE
-				? await fileService.readFile(log.resource, { position: log.size - MAX_COPILOT_LOG_VIEW_FILE_SIZE, length: MAX_COPILOT_LOG_VIEW_FILE_SIZE })
-				: await fileService.readFile(log.resource, { limits: { size: MAX_COPILOT_LOG_VIEW_FILE_SIZE } });
-			files.push({ path: log.path, contents: content.value.toString() });
-		} catch (error) {
-			logService.warn(`[AgentHostLogSources] Failed to read Copilot log '${log.resource.path}': ${error instanceof Error ? error.message : String(error)}`);
-		}
-	}
-	return files;
-}
-
-/**
- * Scans a bounded set of Copilot process logs for the session id, falling back
- * to the newest process log when no match can be found.
- */
-export async function findRelevantCopilotLogs(
-	logsDir: URI,
-	rawSessionId: string | undefined,
-	fileService: IFileService,
-	logService: ILogService,
-): Promise<ICopilotLogFile[]> {
-	let children: IFileStatWithMetadata[] | undefined;
-	try {
-		children = (await fileService.resolve(logsDir, { resolveMetadata: true })).children;
-	} catch {
-		return [];
-	}
-
-	const processLogs = (children ?? [])
-		.filter(child => !child.isDirectory && child.name.endsWith('.log'))
-		.sort((a, b) => b.mtime - a.mtime)
-		.map(child => ({ path: `copilot-logs/${child.name}`, resource: child.resource, size: child.size }));
-	const files: ICopilotLogFile[] = [];
-	const candidateLogs = processLogs
-		.slice(0, MAX_COPILOT_LOG_SCAN_FILES)
-		.filter(child => child.size <= MAX_COPILOT_LOG_SCAN_FILE_SIZE);
-	if (rawSessionId) {
-		for (const candidate of candidateLogs) {
-			try {
-				if (await logStreamContains(candidate.resource, rawSessionId, fileService)) {
-					files.push(candidate);
-				}
-			} catch (error) {
-				logService.warn(`[AgentHostLogSources] Failed to scan Copilot log '${candidate.path}': ${error instanceof Error ? error.message : String(error)}`);
-			}
-		}
-	}
-	return files.length > 0 ? files : processLogs.slice(0, 1);
-}
-
-async function logStreamContains(
-	resource: URI,
-	rawSessionId: string,
-	fileService: IFileService,
-): Promise<boolean> {
-	const tokenSource = new CancellationTokenSource();
-	let stream: VSBufferReadableStream;
-	try {
-		stream = (await fileService.readFileStream(resource, {
-			length: MAX_COPILOT_LOG_SCAN_FILE_SIZE,
-			limits: { size: MAX_COPILOT_LOG_SCAN_FILE_SIZE },
-		}, tokenSource.token)).value;
-	} catch (error) {
-		tokenSource.dispose(true);
-		throw error;
-	}
-	return new Promise<boolean>((resolve, reject) => {
-		let settled = false;
-		let previous = '';
-
-		const cleanup = (removeErrorListener: boolean) => {
-			stream.removeListener('data', onData);
-			stream.removeListener('end', onEnd);
-			if (removeErrorListener) {
-				stream.removeListener('error', onError);
-			}
-		};
-		const settle = (contains: boolean) => {
-			if (settled) {
-				return;
-			}
-			settled = true;
-			tokenSource.dispose(contains);
-			cleanup(!contains);
-			resolve(contains);
-		};
-		const onData = (chunk: VSBuffer) => {
-			const text = previous + chunk.toString();
-			if (text.includes(rawSessionId)) {
-				settle(true);
-				return;
-			}
-			previous = text.slice(Math.max(0, text.length - rawSessionId.length + 1));
-		};
-		const onError = (error: Error) => {
-			if (settled) {
-				return;
-			}
-			settled = true;
-			tokenSource.dispose();
-			cleanup(true);
-			reject(error);
-		};
-		const onEnd = () => {
-			settle(false);
-		};
-
-		stream.on('error', onError);
-		stream.on('end', onEnd);
-		stream.on('data', onData);
-	});
 }
 
 /**

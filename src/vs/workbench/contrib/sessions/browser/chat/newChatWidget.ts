@@ -109,7 +109,6 @@ import { IAgentsWindowDraft } from '../../../../../platform/window/common/window
 import { reviveChatDraft } from '../../../chat/common/attachments/chatDraft.js';
 import { NewChatMigrationNotice } from './newChatMigrationNotice.js';
 import type { INewSessionInputController } from '../newSessionInputPresentation.js';
-import { NewChatConnectorRecommendations } from './newChatConnectorRecommendations.js';
 import { FOCUS_NEW_SESSION_ENVIRONMENT_PICKER_WHEN, FOCUS_NEW_SESSION_HARNESS_PICKER_WHEN, FOCUS_NEW_SESSION_WORKSPACE_PICKER_WHEN } from './newChatPickerKeybinding.js';
 import { WelcomeName } from './welcomeName.js';
 import { NewSessionWelcomeGraphic } from './newSessionWelcomeGraphic.js';
@@ -1197,10 +1196,6 @@ export class NewChatWidget extends Disposable {
 		this._register(belowInputSurfacesResizeObserver.observe(chatWidgetContainer));
 		this._register(belowInputSurfacesResizeObserver.observe(chatWidgetContent));
 		this._register(toDisposable(() => belowInputSurfaces.style.removeProperty('max-height')));
-		this._register(this.instantiationService.createInstance(NewChatConnectorRecommendations, {
-			getInputValue: () => this._newChatInput.getInputValue(),
-			onDidChangeInputValue: this._newChatInput.onDidChangeInput,
-		}, undefined));
 
 		// The tip, migration notice and worktree suggestion show one at a time, by priority,
 		// and only once the user started enough sessions.

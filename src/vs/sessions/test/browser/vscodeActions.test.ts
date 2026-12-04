@@ -55,7 +55,7 @@ suite('Web Open in Editor', () => {
 
 	for (const [connection, expected] of [
 		[
-			{ type: RemoteAgentHostEntryType.CloudSandbox, address: 'cloudsandbox:environment', environmentId: 'environment' },
+			{ type: RemoteAgentHostEntryType.WebSocket, address: 'ws://host:8080' },
 			{ authority: '', path: '', query: 'windowId=_blank' },
 		],
 		[

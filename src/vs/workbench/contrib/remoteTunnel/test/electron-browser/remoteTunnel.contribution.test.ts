@@ -14,7 +14,6 @@ import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/tes
 import { IConfirmation, IDialogService } from '../../../../../platform/dialogs/common/dialogs.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { TestConfigurationService } from '../../../../../platform/configuration/test/common/testConfigurationService.js';
-import { AgentHostRemoteConnectionsSettingId } from '../../../../../platform/agentHost/common/missionControlEnvironment.js';
 import { IClipboardService } from '../../../../../platform/clipboard/common/clipboardService.js';
 import { TestInstantiationService } from '../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
 import { INativeEnvironmentService } from '../../../../../platform/environment/common/environment.js';
@@ -214,7 +213,7 @@ suite('RemoteTunnelWorkbenchContribution', () => {
 		const storageService = store.add(new InMemoryStorageService());
 		instantiation.set(IStorageService, storageService);
 		instantiation.set(IRemoteTunnelService, remoteTunnelService);
-		instantiation.set(IConfigurationService, new TestConfigurationService({ [AgentHostRemoteConnectionsSettingId]: 'devTunnel' }));
+		instantiation.set(IConfigurationService, new TestConfigurationService());
 		instantiation.set(INotificationService, new TestNotificationService());
 		instantiation.set(IClipboardService, new class extends mock<IClipboardService>() { }());
 		instantiation.set(IProductService, new class extends mock<IProductService>() { }());

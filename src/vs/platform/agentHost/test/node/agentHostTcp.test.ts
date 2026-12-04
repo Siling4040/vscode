@@ -38,7 +38,6 @@ import { ProtocolServerHandler } from '../../node/protocolServerHandler.js';
 import { NullAgentHostClientForwardingService } from '../../node/agentHostClientForwarding.js';
 import { MockDevContainerService } from '../common/mockDevContainerService.js';
 import { createTestChatOwnershipService } from './chatOwnershipTestUtils.js';
-import { AgentHostClientConnectionKind } from '../../common/agentHostTelemetry.js';
 import { createTestAgentHostProxyResolver } from './agentServiceTestUtils.js';
 import { TunnelProxy } from '../../../tunnel/node/tunnelProxy.js';
 import { createTunnelStream } from '../../../tunnel/node/tunnelStream.js';
@@ -58,7 +57,7 @@ class Wire extends Disposable implements IProtocolTransport {
 	peer!: Wire;
 	closed = false;
 	get disposed(): boolean { return this._store.isDisposed; }
-	clientConnectionKind: AgentHostClientConnectionKind | undefined;
+	isRelayed = false;
 	rewriteMessage: ((message: Parameters<IProtocolTransport['send']>[0]) => Parameters<IProtocolTransport['send']>[0]) | undefined;
 	readonly sent: Parameters<IProtocolTransport['send']>[0][] = [];
 
@@ -219,15 +218,13 @@ suite('AHP windowed TCP', function () {
 		assert.ok(!h.wire.sent.some(message => hasKey(message, { method: true }) && message.method === 'createTcpConnection'));
 	});
 
-	for (const kind of [AgentHostClientConnectionKind.WebPubSub, AgentHostClientConnectionKind.MissionControl]) {
-		test(`rejects TCP before creation on unsupported ${kind} transports`, async () => {
-			const h = await harness(() => { assert.fail('Unsupported transport must not open a socket'); });
-			h.wire.clientConnectionKind = kind;
-			assert.ok(h.client.initializeResult.get()?.tcpConnections);
-			await assert.rejects(h.open(), /unavailable on Web PubSub/);
-			assert.ok(!h.wire.sent.some(message => hasKey(message, { method: true }) && message.method === 'createTcpConnection'));
-		});
-	}
+	test('rejects TCP before creation on relayed transports', async () => {
+		const h = await harness(() => { assert.fail('Unsupported transport must not open a socket'); });
+		h.wire.isRelayed = true;
+		assert.ok(h.client.initializeResult.get()?.tcpConnections);
+		await assert.rejects(h.open(), /unavailable on relayed transports/);
+		assert.ok(!h.wire.sent.some(message => hasKey(message, { method: true }) && message.method === 'createTcpConnection'));
+	});
 
 	test('snapshot failure sends exactly one reset and unsubscribe', async () => {
 		const h = await harness(() => { });

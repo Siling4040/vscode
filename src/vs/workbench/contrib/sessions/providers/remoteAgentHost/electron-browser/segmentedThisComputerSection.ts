@@ -16,19 +16,14 @@ import { ThemeIcon } from '../../../../../../base/common/themables.js';
 import { generateUuid } from '../../../../../../base/common/uuid.js';
 import { localize } from '../../../../../../nls.js';
 import { WorkbenchToolBar } from '../../../../../../platform/actions/browser/toolbar.js';
-import { GITHUB_ENVIRONMENTS_DOCS_URL, GitHubEnvironmentsEnabledSettingId } from '../../../../../../platform/agentHost/common/missionControlEnvironment.js';
 import { ICommandService } from '../../../../../../platform/commands/common/commands.js';
 import { IHoverService } from '../../../../../../platform/hover/browser/hover.js';
 import { IInstantiationService } from '../../../../../../platform/instantiation/common/instantiation.js';
-import { Link } from '../../../../../../platform/opener/browser/link.js';
-import { getDevTunnelsDetail, getGitHubEnvironmentsDetail, getOffDetail, GitHubEnvironmentsAvailability, RemoteConnectionsMethod, RemoteConnectionsSharing, RemoteConnectionsState } from '../../../../chat/electron-browser/remoteConnectionsSharing.js';
-import { IPreferencesService } from '../../../../../services/preferences/common/preferences.js';
+import { getDevTunnelsDetail, getOffDetail, RemoteConnectionsMethod, RemoteConnectionsSharing, RemoteConnectionsState } from '../../../../chat/electron-browser/remoteConnectionsSharing.js';
 import { TOGGLE_REMOTE_CONNECTIONS_COMMAND_ID } from '../../../common/sessionCommands.js';
 
-function getMethodLabel(method: Exclude<RemoteConnectionsMethod, 'off'>): string {
-	return method === 'devTunnel'
-		? localize('segmentedThisComputer.devTunnels', "Dev Tunnels")
-		: localize('segmentedThisComputer.githubEnvironments', "GitHub Environments");
+function getMethodLabel(_method: Exclude<RemoteConnectionsMethod, 'off'>): string {
+	return localize('segmentedThisComputer.devTunnels', "Dev Tunnels");
 }
 
 /**
@@ -46,8 +41,6 @@ export class SegmentedThisComputerSection extends Disposable {
 	private readonly rename: Action;
 	private readonly radio: Radio;
 	private readonly status: HTMLElement;
-	private readonly policy: HTMLElement;
-	private readonly policyText = localize('segmentedThisComputer.policyDisabled', "GitHub Environments is disabled by your organization. Contact your administrator.");
 	private readonly descriptionText = localize('segmentedThisComputer.description', "Local sessions run directly here. Sharing lets other devices use agents and folders on this computer. Files and tools stay here.");
 	private methods: readonly RemoteConnectionsMethod[] = [];
 	private itemsKey: string | undefined;
@@ -57,7 +50,6 @@ export class SegmentedThisComputerSection extends Disposable {
 		@IInstantiationService instantiationService: IInstantiationService,
 		@ICommandService commandService: ICommandService,
 		@IHoverService hoverService: IHoverService,
-		@IPreferencesService preferencesService: IPreferencesService,
 	) {
 		super();
 		const state = this._register(instantiationService.createInstance(RemoteConnectionsState));
@@ -90,21 +82,7 @@ export class SegmentedThisComputerSection extends Disposable {
 		this._register(this.radio.onDidSelect(index => { void this.sharing.selectMethod(this.methods[index]); }));
 		this.status = dom.append(controls, dom.$('p.remotes-segmented-this-computer-status', { role: 'status' }));
 
-		// A disabled option cannot be focused, so the policy reason and its next step stay outside the options.
-		this.policy = dom.append(this.domNode, dom.$('p.remotes-segmented-this-computer-policy', { id: generateUuid() }));
-		dom.append(this.policy, renderIcon(Codicon.briefcase)).setAttribute('aria-hidden', 'true');
-		dom.append(this.policy, dom.$('span', undefined, `${this.policyText} `));
-		this._register(instantiationService.createInstance(Link, this.policy, {
-			label: localize('segmentedThisComputer.viewSetting', "View Setting"),
-			href: '#',
-			title: localize('segmentedThisComputer.viewManagedSetting', "View the Organization-Managed GitHub Environments Setting"),
-		}, { opener: () => { void preferencesService.openSettings({ query: `@id:${GitHubEnvironmentsEnabledSettingId}` }); } }));
-
-		const description = dom.append(this.domNode, dom.$('p.remotes-segmented-this-computer-description', undefined, `${this.descriptionText} `));
-		this._register(instantiationService.createInstance(Link, description, {
-			label: localize('segmentedThisComputer.learnMore', "Learn More"),
-			href: GITHUB_ENVIRONMENTS_DOCS_URL,
-		}, {}));
+		dom.append(this.domNode, dom.$('p.remotes-segmented-this-computer-description', undefined, this.descriptionText));
 
 		this._register(this.sharing.onDidChange(() => this.update()));
 		this.update();
@@ -116,9 +94,7 @@ export class SegmentedThisComputerSection extends Disposable {
 			localize('segmentedThisComputer.title', "This computer"),
 			...(name ? [localize('segmentedThisComputer.accessibleName', "Sharing name: {0}", name)] : []),
 			this.status.textContent ?? '',
-			...(this.policy.hidden ? [] : [this.policyText]),
 			this.descriptionText,
-			localize('segmentedThisComputer.accessibleLearnMore', "Learn More: {0}", GITHUB_ENVIRONMENTS_DOCS_URL),
 		].join('\n');
 	}
 
@@ -128,27 +104,14 @@ export class SegmentedThisComputerSection extends Disposable {
 		// Shows the method chosen last, so the control does not snap back while choices are being applied.
 		const pending = this.sharing.pendingMethod;
 		const shown = pending ?? active;
-		const availability = this.sharing.gitHubEnvironmentsAvailability;
-		const methods: RemoteConnectionsMethod[] = ['off'];
-		if (availability !== 'unavailable' || shown === 'githubEnvironment') {
-			methods.push('githubEnvironment');
-		}
-		methods.push('devTunnel');
-		const itemsKey = `${methods.join(',')}:${availability}`;
+		const methods: RemoteConnectionsMethod[] = ['off', 'devTunnel'];
+		const itemsKey = methods.join(',');
 		if (itemsKey !== this.itemsKey) {
 			this.itemsKey = itemsKey;
 			this.methods = methods;
-			this.radio.setItems(methods.map(method => this.getItem(method, availability)));
+			this.radio.setItems(methods.map(method => this.getItem(method)));
 		}
 		this.radio.setActiveItem(methods.indexOf(shown));
-		const policyDisabled = availability === 'policyDisabled';
-		this.policy.hidden = !policyDisabled;
-		if (policyDisabled) {
-			this.radio.domNode.setAttribute('aria-describedby', this.policy.id);
-		} else {
-			this.radio.domNode.removeAttribute('aria-describedby');
-		}
-
 		const name = this.sharing.name;
 		this.nameGroup.hidden = !name;
 		this.name.textContent = name ?? '';
@@ -166,18 +129,15 @@ export class SegmentedThisComputerSection extends Disposable {
 					: localize('segmentedThisComputer.statusOn', "Remote connections are on via {0}.", getMethodLabel(active));
 	}
 
-	private getItem(method: RemoteConnectionsMethod, availability: GitHubEnvironmentsAvailability): IRadioOptionItem {
+	private getItem(method: RemoteConnectionsMethod): IRadioOptionItem {
 		const { text, detail } = method === 'off'
 			? { text: localize('segmentedThisComputer.methodOff', "Off"), detail: getOffDetail() }
-			: method === 'devTunnel'
-				? { text: getMethodLabel(method), detail: getDevTunnelsDetail() }
-				: { text: localize('segmentedThisComputer.githubEnvironmentsPreview', "GitHub Environments (Preview)"), detail: getGitHubEnvironmentsDetail(availability) };
+			: { text: getMethodLabel(method), detail: getDevTunnelsDetail() };
 		return {
 			text,
 			tooltip: detail,
 			// The accessible name would otherwise default to the tooltip and hide the visible label.
 			ariaLabel: localize('segmentedThisComputer.methodAriaLabel', "{0}: {1}", text, detail),
-			disabled: method === 'githubEnvironment' && availability !== 'enabled',
 		};
 	}
 }

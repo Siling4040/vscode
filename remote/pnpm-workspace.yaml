@@ -9,8 +9,6 @@ fetchTimeout: 180000
 engineStrict: false
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
-  - '@github/copilot*'
-  - '@microsoft/copilot-sdk*'
   - '@vscode/*'
   - '@xterm/*'
   - node-pty
@@ -35,9 +33,7 @@ allowBuilds:
   '@vscode/windows-process-tree@0.8.0': true
   '@vscode/windows-registry@1.3.0': true
   kerberos@2.1.1: true
-  koffi@3.2.1: false
   node-pty@1.2.0-beta.19: true
 overrides:
   kerberos@2.1.1>node-addon-api: 7.1.0
-  koffi: 3.2.1
   yauzl: ^3.3.1

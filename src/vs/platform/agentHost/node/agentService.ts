@@ -145,7 +145,6 @@ import { AgentHostChangesetCoordinator } from './agentHostChangesetCoordinator.j
 import { IAgentHostCompletions } from './agentHostCompletions.js';
 import { AgentHostSkillCompletionProvider } from './agentHostSkillCompletionProvider.js';
 import { SessionServerToolName } from '../common/serverToolNames.js';
-import { ICopilotApiService } from './shared/copilotApiService.js';
 import { INetworkDiagnosticsService } from './networkDiagnosticsService.js';
 import { toAgentClientUri } from '../common/agentClientUri.js';
 import { AgentHostClientType } from '../common/agentHostClientInfo.js';
@@ -861,7 +860,6 @@ function processRootReplacement(current: readonly string[] | undefined, resolved
 
 export interface IAgentServiceOptions {
 	readonly rootConfigResource?: URI;
-	readonly copilotApiService?: ICopilotApiService;
 	readonly providerConfigurations?: readonly IAgentCustomizationSettingsRegistration[];
 	readonly hostLaunchKind?: AgentHostLaunchKind;
 	readonly storageResource?: URI;

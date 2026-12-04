@@ -5,8 +5,6 @@ packages:
   - .vscode/extensions/vscode-pr-pinger
   - extensions
   - extensions/configuration-editing
-  - extensions/copilot
-  - extensions/copilot/chat-lib
   - extensions/css-language-features
   - extensions/css-language-features/server
   - extensions/debug-auto-launch
@@ -68,8 +66,6 @@ engineStrict: false
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
   - '@anthropic-ai/*'
-  - '@github/copilot*'
-  - '@microsoft/copilot-sdk*'
   - '@openai/codex*'
   - '@playwright/*'
   - '@typescript/*'
@@ -123,7 +119,6 @@ allowBuilds:
   fsevents@2.3.2: true
   fsevents@2.3.3: true
   kerberos@2.1.1: true
-  koffi@3.2.1: false
   native-is-elevated@0.9.0: true
   native-keymap@3.4.0: true
   node-pty@1.2.0-beta.19: true
@@ -134,7 +129,6 @@ allowBuilds:
 overrides:
   node-gyp-build: 4.8.1
   kerberos@2.1.1>node-addon-api: 7.1.0
-  koffi: 3.2.1
   serialize-javascript: ^7.0.3
   yauzl: ^3.3.1
   vscode-css-languageservice>vscode-languageserver-types: 3.18.3

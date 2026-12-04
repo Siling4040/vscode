@@ -11,12 +11,9 @@ import { equals } from '../../../../../../base/common/objects.js';
 import { disposableTimeout } from '../../../../../../base/common/async.js';
 import { localize } from '../../../../../../nls.js';
 import { readAgentModelNoticesMeta } from '../../../../../../platform/agentHost/common/agentModelNotices.js';
-import { isCopilotHydraFusionModelId } from '../../../../../../platform/agentHost/common/copilotCliConfig.js';
-import { COPILOT_CLI_AGENT_PROVIDER_ID } from '../../../../../../platform/agentHost/common/agent.js';
-import { CLOUD_SANDBOX_AGENT_PROVIDER } from '../../../../../../platform/agentHost/common/cloudSandboxAgentHost.js';
 import { LOCAL_MODEL_SENTINEL_PROVIDER_NAME } from '../../../../../../platform/agentHost/common/localModel.js';
 import { readLocalModelRowMeta } from '../../../../../../platform/agentHost/common/meta/localModelStatus.js';
-import { ConfigPropertySchema, ConfigSchema, SessionModelInfo } from '../../../../../../platform/agentHost/common/state/sessionState.js';
+import { ConfigSchema, SessionModelInfo } from '../../../../../../platform/agentHost/common/state/sessionState.js';
 import { readAgentModelRouterRoutesMeta, readAgentModelRouterSwitchingMeta, readAgentModelAutoTierPromotionsMeta, readAgentModelAutoTiersMeta, isAgentModelFusion, readAgentModelFusionInlineChatTier, readAgentModelPricingMeta, type IAgentModelAutoTierPromotion, type IAgentModelAutoTiersMeta } from '../../../../../../platform/agentHost/common/meta/agentModelMeta.js';
 import { readAgentManagedModelDefaults, readAgentModelConfigurationDefaults } from '../../../../../../platform/agentHost/common/meta/agentModelConfigurationMeta.js';
 import { readAgentModelByokIdentifier } from '../../../../../../platform/agentHost/common/agentModelByokMeta.js';
@@ -27,26 +24,6 @@ import { URI } from '../../../../../../base/common/uri.js';
 import { readModelRouterDescription, readModelRouterUri } from '../../../../../../platform/agentHost/common/modelRouter.js';
 import { nullExtensionDescription } from '../../../../../services/extensions/common/extensions.js';
 import { AUTO_RAW_MODEL_ID, COPILOT_VENDOR_ID, ILanguageModelChatMetadata, ILanguageModelChatMetadataAndIdentifier, ILanguageModelChatProvider, ILanguageModelConfigurationSchema, ILanguageModelsService } from '../../../common/languageModels.js';
-
-/**
- * Returns whether an agent host provider exposes a synthetic "Auto" model to
- * fall back to.
- *
- * Today only the Copilot CLI harness exposes an Auto selection and can run
- * without an explicit model, so it shows "Auto" rather than a "No models
- * available" state when no models are listed. Other harnesses (Claude,
- * Codex, …) require an explicit model.
- *
- * `provider` is the underlying agent provider id (e.g. `'copilotcli'`,
- * `'claude'`, `'codex'`), not the `agent-host-<provider>` session type.
- *
- * TODO: hoist this capability onto the agent host protocol (e.g. a
- * `supportsAutoModel?: boolean` on `IAgentDescriptor` / `AgentInfo`) so each
- * agent declares its own value instead of this allow-list living in core.
- */
-export function agentHostProviderSupportsAutoModel(provider: string): boolean {
-	return provider === 'copilotcli';
-}
 
 /**
  * Read-only view of the workbench model catalogue an agent host's models are enriched from.
@@ -156,7 +133,6 @@ export class AgentHostLanguageModelProvider extends Disposable implements ILangu
 				const matchingAdditional = m.id !== AUTO_RAW_MODEL_ID && additional?.provider === m.provider
 					&& modelGroup?.id === COPILOT_VENDOR_ID && this._modelGroupFor(additional)?.id === COPILOT_VENDOR_ID
 					? additional : undefined;
-				const cloudContextTier = matchingAdditional?.provider === CLOUD_SANDBOX_AGENT_PROVIDER ? matchingAdditional.configSchema?.properties.contextTier : undefined;
 				const pricing = {
 					...(matchingAdditional ? readAgentModelPricingMeta(matchingAdditional) : undefined),
 					...readAgentModelPricingMeta(m),
@@ -245,7 +221,7 @@ export class AgentHostLanguageModelProvider extends Disposable implements ILangu
 							toolCalling: true,
 							agentMode: true,
 						},
-						configurationSchema: this._toLanguageModelConfigurationSchema(m.configSchema, isAuto ? readAgentModelAutoTiersMeta(m) : undefined, cloudContextTier),
+						configurationSchema: this._toLanguageModelConfigurationSchema(m.configSchema, isAuto ? readAgentModelAutoTiersMeta(m) : undefined),
 						...(configurationDefaultKeys !== undefined ? { configurationDefaultKeys } : {}),
 						managedModelDefaults: readAgentManagedModelDefaults(m),
 					},
@@ -287,12 +263,6 @@ export class AgentHostLanguageModelProvider extends Disposable implements ILangu
 		if (routerDescription !== undefined) {
 			return { detail: localize('agentHost.modelRouter.preview', "Model router"), description: routerDescription };
 		}
-		if (model.provider === COPILOT_CLI_AGENT_PROVIDER_ID && isCopilotHydraFusionModelId(model.id)) {
-			return {
-				detail: localize('agentHost.hydraFusion.researchPreview', "Research preview"),
-				description: localize('agentHost.hydraFusion.routingDescription', "{0} routes the first eligible turn and may use multiple models.", model.name),
-			};
-		}
 		return {};
 	}
 
@@ -325,8 +295,8 @@ export class AgentHostLanguageModelProvider extends Disposable implements ILangu
 		return undefined;
 	}
 
-	/** Adapts host configuration, enriching only display text from matching Cloud tiers or missing effort labels. */
-	private _toLanguageModelConfigurationSchema(schema: ConfigSchema | undefined, autoTiers?: IAgentModelAutoTiersMeta, cloudContextTier?: ConfigPropertySchema): ILanguageModelConfigurationSchema | undefined {
+	/** Adapts host configuration, enriching only display text from missing effort labels. */
+	private _toLanguageModelConfigurationSchema(schema: ConfigSchema | undefined, autoTiers?: IAgentModelAutoTiersMeta): ILanguageModelConfigurationSchema | undefined {
 		if (!schema) {
 			return undefined;
 		}
@@ -339,7 +309,6 @@ export class AgentHostLanguageModelProvider extends Disposable implements ILangu
 			const effortDisplay = property.enumLabels === undefined && property.enumDescriptions === undefined
 				? AgentHostLanguageModelProvider._reasoningEffortDisplay(key, property.enum)
 				: undefined;
-			const contextLabels = key === 'contextTier' ? AgentHostLanguageModelProvider._cloudContextTierLabels(property, cloudContextTier) : undefined;
 
 			properties[key] = {
 				type: property.type,
@@ -347,7 +316,7 @@ export class AgentHostLanguageModelProvider extends Disposable implements ILangu
 				description: property.description,
 				default: property.default,
 				enum: property.enum,
-				enumItemLabels: contextLabels ?? property.enumLabels ?? effortDisplay?.labels,
+				enumItemLabels: property.enumLabels ?? effortDisplay?.labels,
 				enumDescriptions: property.enumDescriptions ?? effortDisplay?.descriptions,
 				readOnly: property.readOnly,
 				group: AgentHostLanguageModelProvider._groupForConfigKey(key),
@@ -362,25 +331,6 @@ export class AgentHostLanguageModelProvider extends Disposable implements ILangu
 			required: schema.required,
 			properties,
 		};
-	}
-
-	private static _cloudContextTierLabels(property: ConfigPropertySchema, catalog: ConfigPropertySchema | undefined): string[] | undefined {
-		if (property.type !== 'string' || !property.enum?.length || catalog?.type !== 'string') {
-			return undefined;
-		}
-		// TODO: Remove this display-only enrichment once hosts publish numeric context-tier labels.
-		const labels: string[] = [];
-		for (const value of property.enum) {
-			if (value !== 'default' && value !== 'long_context') {
-				return undefined;
-			}
-			const label = catalog.enumLabels?.[catalog.enum?.indexOf(value) ?? -1];
-			if (!label) {
-				return undefined;
-			}
-			labels.push(label);
-		}
-		return labels;
 	}
 
 	/** Adds the provider's unavailable tiers as disabled entries; enabled tiers missing from `enum` stay out. */

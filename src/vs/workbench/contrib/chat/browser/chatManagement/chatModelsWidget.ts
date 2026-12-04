@@ -50,9 +50,6 @@ import { IWorkbenchEnvironmentService } from '../../../../services/environment/c
 import Severity from '../../../../../base/common/severity.js';
 import { IJSONSchema } from '../../../../../base/common/jsonSchema.js';
 import { formatTokenCount } from '../../../../../base/common/numbers.js';
-import { IDefaultAccountService } from '../../../../../platform/defaultAccount/common/defaultAccount.js';
-import { CHAT_SETUP_ACTION_ID } from '../actions/chatActions.js';
-import { getAddModelsUnavailableReason } from '../../common/chatSessionsService.js';
 
 const $ = DOM.$;
 
@@ -144,16 +141,14 @@ export function getModelAriaLabel(model: ILanguageModel): string {
 /**
  * Pure helper for building the dropdown actions shown by the **Add Models** button.
  *
- * Exposed for unit testing. The Copilot sign-in action is independent of whether adding
- * configurable BYOK vendors is supported.
+ * Exposed for unit testing.
  */
 export function buildAddModelsDropdownActions(
 	configurableVendors: ILanguageModelProviderDescriptor[],
 	supportsAddingModels: boolean,
 	runVendorAction: (vendor: ILanguageModelProviderDescriptor) => void | Promise<void>,
-	runCopilotSignInAction?: () => void | Promise<void>,
 ): IAction[] {
-	if (!supportsAddingModels && !runCopilotSignInAction) {
+	if (!supportsAddingModels) {
 		return [];
 	}
 
@@ -184,30 +179,15 @@ export function buildAddModelsDropdownActions(
 		}
 	});
 
-	const vendorActions: IAction[] = supportsAddingModels ? sortedVendors.map(toVendorAction) : [];
-	if (supportsAddingModels && customEndpointVendor) {
+	const vendorActions = sortedVendors.map(toVendorAction);
+	if (customEndpointVendor) {
 		if (vendorActions.length > 0) {
 			vendorActions.push(new Separator());
 		}
 		vendorActions.push(toVendorAction(customEndpointVendor));
 	}
 
-	const actions: IAction[] = [];
-	if (runCopilotSignInAction) {
-		actions.push(toAction({
-			id: 'signIn-github-copilot',
-			label: localize('models.signInGitHubCopilot', "GitHub Copilot"),
-			run: async () => {
-				await runCopilotSignInAction();
-			},
-		}));
-	}
-	if (actions.length > 0 && vendorActions.length > 0) {
-		actions.push(new Separator());
-	}
-	actions.push(...vendorActions);
-
-	return actions;
+	return vendorActions;
 }
 
 class ModelsFilterAction extends Action {
@@ -1105,8 +1085,6 @@ export class ChatModelsWidget extends Disposable {
 	private addButtonContainer!: HTMLElement;
 	private addButton!: Button;
 	private dropdownActions: IAction[] = [];
-	private defaultAccountResolved = false;
-	private sessionType: string | undefined;
 	private viewModel: ChatModelsViewModel;
 	private delayedFiltering: Delayer<void>;
 
@@ -1127,7 +1105,6 @@ export class ChatModelsWidget extends Disposable {
 		@IDialogService private readonly dialogService: IDialogService,
 		@IExtensionsWorkbenchService private readonly extensionsWorkbenchService: IExtensionsWorkbenchService,
 		@IWorkbenchEnvironmentService private readonly environmentService: IWorkbenchEnvironmentService,
-		@IDefaultAccountService private readonly defaultAccountService: IDefaultAccountService,
 	) {
 		super();
 
@@ -1136,16 +1113,6 @@ export class ChatModelsWidget extends Disposable {
 		this.viewModel = this._register(this.instantiationService.createInstance(ChatModelsViewModel));
 		this.element = DOM.$('.models-widget');
 		this.create(this.element);
-		this._register(this.defaultAccountService.onDidChangeDefaultAccount(() => {
-			this.defaultAccountResolved = true;
-			this.updateAddModelsButton();
-		}));
-		this.defaultAccountService.getDefaultAccount().then(() => {
-			if (!this._store.isDisposed) {
-				this.defaultAccountResolved = true;
-				this.updateAddModelsButton();
-			}
-		});
 
 		const loadingPromise = this.extensionService.whenInstalledExtensionsRegistered().then(() => this.viewModel.refresh());
 		this.editorProgressService.showWhile(loadingPromise, 300);
@@ -1569,14 +1536,6 @@ export class ChatModelsWidget extends Disposable {
 	}
 
 	private updateAddModelsButton(): void {
-		const unavailableReason = getAddModelsUnavailableReason(this.sessionType, this.environmentService.remoteAuthority);
-		if (unavailableReason) {
-			this.dropdownActions = [];
-			this.addButton.enabled = false;
-			this.addButton.setTitle(unavailableReason);
-			return;
-		}
-
 		const configurableVendors = this.languageModelsService.getVendors().filter(vendor => vendor.managementCommand || vendor.configuration);
 
 		const entitlement = this.chatEntitlementService.entitlement;
@@ -1591,9 +1550,6 @@ export class ChatModelsWidget extends Disposable {
 			configurableVendors,
 			supportsAddingModels,
 			vendor => this.addModelsForVendor(vendor),
-			this.defaultAccountResolved && this.defaultAccountService.currentDefaultAccount === null
-				? () => this.commandService.executeCommand(CHAT_SETUP_ACTION_ID)
-				: undefined,
 		);
 
 		this.addButton.enabled = this.dropdownActions.length > 0;
@@ -1651,7 +1607,6 @@ export class ChatModelsWidget extends Disposable {
 	 * Pass `undefined` to list every model.
 	 */
 	public setSessionType(sessionType: string | undefined): void {
-		this.sessionType = sessionType;
 		this.viewModel.setSessionType(sessionType);
 		this.updateAddModelsButton();
 	}

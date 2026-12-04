@@ -71,12 +71,6 @@ interface IObservedSurface {
 // The longest suites first, so that the parallel workers start them first.
 const suites: readonly ISuite[] = [
 	{
-		id: 'copilot',
-		label: 'Copilot',
-		file: 'src/vs/platform/agentHost/test/node/e2e/providers/copilotAgentHostE2E.integrationTest.ts',
-		parts: 2,
-	},
-	{
 		id: 'conformance',
 		label: 'Conformance',
 		file: 'src/vs/platform/agentHost/test/node/e2e/conformance/agentHostConformance.integrationTest.ts',
@@ -93,16 +87,6 @@ const suites: readonly ISuite[] = [
 		label: 'Codex',
 		file: 'src/vs/platform/agentHost/test/node/e2e/providers/codexAgentHostE2E.integrationTest.ts',
 		parts: 2,
-	},
-	{
-		id: 'copilot-otel',
-		label: 'Copilot OTel',
-		file: 'src/vs/platform/agentHost/test/node/e2e/providers/copilotOtelAgentHostE2E.integrationTest.ts',
-	},
-	{
-		id: 'copilot-managed-settings',
-		label: 'Copilot managed settings',
-		file: 'src/vs/platform/agentHost/test/node/e2e/providers/copilotManagedSettingsAgentHostE2E.integrationTest.ts',
 	},
 ];
 

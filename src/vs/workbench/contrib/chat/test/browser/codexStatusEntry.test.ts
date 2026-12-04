@@ -100,10 +100,7 @@ suite('CodexStatusBarEntry', () => {
 				ariaLabel: 'Codex status',
 				id: CODEX_STATUS_BAR_ENTRY_ID,
 				alignment: StatusbarAlignment.RIGHT,
-				location: {
-					location: { id: 'chat.statusBarEntry', priority: 100.1 },
-					alignment: StatusbarAlignment.RIGHT,
-				},
+				location: 100.1,
 			},
 			signedOut: undefined,
 			disabled: undefined,

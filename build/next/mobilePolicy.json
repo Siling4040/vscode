@@ -105,7 +105,6 @@
 		"src/vs/sessions/contrib/providers/agentHost/browser/agentSessionSettings.contribution.ts",
 		"src/vs/sessions/contrib/providers/agentHost/browser/mobile/mobileChatInputConfigPicker.contribution.ts",
 		"src/vs/sessions/contrib/providers/agentHost/browser/openSubagentChat.contribution.ts",
-		"src/vs/sessions/contrib/providers/copilotChatSessions/browser/copilotChatSessions.contribution.ts",
 		"src/vs/sessions/contrib/providers/remoteAgentHost/browser/cloudSandboxAgentHost.contribution.ts",
 		"src/vs/sessions/contrib/providers/remoteAgentHost/browser/connectionDiagnostics.contribution.ts",
 		"src/vs/sessions/contrib/providers/remoteAgentHost/browser/missionControlAgentHost.contribution.ts",

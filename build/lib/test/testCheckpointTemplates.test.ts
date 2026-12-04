@@ -54,15 +54,6 @@ function calls(value: unknown): CheckpointParameters[] {
 	).map(record => record.parameters as CheckpointParameters);
 }
 
-function copilotCalls(os: 'darwin' | 'linux' | 'win32'): CheckpointParameters[] {
-	const steps = readTemplate('copilot/product-test-steps.yml').steps;
-	return calls(steps.filter(step => Object.hasOwn(step, `\${{ if eq(parameters.OS, '${os}') }}`)));
-}
-
-function allCalls(testFile: string, os: 'darwin' | 'linux' | 'win32'): CheckpointParameters[] {
-	return [...calls(readTemplate(testFile)), ...copilotCalls(os)];
-}
-
 function selectedTestIds(testFile: string): { selectedId: string; testId: string }[] {
 	return readTemplate(testFile).steps.flatMap(step => Object.entries(step)
 		.filter(([key]) => key.startsWith('${{ if ') && key.includes('containsValue(parameters.VSCODE_TEST_IDS, '))
@@ -71,10 +62,7 @@ function selectedTestIds(testFile: string): { selectedId: string; testId: string
 			if (!selectedId) {
 				throw new Error(`Missing test ID in ${key}`);
 			}
-			return [
-				...calls(branch).map(call => ({ selectedId, testId: call.testId })),
-				...records(branch).filter(record => record.template === '../../copilot/product-test-steps.yml@self').map(() => ({ selectedId, testId: 'copilot' })),
-			];
+			return calls(branch).map(call => ({ selectedId, testId: call.testId }));
 		})
 	);
 }
@@ -100,26 +88,15 @@ suite('Product test checkpoint templates', () => {
 				}
 			}
 		}
-		const copilot = readTemplate('copilot/product-test-steps.yml').steps;
-		assert.deepStrictEqual({
-			users: [...new Set(users)],
-			unsupportedCopilotCalls: calls(copilot.filter(step =>
-				!Object.hasOwn(step, '${{ if eq(parameters.OS, \'linux\') }}')
-				&& !Object.hasOwn(step, '${{ if eq(parameters.OS, \'win32\') }}')
-			)).length,
-		}, {
-			users: [
+		assert.deepStrictEqual([...new Set(users)], [
 				'common/run-test-with-checkpoint.yml -> publish-test-checkpoint.yml',
-				'copilot/product-test-steps.yml -> run-test-with-checkpoint.yml',
 				`${darwinTestFile} -> restore-test-checkpoints.yml`,
 				`${darwinTestFile} -> run-test-with-checkpoint.yml`,
 				`${linuxTestFile} -> restore-test-checkpoints.yml`,
 				`${linuxTestFile} -> run-test-with-checkpoint.yml`,
 				`${windowsTestFile} -> restore-test-checkpoints.yml`,
 				`${windowsTestFile} -> run-test-with-checkpoint.yml`,
-			],
-			unsupportedCopilotCalls: 0,
-		});
+		]);
 	});
 
 	test('wrapper copies the test step and records its checkpoint only when nothing in the job failed', () => {
@@ -142,7 +119,7 @@ suite('Product test checkpoint templates', () => {
 	test('the record condition does not depend on the test step\'s own condition', () => {
 		// No checkpointed test sets its own condition today, but one that runs after a failure
 		// (succeededOrFailed()) would still only be recorded when it passes
-		const conditions = (['win32', 'linux', 'darwin'] as const).flatMap(os => allCalls({ win32: windowsTestFile, linux: linuxTestFile, darwin: darwinTestFile }[os], os)
+		const conditions = [windowsTestFile, linuxTestFile, darwinTestFile].flatMap(file => calls(readTemplate(file))
 			.filter(call => call.testStep.condition !== undefined)
 			.map(call => `${call.testId}: ${call.testStep.condition}`));
 		assert.deepStrictEqual({
@@ -203,25 +180,22 @@ suite('Product test checkpoint templates', () => {
 		const windowsExpected = [
 			'unit-electron', 'unit-node', 'unit-browser-chromium',
 			'integration-agent-host-e2e', 'integration-electron', 'integration-browser-firefox', 'integration-remote',
-			'smoke-electron', 'smoke-wsl-kerberos-proxy', 'smoke-wsl-basic-proxy', 'smoke-wsl-basic-pac-proxy', 'smoke-browser-chromium', 'smoke-remote',
-			'copilot-unit', 'copilot-simulation', 'copilot-prompt', 'copilot-extension', 'copilot-completions-core', 'copilot-sanity',
+			'smoke-electron', 'smoke-browser-chromium', 'smoke-remote',
 		];
 		const linuxExpected = [
 			'unit-electron', 'unit-node', 'unit-browser-chromium',
 			'integration-agent-host-e2e', 'integration-electron', 'integration-browser-chromium', 'integration-remote',
 			'smoke-electron', 'smoke-browser-chromium', 'smoke-remote',
-			'copilot-unit', 'copilot-simulation', 'copilot-prompt', 'copilot-extension', 'copilot-completions-core', 'copilot-sanity',
 		];
 		const darwinExpected = [
 			'unit-electron', 'unit-node', 'unit-browser-webkit',
 			'integration-agent-host-e2e', 'integration-electron', 'integration-browser-webkit', 'integration-remote',
-			'smoke-electron', 'smoke-agents-pac-proxy', 'smoke-agents-kerberos-pac-proxy', 'smoke-agents-basic-proxy', 'smoke-browser-chromium', 'smoke-remote',
+			'smoke-electron', 'smoke-browser-chromium', 'smoke-remote',
 		];
 		const allExpected = [
 			'unit-electron', 'unit-node', 'unit-browser-chromium', 'unit-browser-webkit',
 			'integration-agent-host-e2e', 'integration-electron', 'integration-browser-chromium', 'integration-browser-firefox', 'integration-browser-webkit', 'integration-remote',
-			'smoke-electron', 'smoke-agents-pac-proxy', 'smoke-agents-kerberos-pac-proxy', 'smoke-agents-basic-proxy', 'smoke-wsl-kerberos-proxy', 'smoke-wsl-basic-proxy', 'smoke-wsl-basic-pac-proxy', 'smoke-browser-chromium', 'smoke-remote',
-			'copilot-unit', 'copilot-simulation', 'copilot-prompt', 'copilot-extension', 'copilot-completions-core', 'copilot-sanity',
+			'smoke-electron', 'smoke-browser-chromium', 'smoke-remote',
 		];
 		const targets = [
 			{ file: windowsTestFile, os: 'win32' as const, expected: windowsExpected, target: 'win32-x64' },
@@ -234,10 +208,9 @@ suite('Product test checkpoint templates', () => {
 				const steps = readTemplate(target.file).steps;
 				return {
 					file: target.file,
-					calls: allCalls(target.file, target.os).map(call => call.testId),
+					calls: calls(readTemplate(target.file)).map(call => call.testId),
 					firstStep: steps[0],
 					restores: records(steps).filter(step => step.template?.toString().endsWith('/restore-test-checkpoints.yml@self')).length,
-					copilot: records(steps).find(step => step.template === '../../copilot/product-test-steps.yml@self')?.parameters,
 				};
 			}),
 			publishedIds,
@@ -248,19 +221,16 @@ suite('Product test checkpoint templates', () => {
 				calls: windowsExpected,
 				firstStep: { template: '../../common/restore-test-checkpoints.yml@self' },
 				restores: 1,
-				copilot: { OS: 'win32' },
 			}, {
 				file: linuxTestFile,
 				calls: linuxExpected,
 				firstStep: { template: '../../common/restore-test-checkpoints.yml@self' },
 				restores: 1,
-				copilot: { OS: 'linux' },
 			}, {
 				file: darwinTestFile,
 				calls: darwinExpected,
 				firstStep: { template: '../../common/restore-test-checkpoints.yml@self' },
 				restores: 1,
-				copilot: undefined,
 			}],
 			publishedIds: allExpected,
 			scriptIds: allExpected,
@@ -297,7 +267,6 @@ suite('Product test checkpoint templates', () => {
 	});
 
 	test('Windows x64 CI assigns every test ID to one job', () => {
-		const steps = readTemplate(windowsTestFile).steps;
 		const selectedIds = selectedTestIds(windowsTestFile);
 		const ci = readTemplate('win32/product-build-win32-ci.yml');
 		const job = records(ci).find(record => record.job === 'Windows${{ parameters.VSCODE_JOB_NAME }}');
@@ -324,16 +293,12 @@ suite('Product test checkpoint templates', () => {
 			};
 		});
 		const assignedIds = jobs.flatMap(job => job.ids).sort();
-		const copilotCheckpoints = copilotCalls('win32').map(call => call.testId);
-		const availableIds = [
-			...allCalls(windowsTestFile, 'win32').map(call => call.testId).filter(id => !copilotCheckpoints.includes(id)),
-			'copilot',
-		].sort();
+		const availableIds = calls(readTemplate(windowsTestFile)).map(call => call.testId).sort();
 
 		assert.deepStrictEqual({
 			testIdsType: ci.parameters?.find(parameter => parameter.name === 'VSCODE_TEST_IDS')?.type,
 			jobDisplayName: job?.displayName,
-			displayNames: jobs.filter(job => ['Smoke', 'Integration', 'AgentHostE2E', 'Unit', 'UnitElectron', 'Copilot', 'BrowserRemote'].includes(job.name))
+			displayNames: jobs.filter(job => ['Smoke', 'Integration', 'AgentHostE2E', 'Unit', 'UnitElectron', 'BrowserRemote'].includes(job.name))
 				.map(job => ({ name: job.name, displayName: job.displayName })),
 			sameJobsInEachPipeline: jobsByPipeline.every(pipelineJobs => JSON.stringify(pipelineJobs) === JSON.stringify(jobs)),
 			uniqueJobNames: new Set(jobs.map(job => job.name)).size === jobs.length,
@@ -346,12 +311,9 @@ suite('Product test checkpoint templates', () => {
 			productTestIds: productSteps.map(step => (step.parameters as Record<string, string>).VSCODE_TEST_IDS).filter(value => value !== undefined),
 			productTestJob: { dependsOn: productTestJob?.dependsOn, displayName: productTestJob?.displayName },
 			productJobsByPipeline,
-			copilotSetup: Object.keys(setup.steps.find(step => records(step).some(record => record.template === '../../copilot/pull-test-cache.yml@self')) ?? {}),
-			copilotTests: Object.keys(steps.find(step => records(step).some(record => record.template === '../../copilot/product-test-steps.yml@self')) ?? {}),
 			agentHostSmoke: Object.keys(compileTemplate.steps.find(step => records(step).some(record => record.displayName === '🧪 Smoke test packaged Agent Host')) ?? {}),
 			selectedIds: selectedIds.map(selection => selection.selectedId).sort(),
 			selectionsMatchTests: selectedIds.every(selection => selection.selectedId === selection.testId),
-			copilotCheckpoints,
 			// Tests are only selected by test ID
 			testEnvironmentParameters: [compileTemplate, setup, readTemplate(windowsTestFile)].flatMap(template => template.parameters ?? [])
 				.map(parameter => parameter.name).filter(name => /^VSCODE_RUN_\w+_TESTS$/.test(name)),
@@ -365,7 +327,6 @@ suite('Product test checkpoint templates', () => {
 				{ name: 'Integration', displayName: 'Integration Tests (Electron)' },
 				{ name: 'AgentHostE2E', displayName: 'Agent Host E2E Tests (Electron)' },
 				{ name: 'Smoke', displayName: 'Smoke Tests (Electron)' },
-				{ name: 'Copilot', displayName: 'Copilot Tests' },
 			],
 			sameJobsInEachPipeline: true,
 			uniqueJobNames: true,
@@ -385,12 +346,9 @@ suite('Product test checkpoint templates', () => {
 				runTests: [true, undefined],
 				jobs: jobs.map(job => ({ arch: 'x64', ...job })),
 			})),
-			copilotSetup: ['${{ if containsValue(parameters.VSCODE_TEST_IDS, \'copilot\') }}'],
-			copilotTests: ['${{ if containsValue(parameters.VSCODE_TEST_IDS, \'copilot\') }}'],
 			agentHostSmoke: ['${{ if and(eq(parameters.VSCODE_ARCH, \'x64\'), or(ne(parameters.VSCODE_CIBUILD, true), eq(length(parameters.VSCODE_TEST_IDS), 0), containsValue(parameters.VSCODE_TEST_IDS, \'smoke-electron\'))) }}'],
 			selectedIds: availableIds,
 			selectionsMatchTests: true,
-			copilotCheckpoints: ['copilot-unit', 'copilot-simulation', 'copilot-prompt', 'copilot-extension', 'copilot-completions-core', 'copilot-sanity'],
 			testEnvironmentParameters: [],
 		});
 	});
@@ -440,11 +398,7 @@ suite('Product test checkpoint templates', () => {
 			const compileSteps = records(compileTemplate).filter(record => record.template === `product-build-${platform}-test.yml@self` || record.template === `product-build-${platform}-setup.yml@self`);
 			const jobsByPipeline = pipelineFiles.map(file => ciJobs(file, platform));
 			const jobs = jobsByPipeline[0];
-			const copilotCheckpoints = copilotCalls(platform).map(call => call.testId);
-			const availableIds = [
-				...allCalls(testFile, platform).map(call => call.testId).filter(id => !copilotCheckpoints.includes(id)),
-				...(copilotCheckpoints.length > 0 ? ['copilot'] : []),
-			].sort();
+			const availableIds = calls(readTemplate(testFile)).map(call => call.testId).sort();
 			return {
 				platform,
 				jobName: job?.job,
@@ -465,8 +419,6 @@ suite('Product test checkpoint templates', () => {
 					key.includes('containsValue(parameters.VSCODE_TEST_IDS, \'smoke-electron\')')
 					&& key.includes('eq(length(parameters.VSCODE_TEST_IDS), 0)')
 					&& key.includes('ne(parameters.VSCODE_CIBUILD, true)'))),
-				copilotSetup: Object.keys(setup.steps.find(step => records(step).some(record => record.template === '../../copilot/pull-test-cache.yml@self')) ?? {}),
-				copilotTests: Object.keys(steps.find(step => records(step).some(record => record.template === '../../copilot/product-test-steps.yml@self')) ?? {}),
 				remoteNode: Object.keys(steps.find(step => records(step).some(record => record.displayName === 'Download Node.js')) ?? {}),
 				productTestJob: { job: productTestJob?.job, dependsOn: productTestJob?.dependsOn, displayName: productTestJob?.displayName },
 				// The product build runs the same test jobs as CI
@@ -477,10 +429,7 @@ suite('Product test checkpoint templates', () => {
 					.map(parameter => parameter.name).filter(name => /^VSCODE_RUN_\w+_TESTS$/.test(name)),
 			};
 		});
-		const jobDisplayNames = ['Unit Tests (Electron)', 'Unit Tests (Node.js & Browser)', 'Browser & Remote Tests', 'Integration Tests (Electron)', 'Agent Host E2E Tests (Electron)', 'Smoke Tests (Electron)', 'Copilot Tests'];
-		// The Copilot tests run on Windows and Linux only
-		const darwinJobDisplayNames = jobDisplayNames.filter(displayName => displayName !== 'Copilot Tests');
-		const copilotCondition = '${{ if containsValue(parameters.VSCODE_TEST_IDS, \'copilot\') }}';
+		const jobDisplayNames = ['Unit Tests (Electron)', 'Unit Tests (Node.js & Browser)', 'Browser & Remote Tests', 'Integration Tests (Electron)', 'Agent Host E2E Tests (Electron)', 'Smoke Tests (Electron)'];
 		const remoteNodeCondition = '${{ if or(containsValue(parameters.VSCODE_TEST_IDS, \'integration-remote\'), containsValue(parameters.VSCODE_TEST_IDS, \'smoke-remote\')) }}';
 		assert.deepStrictEqual(observed, [
 			{
@@ -499,8 +448,6 @@ suite('Product test checkpoint templates', () => {
 				selectedIds: observed[0].availableIds,
 				selectionsMatchTests: true,
 				agentHostSmokeFollowsTest: true,
-				copilotSetup: [copilotCondition],
-				copilotTests: [copilotCondition],
 				remoteNode: [remoteNodeCondition],
 				productTestJob: {
 					job: 'Linux_${{ parameters.VSCODE_ARCH }}_Test_${{ parameters.VSCODE_JOB_NAME }}',
@@ -516,7 +463,7 @@ suite('Product test checkpoint templates', () => {
 				platform: 'darwin',
 				jobName: 'macOS${{ parameters.VSCODE_JOB_NAME }}',
 				jobDisplayName: '${{ parameters.VSCODE_JOB_DISPLAY_NAME }}',
-				jobDisplayNames: darwinJobDisplayNames,
+				jobDisplayNames,
 				sameJobsInEachPipeline: true,
 				validJobNames: true,
 				assignedIds: observed[1].availableIds,
@@ -528,8 +475,6 @@ suite('Product test checkpoint templates', () => {
 				selectedIds: observed[1].availableIds,
 				selectionsMatchTests: true,
 				agentHostSmokeFollowsTest: true,
-				copilotSetup: [],
-				copilotTests: [],
 				remoteNode: [remoteNodeCondition],
 				productTestJob: {
 					job: 'macOS_${{ parameters.VSCODE_ARCH }}_Test_${{ parameters.VSCODE_JOB_NAME }}',
@@ -653,7 +598,7 @@ suite('Product test checkpoint templates', () => {
 				.flatMap(([, branch]) => calls(branch).map(call => call.testId))),
 		}, {
 			setup: ['${{ if or(containsValue(parameters.VSCODE_TEST_IDS, \'smoke-agents-pac-proxy\'), containsValue(parameters.VSCODE_TEST_IDS, \'smoke-agents-kerberos-pac-proxy\'), containsValue(parameters.VSCODE_TEST_IDS, \'smoke-agents-basic-proxy\')) }}'],
-			tests: ['smoke-agents-pac-proxy', 'smoke-agents-kerberos-pac-proxy', 'smoke-agents-basic-proxy'],
+			tests: ['smoke-agents-pac-proxy'],
 		});
 	});
 

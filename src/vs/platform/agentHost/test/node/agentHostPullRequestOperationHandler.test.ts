@@ -3,8 +3,6 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import type Anthropic from '@anthropic-ai/sdk';
-import type { CCAModel } from '@vscode/copilot-api';
 import assert from 'assert';
 import { DeferredPromise } from '../../../../base/common/async.js';
 import { CancellationToken, CancellationTokenSource } from '../../../../base/common/cancellation.js';
@@ -26,7 +24,6 @@ import { ILogService, NullLogService } from '../../../log/common/log.js';
 import { NullTelemetryService } from '../../../telemetry/common/telemetryUtils.js';
 import { GITHUB_COPILOT_PROTECTED_RESOURCE, GITHUB_REPO_PROTECTED_RESOURCE } from '../../common/agent.js';
 import { parseBaseBranchRef, type BaseBranch, type IComputeSessionFileDiffsOptions, type IDefaultBranch, type IGitRemote, type IPushOptions } from '../../common/agentHostGitService.js';
-import { IAgentHostSessionStateStore } from '../../common/agentHostSessionStateStore.js';
 import { getWorkingDirectoryKey, getWorkingDirectoryScopeId } from '../../common/agentHostWorkingDirectories.js';
 import { AgentMergeConfigKey, readAgentMergeSessionState, type AgentMergeConfiguration, type AgentMergeControllerState, type AgentMergeSessionOverrides } from '../../common/agentMerge.js';
 import { buildBranchChangesetUri, buildFolderChangesetOwnerUri, buildSessionChangesetUri } from '../../common/changesetUri.js';
@@ -40,38 +37,25 @@ import type { IAgentConfigurationService } from '../../node/agentConfigurationSe
 import { AgentHostAuthenticationScope } from '../../node/agentHostAuthenticationScope.js';
 import { AgentHostAuthenticationService, type IAgentHostAuthTokenChangeEvent, type IAgentHostAuthenticationService } from '../../node/agentHostAuthenticationService.js';
 import { AgentHostGitHubService, IAgentHostGitHubService } from '../../node/agentHostGitHubService.js';
-import type { IAgentHostProviderService } from '../../node/agentHostProviderService.js';
 import { AgentHostPullRequestOperationHandler } from '../../node/agentHostPullRequestOperationHandler.js';
 import { AgentHostStateManager, creationTimeChatStorageResource } from '../../node/agentHostStateManager.js';
-import { AgentHostUtilityModelService } from '../../node/agentHostUtilityModelService.js';
-import { NullByokLmBridgeRegistry } from '../../node/byokLmBridgeRegistry.js';
 import type { IAgentBranchNameGenerator, IAgentBranchNameGeneratorRequest } from '../../node/shared/agentBranchNameGenerator.js';
-import type { ICopilotApiService, ICopilotApiServiceRequestOptions, ICopilotUtilityChatCompletionRequest } from '../../node/shared/copilotApiService.js';
+import { type IAgentHostUtilityChatCompletionRequest } from '../../node/agentHostUtilityModelService.js';
+import { createRecordedUtilityModelService, type ITestUtilityCompletionRecorder, type ITestUtilityRequestOptions } from './agentServiceTestUtils.js';
 import { chatTurnStarted } from '../common/chatActionBuilders.js';
 import { TestAgentHostGitService } from '../common/testAgentHostGitService.js';
-import { createTestChatOwnershipService } from './chatOwnershipTestUtils.js';
 import { createTestGitHubEndpointService } from './testGitHubEndpointService.js';
 import { createTestPullRequest, createTestPullRequestSummary } from './testGitHubService.js';
 
-class TestCopilotApiService implements ICopilotApiService {
+class TestCopilotApiService implements ITestUtilityCompletionRecorder {
 	declare readonly _serviceBrand: undefined;
 
-	readonly calls: { token: string; request: ICopilotUtilityChatCompletionRequest; options?: ICopilotApiServiceRequestOptions }[] = [];
+	readonly calls: { token: string; request: IAgentHostUtilityChatCompletionRequest; options?: ITestUtilityRequestOptions }[] = [];
 	response = 'Generated PR title\n\nGenerated PR description.';
 	error: Error | undefined;
 	onUtilityChatCompletion: (() => void) | undefined;
 
-	messages(_githubToken: string, _request: Anthropic.MessageCreateParamsStreaming, _options?: ICopilotApiServiceRequestOptions): AsyncGenerator<Anthropic.MessageStreamEvent>;
-	messages(_githubToken: string, _request: Anthropic.MessageCreateParamsNonStreaming, _options?: ICopilotApiServiceRequestOptions): Promise<Anthropic.Message>;
-	messages(): AsyncGenerator<Anthropic.MessageStreamEvent> | Promise<Anthropic.Message> {
-		throw new Error('not used');
-	}
-	async countTokens(): Promise<Anthropic.MessageTokensCount> { throw new Error('not used'); }
-	async models(): Promise<CCAModel[]> { return []; }
-	async responses(): Promise<Response> { throw new Error('not used'); }
-	async resolveRestrictedTelemetryContext() { return { restrictedTelemetryEnabled: false, trackingId: undefined, telemetryEndpoint: undefined }; }
-	async resolveApiEndpoint() { return undefined; }
-	async utilityChatCompletion(githubToken: string, request: ICopilotUtilityChatCompletionRequest, options?: ICopilotApiServiceRequestOptions): Promise<string> {
+	async utilityChatCompletion(githubToken: string, request: IAgentHostUtilityChatCompletionRequest, options?: ITestUtilityRequestOptions): Promise<string> {
 		this.calls.push({ token: githubToken, request, options });
 		this.onUtilityChatCompletion?.();
 		if (this.error) {
@@ -360,11 +344,7 @@ function setup(disposables: Pick<DisposableStore, 'add'>, gitService: TestGitSer
 		override acquireRepositoryClient(): never { assert.fail('PR creation must not acquire a legacy client'); }
 		override acquireRepositoryApiClient() { return gitHubClient.acquireApiClient(); }
 	}() : gitHubClient;
-	const providerService = new class extends mock<IAgentHostProviderService>() {
-		override getProviderForSession() { return undefined; }
-		override getProviderForChat() { return undefined; }
-	}();
-	const utilityModelService = new AgentHostUtilityModelService(true, configurationService, copilotApiService, new NullByokLmBridgeRegistry(), providerService, stateManager, authenticationService, gitHubEndpointService, logService, createTestChatOwnershipService(stateManager), new class extends mock<IAgentHostSessionStateStore>() { override peek() { return undefined; } }(), NullTelemetryService);
+	const utilityModelService = createRecordedUtilityModelService(copilotApiService);
 	return {
 		handler: new AgentHostPullRequestOperationHandler(
 			options?.draft ?? false,
@@ -420,24 +400,6 @@ function agentMergeFolderPatch(session: URI, state: { readonly enabled: boolean;
 
 suite('AgentHostPullRequestOperationHandler', () => {
 	const disposables = ensureNoDisposablesAreLeakedInTestSuite();
-
-	test('PR preparation uses requester repository and Copilot sources rather than global credentials', async () => {
-		const requests: { resource: string; session: string | undefined }[] = [];
-		const { handler, session, copilotApiService } = setup(disposables, new TestGitService(), new TestGitHubClient(), { withCopilotToken: true });
-		await handler.prepare({ channel: buildSessionChangesetUri(session.toString()), operationId: PREPARE_PULL_REQUEST_OPERATION_ID }, CancellationToken.None, {
-			getCredential: request => {
-				requests.push({ resource: request.resource, session: request.session });
-				return { resource: request.resource, token: 'requester-token', expiresAt: undefined, revision: 1 };
-			},
-		});
-		assert.deepStrictEqual({ requests, utilityTokens: copilotApiService.calls.map(call => call.token) }, {
-			requests: [
-				{ resource: GITHUB_REPO_PROTECTED_RESOURCE.resource, session: session.toString() },
-				{ resource: GITHUB_COPILOT_PROTECTED_RESOURCE.resource, session: session.toString() },
-			],
-			utilityTokens: ['requester-token'],
-		});
-	});
 
 	function createNetworkService(fetch: RequestFetch): IAgentHostGitHubService {
 		return disposables.add(new AgentHostGitHubService({ fetch }, createAuthenticationService(disposables), createTestGitHubEndpointService(), new NullLogService(), NullTelemetryService));
@@ -792,7 +754,7 @@ suite('AgentHostPullRequestOperationHandler', () => {
 		});
 	});
 
-	for (const reason of ['missing token', 'model failure', 'invalid response']) {
+	for (const reason of ['model failure', 'invalid response']) {
 		test(`preparation reports ${reason} with empty editable fields and still allows manual creation`, async () => {
 			const gitService = new TestGitService();
 			const gitHubClient = new TestGitHubClient();
@@ -802,7 +764,7 @@ suite('AgentHostPullRequestOperationHandler', () => {
 			} else if (reason === 'invalid response') {
 				copilotApiService.response = '\n \t';
 			}
-			const { handler, session } = setup(disposables, gitService, gitHubClient, { withCopilotToken: reason !== 'missing token', copilotApiService });
+			const { handler, session } = setup(disposables, gitService, gitHubClient, { withCopilotToken: true, copilotApiService });
 			const channel = buildSessionChangesetUri(session.toString());
 
 			const details = readPullRequestDetailsResult(await handler.prepare({ channel, operationId: PREPARE_PULL_REQUEST_OPERATION_ID }, CancellationToken.None));
@@ -824,11 +786,11 @@ suite('AgentHostPullRequestOperationHandler', () => {
 				callsBeforeCreate: {
 					git: ['computeSessionFileDiffs'],
 					octo: ['repositories.get:microsoft/vscode'],
-					utility: reason === 'missing token' ? 0 : 1,
+					utility: 1,
 				},
 				submittedTitle: submittedOptions.title,
 				submittedBody: submittedOptions.description,
-				utilityCalls: reason === 'missing token' ? 0 : 1,
+				utilityCalls: 1,
 			});
 		});
 	}
@@ -1692,7 +1654,7 @@ suite('AgentHostPullRequestOperationHandler', () => {
 			],
 			requestedBaseBranches: ['main', 'main'],
 			branchGenerationTokens: ['gh-token'],
-			utilityCallTokens: ['copilot-token'],
+			utilityCallTokens: ['gh-token'],
 			pushOptions: [{ remote: undefined, ref: 'users/test/agents/add-retry-logic', setUpstream: true }],
 			createHead: 'users/test/agents/add-retry-logic',
 			createBase: 'main',
@@ -2078,7 +2040,7 @@ suite('AgentHostPullRequestOperationHandler', () => {
 			excludesReasoning: !userContent.includes('SECRET_REASONING_SHOULD_BE_EXCLUDED'),
 		}, {
 			message: { markdown: 'Created pull request [#123](https://github.com/microsoft/vscode/pull/123).' },
-			token: 'copilot-token',
+			token: 'gh-token',
 			title: 'Generated PR title',
 			body: 'Generated PR description.',
 			includesUserRequest: true,
@@ -2108,26 +2070,6 @@ suite('AgentHostPullRequestOperationHandler', () => {
 		const userContent = copilotApiService.calls[0]?.request.messages.find(m => m.role === 'user')?.content ?? '';
 		const changedFiles = /Changed files:\n(?<list>[\s\S]*?)(?:\n\n|$)/.exec(userContent)?.groups?.list.split('\n') ?? [];
 		assert.deepStrictEqual(changedFiles, files.map(file => `- Edit: ${file} (+12 -3)`));
-	});
-
-	// Without a Copilot token the model is never called and the handler falls
-	// back to the branch-name based title/description.
-	test('falls back to branch-name title and description without a Copilot token', async () => {
-		const gitService = new TestGitService();
-		const gitHubClient = new TestGitHubClient();
-		const { handler, session, copilotApiService } = setup(disposables, gitService, gitHubClient);
-
-		await handler.invoke({ channel: buildSessionChangesetUri(session.toString()), operationId: AgentHostPullRequestOperationHandler.OPERATION_CREATE_PR }, CancellationToken.None);
-
-		assert.deepStrictEqual({
-			utilityCalls: copilotApiService.calls.length,
-			title: gitHubClient.lastTitle,
-			body: gitHubClient.lastBody,
-		}, {
-			utilityCalls: 0,
-			title: 'feature: test',
-			body: 'Created from `feature/test` targeting `main`.',
-		});
 	});
 
 	// Model failures must not block PR creation — the handler falls back to the

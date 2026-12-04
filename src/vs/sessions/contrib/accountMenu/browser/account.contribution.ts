@@ -20,7 +20,7 @@ import { appendUpdateMenuItems as registerUpdateMenuItems } from '../../../../wo
 import { AgentsWindowMenus } from '../../../browser/agentsWindowMenus.js';
 import { IActionViewItemService } from '../../../../platform/actions/browser/actionViewItemService.js';
 import { fillInActionBarActions } from '../../../../platform/actions/browser/menuEntryActionViewItem.js';
-import { $, addDisposableListener, append, clearNode, disposableWindowInterval, EventType, findParentWithClass, getDomNodePagePosition, isHTMLElement } from '../../../../base/browser/dom.js';
+import { $, addDisposableListener, append, disposableWindowInterval, EventType, findParentWithClass, getDomNodePagePosition, isHTMLElement } from '../../../../base/browser/dom.js';
 import { mainWindow } from '../../../../base/browser/window.js';
 import { ActionBar, ActionsOrientation } from '../../../../base/browser/ui/actionbar/actionbar.js';
 import { BaseActionViewItem, IBaseActionViewItemOptions } from '../../../../base/browser/ui/actionbar/actionViewItems.js';
@@ -32,8 +32,7 @@ import { IHoverService } from '../../../../platform/hover/browser/hover.js';
 import { HoverStyle, IHoverWidget } from '../../../../base/browser/ui/hover/hover.js';
 import { IDialogService } from '../../../../platform/dialogs/common/dialogs.js';
 import { registerUpdateTitleBarMenuPlacement } from '../../../../workbench/contrib/update/browser/updateTitleBarEntry.js';
-import { ChatEntitlement, ChatEntitlementService, getChatPlanName, getQuotaReset, getQuotaUsage, IChatEntitlementService, IQuotaSnapshot, QuotaUsageKind } from '../../../../workbench/services/chat/common/chatEntitlementService.js';
-import { ChatStatusDashboard, IChatStatusDashboardOptions } from '../../../../workbench/contrib/chat/browser/chatStatus/chatStatusDashboard.js';
+import { ChatEntitlement, IChatEntitlementService } from '../../../../workbench/services/chat/common/chatEntitlementService.js';
 import { getCodexRateLimitLabel, getCodexRateLimits } from '../../../../workbench/contrib/chat/browser/chatStatus/codexStatusDashboard.js';
 import { HoverPosition } from '../../../../base/browser/ui/hover/hoverWidget.js';
 import { ThemeIcon } from '../../../../base/common/themables.js';
@@ -44,8 +43,6 @@ import { IAuthenticationAccessService } from '../../../../workbench/services/aut
 import { IAuthenticationUsageService } from '../../../../workbench/services/authentication/browser/authenticationUsageService.js';
 import { ACCOUNTS_AVATAR_SETTING, IAuthenticationService } from '../../../../workbench/services/authentication/common/authentication.js';
 import { URI } from '../../../../base/common/uri.js';
-import { IChatDashboardService } from '../../../browser/chatDashboardService.js';
-import { InstantiationType, registerSingleton } from '../../../../platform/instantiation/common/extensions.js';
 import { createCodexAccountMenuActions, getCodexAccountPlanName, hasSignedInCodexChatGPTAccount, ICodexAccountService, shouldShowCodexAccount, type ICodexAccountViewInfo } from '../../../../workbench/services/agentHost/browser/codexAccountService.js';
 import { ICommandService } from '../../../../platform/commands/common/commands.js';
 import { MANAGE_CHAT_COMMAND_ID } from '../../../../workbench/contrib/chat/common/constants.js';
@@ -54,7 +51,6 @@ import { language } from '../../../../base/common/platform.js';
 import { AgentHostCodexAgentEnabledSettingId } from '../../../../platform/agentHost/common/agentService.js';
 import { ICodexAccountRateLimitInfo } from '../../../../platform/agentHost/common/codexAccount.js';
 import { ChatAIDisabledSettingId } from '../../../../platform/chat/common/chatSettings.js';
-import { CHAT_SETUP_ACTION_ID } from '../../../../workbench/contrib/chat/browser/actions/chatActions.js';
 import { AGENTIC_SIGN_IN_COMMAND_ID } from '../../../../workbench/contrib/sessions/common/sessionCommands.js';
 import { SessionsChatPetAchievementBadges } from './chatPetAchievementBadges.js';
 import { CHAT_PET_OPEN_ACHIEVEMENTS_COMMAND_ID } from '../../../../workbench/contrib/chat/browser/chatPetAchievements.js';
@@ -69,7 +65,6 @@ const PERSONALIZE_ACTION_IDS: readonly string[] = [
 	'workbench.action.openSettings',
 ];
 const SIGN_OUT_ACTION_ID = 'workbench.action.agenticSignOut';
-const accountDateFormatter = safeIntl.DateTimeFormat(language, { month: 'short', day: 'numeric' });
 const accountFullDateFormatter = safeIntl.DateTimeFormat(language, { month: 'short', day: 'numeric', year: 'numeric' });
 const accountTimeFormatter = safeIntl.DateTimeFormat(language, { hour: 'numeric', minute: 'numeric' });
 
@@ -119,7 +114,7 @@ registerAction2(class extends Action2 {
 		});
 	}
 	async run(accessor: ServicesAccessor): Promise<void> {
-		await accessor.get(ICommandService).executeCommand(CHAT_SETUP_ACTION_ID);
+		await accessor.get(IDefaultAccountService).signIn();
 	}
 });
 
@@ -211,7 +206,6 @@ export class TitleBarAccountWidget extends BaseActionViewItem {
 	private isMenuVisible = false;
 	private lastBadgeKey: string | undefined;
 	private dismissedBadgeKey: string | undefined;
-	private readonly copilotDashboardStore = this._register(new MutableDisposable<DisposableStore>());
 	private readonly clickPanelDisposable = this._register(new MutableDisposable<DisposableStore>());
 	private readonly avatarLoadDisposable = this._register(new MutableDisposable());
 	private readonly codexAvatarLoadDisposable = this._register(new MutableDisposable());
@@ -225,7 +219,7 @@ export class TitleBarAccountWidget extends BaseActionViewItem {
 		@IContextKeyService private readonly contextKeyService: IContextKeyService,
 		@IHoverService private readonly hoverService: IHoverService,
 		@IInstantiationService private readonly instantiationService: IInstantiationService,
-		@IChatEntitlementService private readonly chatEntitlementService: ChatEntitlementService,
+		@IChatEntitlementService private readonly chatEntitlementService: IChatEntitlementService,
 		@ICodexAccountService private readonly codexAccountService: ICodexAccountService,
 		@IConfigurationService private readonly configurationService: IConfigurationService,
 		@ICommandService private readonly commandService: ICommandService,
@@ -606,8 +600,8 @@ export class TitleBarAccountWidget extends BaseActionViewItem {
 	}
 
 	private createCombinedPanelContent(panelStore: DisposableStore, panel: HTMLElement): () => void {
+		const isGitHubAccount = showsGitHubCopilotDetails(this.defaultAccountService.currentDefaultAccount);
 		const actionBars: ActionBar[] = [];
-		const showsCopilotDetails = showsGitHubCopilotDetails(this.defaultAccountService.currentDefaultAccount);
 		const actionHover = panelStore.add(new MutableDisposable<IHoverWidget>());
 		const hoverGroupId = generateUuid();
 		const setupKeyboardActionHover = (container: HTMLElement, actionBar: ActionBar) => {
@@ -647,7 +641,7 @@ export class TitleBarAccountWidget extends BaseActionViewItem {
 		const identities = append(panel, $('.sessions-account-titlebar-panel-identities'));
 		if (this.accountName || this.isAccountLoading) {
 			const copilotAccount = append(identities, $('section.sessions-account-titlebar-panel-provider-account', {
-				'aria-label': localize('copilotAccountSectionLabel', "Copilot account")
+				'aria-label': localize('accountSectionLabel', "Account")
 			}));
 			const copilotIdentity = append(copilotAccount, $('.sessions-account-titlebar-panel-provider-identity'));
 			const loadedAvatarUrl = !this.isAccountLoading ? this.loadedAvatarUrl : undefined;
@@ -661,7 +655,7 @@ export class TitleBarAccountWidget extends BaseActionViewItem {
 				avatar.referrerPolicy = 'no-referrer';
 			} else {
 				const accountIcon = append(copilotIdentity, $('span.sessions-account-titlebar-panel-provider-icon', { 'aria-hidden': 'true' }));
-				accountIcon.classList.add(...ThemeIcon.asClassNameArray(showsCopilotDetails ? Codicon.github : Codicon.account));
+				accountIcon.classList.add(...ThemeIcon.asClassNameArray(isGitHubAccount ? Codicon.github : Codicon.account));
 			}
 			const title = append(copilotIdentity, $('div.sessions-account-titlebar-panel-provider-name'));
 			title.textContent = this.getPanelHeaderLabel();
@@ -674,11 +668,11 @@ export class TitleBarAccountWidget extends BaseActionViewItem {
 				this.clickPanelDisposable.clear();
 			}));
 			copilotActionBar.push(panelStore.add(new Action(
-				'copilot.manageModels',
-				localize('manageCopilotModels', "Manage Copilot Models"),
-				ThemeIcon.asClassName(Codicon.copilot),
+				'chat.manageModels',
+				localize('manageModels', "Manage Models"),
+				ThemeIcon.asClassName(Codicon.gear),
 				true,
-				() => this.commandService.executeCommand(MANAGE_CHAT_COMMAND_ID, '@provider:"Copilot"'),
+				() => this.commandService.executeCommand(MANAGE_CHAT_COMMAND_ID),
 			)), { icon: true, label: false });
 			for (const action of partitioned.personalize) {
 				copilotActionBar.push(action, { icon: true, label: false });
@@ -686,12 +680,9 @@ export class TitleBarAccountWidget extends BaseActionViewItem {
 			if (partitioned.signOut) {
 				copilotActionBar.push(partitioned.signOut, { icon: true, label: false });
 			}
-			if (showsCopilotDetails) {
-				this.appendCopilotUsage(copilotAccount, panelStore);
-			}
 		} else if (partitioned.signIn) {
 			const copilotAccount = append(identities, $('section.sessions-account-titlebar-panel-provider-account.signed-out', {
-				'aria-label': localize('copilotAccountSectionLabel', "Copilot account")
+				'aria-label': localize('githubAccountSectionLabel', "GitHub account")
 			}));
 			const copilotIdentity = append(copilotAccount, $('.sessions-account-titlebar-panel-provider-identity'));
 			const accountIcon = append(copilotIdentity, $('span.sessions-account-titlebar-panel-provider-icon', { 'aria-hidden': 'true' }));
@@ -788,14 +779,6 @@ export class TitleBarAccountWidget extends BaseActionViewItem {
 			}));
 		}
 
-		if (this.shouldShowCopilotDashboardHover()) {
-			const footer = append(panel, $('section.sessions-account-titlebar-panel-footer', {
-				'aria-label': localize('sessionsAccountStatusSectionLabel', "Account status")
-			}));
-			append(footer, this.createCopilotHoverContent({ compactQuotaLayout: true }));
-		}
-
-		// Other panel actions (sign-in, etc.) — only render if there's at least one non-separator action.
 		if (partitioned.other.some(a => !(a instanceof Separator))) {
 			const actionsSection = append(panel, $('.sessions-account-titlebar-panel-actions'));
 			const actionsActionBar = panelStore.add(new ActionBar(actionsSection, {
@@ -820,7 +803,7 @@ export class TitleBarAccountWidget extends BaseActionViewItem {
 			}
 		}
 
-		if (shouldShowAccountPanelSummary(this.lastState, this.shouldShowCopilotDashboardHover(), this.isAccountLoading)) {
+		if (shouldShowAccountPanelSummary(this.lastState, false, this.isAccountLoading)) {
 			const contentSection = append(panel, $('.sessions-account-titlebar-panel-content'));
 			const summary = append(contentSection, $('.sessions-account-titlebar-panel-summary'));
 			summary.textContent = this.lastState.ariaLabel;
@@ -837,80 +820,6 @@ export class TitleBarAccountWidget extends BaseActionViewItem {
 				}
 			}
 		};
-	}
-
-	private appendCopilotUsage(accountSection: HTMLElement, panelStore: DisposableStore): void {
-		const usage = append(accountSection, $('.sessions-account-titlebar-panel-provider-usage'));
-		const contentStore = panelStore.add(new DisposableStore());
-
-		const render = () => {
-			contentStore.clear();
-			clearNode(usage);
-			this.renderCopilotUsage(usage, contentStore);
-		};
-		render();
-
-		// The panel is built from the cached snapshot while the embedded dashboard kicks off a
-		// fresh entitlement request, so rebuild the row once that lands rather than leaving it
-		// stale until the panel is reopened.
-		panelStore.add(this.chatEntitlementService.onDidChangeQuotaRemaining(render));
-		panelStore.add(this.chatEntitlementService.onDidChangeEntitlement(render));
-	}
-
-	private renderCopilotUsage(usage: HTMLElement, store: DisposableStore): void {
-		const quota = this.chatEntitlementService.quotas.premiumChat ?? this.chatEntitlementService.quotas.chat;
-		const planRow = append(usage, $('.sessions-account-titlebar-panel-provider-metric-row.primary'));
-		append(planRow, $('span.sessions-account-titlebar-panel-provider-plan', undefined, this.getCopilotPlanLabel()));
-
-		const quotaUsage = getQuotaUsage(quota);
-		if (!quota || !quotaUsage) {
-			return;
-		}
-
-		const formatter = safeIntl.NumberFormat(language, { maximumFractionDigits: 2, minimumFractionDigits: 0 });
-
-		if (quotaUsage.kind === QuotaUsageKind.CreditsUsed) {
-			const creditsFormatted = formatter.value.format(quotaUsage.creditsUsed);
-			append(planRow, $('span.sessions-account-titlebar-panel-provider-usage-value', {
-				'aria-label': localize('copilotCreditsUsedTotal', "{0} credits used", creditsFormatted)
-			}, creditsFormatted));
-		} else {
-			const usedPercentage = Math.floor(quotaUsage.usedPercentage);
-			const percentageLabel = localize('copilotCreditsUsedPercentageValue', "{0}%", usedPercentage);
-			const percentageAriaLabel = localize('copilotCreditsUsedPercentage', "{0}% credits used", usedPercentage);
-			const { used, total } = quotaUsage;
-
-			// Revealing the ratio is the only interaction, so this is a tab stop only when there is a ratio to reveal.
-			const usageValue = append(planRow, $('span.sessions-account-titlebar-panel-provider-usage-value', used !== undefined && total !== undefined ? { tabIndex: 0 } : undefined));
-			usageValue.textContent = percentageLabel;
-			usageValue.setAttribute('aria-label', percentageAriaLabel);
-
-			if (used !== undefined && total !== undefined) {
-				const creditsValue = localize('copilotCreditsUsedRatioValue', "{0} / {1}", formatter.value.format(used), formatter.value.format(total));
-				const creditsAriaLabel = localize('copilotCreditsUsedRatio', "{0} / {1} credits used", formatter.value.format(used), formatter.value.format(total));
-				const showCredits = () => {
-					usageValue.textContent = creditsValue;
-					usageValue.setAttribute('aria-label', creditsAriaLabel);
-				};
-				const showPercentage = () => {
-					usageValue.textContent = percentageLabel;
-					usageValue.setAttribute('aria-label', percentageAriaLabel);
-				};
-				store.add(addDisposableListener(usageValue, EventType.MOUSE_ENTER, showCredits));
-				store.add(addDisposableListener(usageValue, EventType.MOUSE_LEAVE, showPercentage));
-				store.add(addDisposableListener(usageValue, EventType.FOCUS, showCredits));
-				store.add(addDisposableListener(usageValue, EventType.BLUR, showPercentage));
-			}
-		}
-
-		const detailRow = append(usage, $('.sessions-account-titlebar-panel-provider-metric-row.secondary'));
-		const resetLabel = this.getCopilotResetLabel(quota);
-		if (resetLabel) {
-			append(detailRow, $('span.sessions-account-titlebar-panel-provider-reset', undefined, resetLabel));
-		} else {
-			detailRow.classList.add('without-reset');
-		}
-		append(detailRow, $('span.sessions-account-titlebar-panel-provider-usage-label', undefined, localize('copilotCreditsUsedLabel', "Credits used")));
 	}
 
 	private appendChatGPTUsage(accountSection: HTMLElement, panelStore: DisposableStore): void {
@@ -938,17 +847,6 @@ export class TitleBarAccountWidget extends BaseActionViewItem {
 				panelStore.add(this.hoverService.setupDelayedHover(detailRow, { content: resetHover }, { setupKeyboardEvents: true }));
 			}
 		}
-	}
-
-	private getCopilotResetLabel(quota: IQuotaSnapshot | undefined): string | undefined {
-		const reset = getQuotaReset(quota, this.chatEntitlementService.quotas);
-		if (!reset) {
-			return undefined;
-		}
-
-		return reset.hasTime
-			? localize('copilotCreditsResetAt', "Resets {0} at {1}", accountDateFormatter.value.format(reset.date), accountTimeFormatter.value.format(reset.date))
-			: localize('copilotCreditsReset', "Resets {0}", accountDateFormatter.value.format(reset.date));
 	}
 
 	private partitionMenuActions(rawActions: IAction[]): { signIn: IAction | undefined; signOut: IAction | undefined; personalize: IAction[]; other: IAction[] } {
@@ -1015,47 +913,6 @@ export class TitleBarAccountWidget extends BaseActionViewItem {
 
 		return localize('accountMenuHeaderFallback', "Account");
 	}
-
-	private getCopilotPlanLabel(): string {
-		switch (this.chatEntitlementService.entitlement) {
-			case ChatEntitlement.Available:
-			case ChatEntitlement.Free:
-			case ChatEntitlement.EDU:
-			case ChatEntitlement.Pro:
-			case ChatEntitlement.ProPlus:
-			case ChatEntitlement.Business:
-			case ChatEntitlement.Enterprise:
-			case ChatEntitlement.Max:
-				return getChatPlanName(this.chatEntitlementService.entitlement);
-			default:
-				return '';
-		}
-	}
-
-	private shouldShowCopilotDashboardHover(): boolean {
-		return !this.chatEntitlementService.sentiment.hidden && !!this.accountName && showsGitHubCopilotDetails(this.defaultAccountService.currentDefaultAccount);
-	}
-
-	private createCopilotHoverContent(extraOptions?: Partial<IChatStatusDashboardOptions>): HTMLElement {
-		const store = new DisposableStore();
-		this.copilotDashboardStore.value = store;
-		const dashboardElement = ChatStatusDashboard.instantiateInContents(this.instantiationService, store, {
-			disableInlineSuggestionsSettings: true,
-			disableModelSelection: true,
-			disableProviderOptions: true,
-			disableCompletionsSnooze: true,
-			disableQuickSettingsCollapsible: true,
-			...extraOptions,
-		});
-
-		store.add(disposableWindowInterval(mainWindow, () => {
-			if (!dashboardElement.isConnected) {
-				store.dispose();
-			}
-		}, 2000));
-
-		return dashboardElement;
-	}
 }
 
 function hasCodexAccountPanelContentChanged(previous: ICodexAccountViewInfo, current: ICodexAccountViewInfo): boolean {
@@ -1109,32 +966,3 @@ export class AccountWidgetContribution extends Disposable implements IWorkbenchC
 }
 
 registerWorkbenchContribution2(AccountWidgetContribution.ID, AccountWidgetContribution, WorkbenchPhase.BlockRestore);
-
-// --- Chat Dashboard Service (real implementation for mobile account sheet) --- //
-
-class ChatDashboardServiceImpl implements IChatDashboardService {
-	readonly _serviceBrand: undefined;
-
-	constructor(
-		@IInstantiationService private readonly instantiationService: IInstantiationService,
-	) { }
-
-	createDashboardElement(store: DisposableStore): HTMLElement | undefined {
-		const dashboardElement = ChatStatusDashboard.instantiateInContents(this.instantiationService, store, {
-			disableInlineSuggestionsSettings: true,
-			disableModelSelection: true,
-			disableProviderOptions: true,
-			disableCompletionsSnooze: true,
-		});
-
-		store.add(disposableWindowInterval(mainWindow, () => {
-			if (!dashboardElement.isConnected) {
-				store.dispose();
-			}
-		}, 2000));
-
-		return dashboardElement;
-	}
-}
-
-registerSingleton(IChatDashboardService, ChatDashboardServiceImpl, InstantiationType.Delayed);

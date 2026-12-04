@@ -42,7 +42,6 @@ import type { ArtifactIntegrationDescriptor } from '../../artifactIntegrations/c
 import { AgentHostCopilotExtensionsCapabilityMetaKey } from './meta/agentHostCopilotExtensionsMeta.js';
 import type { IAgentHostCustomizationManagementCommandMap } from './agentHostCustomizationManagement.js';
 import { AgentHostPluginManagementCapability } from './meta/agentHostCustomizationManagementMeta.js';
-import { AgentHostGitHubEnvironmentCapabilityMetaKey, type IAgentHostGitHubEnvironmentStatus } from './meta/agentHostGitHubEnvironmentMeta.js';
 import { AgentHostBuildMetaKey, AgentHostUpgradeMethodCapabilityMetaKey, type IAgentHostBuild } from './meta/agentHostUpgradeMeta.js';
 
 export { supportsAgentHostArtifactRemoval } from './meta/agentHostArtifactRemovalMeta.js';
@@ -150,23 +149,6 @@ export const measureWorktreeDiskUsageParamsValidator = vObj({ uri: vString(), re
 export const cancelWorktreeDiskUsageParamsValidator = vObj({ requestId: vString() });
 export const ImportSessionExtensionMethod = 'vscode/importSession';
 /**
- * Registers the host as a live GitHub environment owned by the client's GitHub account, so other GitHub
- * environment clients can reach it. Gated by `vscode.githubEnvironment`; only direct (non-relayed) clients may call it.
- * The optional `name` is the client's name for the host, which the host uses for a new registration, decorated with its
- * application name; hosts that predate it ignore it and name the environment after themselves. Registering again
- * keeps the registration's name.
- */
-export const RegisterGitHubEnvironmentExtensionMethod = 'vscode/registerGitHubEnvironment';
-/** Withdraws a registration made with {@link RegisterGitHubEnvironmentExtensionMethod} for the same account. */
-export const UnregisterGitHubEnvironmentExtensionMethod = 'vscode/unregisterGitHubEnvironment';
-/**
- * Host → client: the host's GitHub environment status changed, for example because another client registered or
- * unregistered it. Sent before the response of the request that caused it; params are an `IAgentHostGitHubEnvironmentStatus`.
- */
-export const GitHubEnvironmentChangedNotification = 'vscode/githubEnvironment/changed';
-export const registerGitHubEnvironmentParamsValidator = vObj({ accountId: vString(), credential: vString(), name: vOptionalProp(vString()) });
-export const unregisterGitHubEnvironmentParamsValidator = vObj({ accountId: vString() });
-/**
  * Moves a single-chat session under another session (Block 4); advertised by `vscode.sessionMove` whether or not moving
  * chats is enabled, which can change after a client connected. A move while it is off is refused with `disabled`.
  */
@@ -233,8 +215,6 @@ export interface IAgentHostExtensionInitializeResultMeta extends Record<string, 
 	readonly [AgentHostClientForwardingCapabilityMetaKey]?: true;
 	readonly [AgentHostCopilotExtensionsCapabilityMetaKey]?: true;
 	readonly [AgentHostPluginManagementCapability]?: true;
-	/** Present when this direct client may register the host as a GitHub environment; the host's current status. */
-	readonly [AgentHostGitHubEnvironmentCapabilityMetaKey]?: IAgentHostGitHubEnvironmentStatus;
 	/** Present when a managing VS Code CLI can update this server; the method to request it. */
 	readonly [AgentHostUpgradeMethodCapabilityMetaKey]?: string;
 	/** Present with the upgrade method when this server knows its build. */
@@ -396,11 +376,6 @@ export interface IAgentHostAgentExtensionInventoryResult {
 	}[];
 }
 
-export interface IAgentHostGitHubEnvironmentRegistration {
-	readonly environmentId?: string;
-	readonly name: string;
-}
-
 export interface IAgentHostExtensionCommandMap extends IAgentHostCustomizationManagementCommandMap {
 	[ListManagedWorktreesExtensionMethod]: {
 		params: ValidatorType<typeof listManagedWorktreesParamsValidator>;
@@ -425,14 +400,6 @@ export interface IAgentHostExtensionCommandMap extends IAgentHostCustomizationMa
 	};
 	[CancelWorktreeDiskUsageExtensionMethod]: {
 		params: ValidatorType<typeof cancelWorktreeDiskUsageParamsValidator>;
-		result: void;
-	};
-	[RegisterGitHubEnvironmentExtensionMethod]: {
-		params: ValidatorType<typeof registerGitHubEnvironmentParamsValidator>;
-		result: IAgentHostGitHubEnvironmentRegistration;
-	};
-	[UnregisterGitHubEnvironmentExtensionMethod]: {
-		params: ValidatorType<typeof unregisterGitHubEnvironmentParamsValidator>;
 		result: void;
 	};
 	[InstallSandboxCertificateExtensionMethod]: { params: ValidatorType<typeof sandboxCertificateParamsValidator>; result: void };
@@ -536,7 +503,6 @@ export interface IAgentHostExtensionCommandMap extends IAgentHostCustomizationMa
 
 export interface IAgentHostExtensionNotificationMap {
 	[ArtifactIntegrationUpdateNotification]: ArtifactIntegrationUpdate;
-	[GitHubEnvironmentChangedNotification]: IAgentHostGitHubEnvironmentStatus;
 	[DevContainerRelayMessageNotification]: ValidatorType<typeof devContainerRelayMessageValidator>;
 	[DevContainerRelayCloseNotification]: ValidatorType<typeof devContainerConnectionParamsValidator>;
 	[DevContainerCloseConnectionNotification]: ValidatorType<typeof devContainerConnectionParamsValidator>;

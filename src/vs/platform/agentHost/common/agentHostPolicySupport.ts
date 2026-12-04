@@ -89,7 +89,6 @@ export const agentHostPolicySupport: Readonly<Record<string, IAgentHostPolicySup
 	// Governs the workbench discovery surface; legacy marketplaces remain available.
 	ChatCustomizationMarketplace: { status: 'enforced' },
 	// The effective setting gates renderer operations and is mirrored to the host's Connector gate.
-	ChatCopilotConnectors: { status: 'enforced' },
 	// The workbench filters the plugins it synchronizes, but runtime configuration discovery and Claude's
 	// native plugin scan find plugins independently. Not yet tracked.
 	ChatPluginsEnabled: { status: 'partial' },
@@ -127,13 +126,11 @@ export const agentHostPolicySupport: Readonly<Record<string, IAgentHostPolicySup
 	ChatDefaultModel: { status: 'enforced' },
 	// New Copilot sessions in both windows seed their mode and approvals from the effective value; the runtime still applies its own managed default.
 	ChatDefaultConfiguration: { status: 'enforced' },
-	ChatEditorPreferCopilotHarness: { status: 'enforced' },
 	ChatTemporaryDefaultToLocalHarness: { status: 'enforced' },
 	ChatAgentHostGitHubEnvironments: { status: 'enforced' },
 	// Policy-backed configuration gates both workbench presentation and the mirrored Agent Host root setting.
 	ChatCanvases: { status: 'enforced' },
 	// Mirrored into the root config of every host.
-	CopilotSessionSync: { status: 'enforced' },
 
 	// #endregion
 
@@ -144,7 +141,6 @@ export const agentHostPolicySupport: Readonly<Record<string, IAgentHostPolicySup
 	Claude3PIntegration: { status: 'notApplicable' },
 	Codex3PIntegration: { status: 'notApplicable' },
 	// Directly controls Copilot's custom-shell creation.
-	ChatAgentHostCustomTerminalTool: { status: 'enforced' },
 	// For the local Copilot Agent Host, explicit false clears destinations and DB activation.
 	// This does not certify remote hosts or independently fetched runtime policy.
 	CopilotOtelEnabled: { status: 'enforced' },
@@ -188,15 +184,11 @@ export const agentHostPolicySupport: Readonly<Record<string, IAgentHostPolicySup
 	UpdateRestartWhenIdle: { status: 'enforced' },
 	// Windows setup, the Linux DEB/RPM scripts, and the `copilot` command on every platform read the
 	// policy themselves, so it applies to shells of every session type.
-	CopilotCliCommand: { status: 'enforced' },
 
 	// #endregion
 
 	// #region Not implemented by Copilot Agent Host
 
-	CopilotReviewAgent: { status: 'notApplicable' },
-	CopilotReviewSelection: { status: 'notApplicable' },
-	CopilotNextEditSuggestions: { status: 'notApplicable' },
 
 	// #endregion
 };

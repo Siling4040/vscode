@@ -6,7 +6,6 @@
 import assert from 'assert';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { ThemeIcon } from '../../../../../base/common/themables.js';
-import { observableValue } from '../../../../../base/common/observable.js';
 import { mock } from '../../../../../base/test/common/mock.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { NullActionViewItemService } from '../../../../../platform/actions/browser/actionViewItemService.js';
@@ -14,10 +13,6 @@ import { isIMenuItem, MenuId, MenuRegistry } from '../../../../../platform/actio
 import { CommandsRegistry, ICommandService } from '../../../../../platform/commands/common/commands.js';
 import type { ContextKeyExpression, ContextKeyValue } from '../../../../../platform/contextkey/common/contextkey.js';
 import { TestInstantiationService } from '../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
-import { ILogService, NullLogService } from '../../../../../platform/log/common/log.js';
-import { INotificationService } from '../../../../../platform/notification/common/notification.js';
-import { TestNotificationService } from '../../../../../platform/notification/test/common/testNotificationService.js';
-import { AgentHostRemoteConnectionsSettingId, IMissionControlSharingService } from '../../../../../platform/agentHost/common/missionControlEnvironment.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { TestConfigurationService } from '../../../../../platform/configuration/test/common/testConfigurationService.js';
 import { INACTIVE_TUNNEL_MODE, IRemoteTunnelService, type TunnelMode, type TunnelStatus } from '../../../../../platform/remoteTunnel/common/remoteTunnel.js';
@@ -138,27 +133,5 @@ suite('Sessions - Tunnel Host Contribution', () => {
 			id: RemoteTunnelCommandIds.turnOn,
 			args: [{ authenticationProviderId: 'github', showServiceOption: false, showSuccessNotification: false }],
 		}]);
-	});
-
-	test('Agents sharing toggle uses Mission Control when selected', async () => {
-		const instantiation = store.add(new TestInstantiationService());
-		const configuration = new TestConfigurationService({ [AgentHostRemoteConnectionsSettingId]: 'missionControl' });
-		store.add(configuration.onDidChangeConfigurationEmitter);
-		const commandService = new TestCommandService();
-		const calls: boolean[] = [];
-		instantiation.stub(IRemoteTunnelService, new TestRemoteTunnelService());
-		instantiation.stub(ICommandService, commandService);
-		instantiation.stub(IConfigurationService, configuration);
-		instantiation.stub(ILogService, store.add(new NullLogService()));
-		instantiation.stub(INotificationService, new TestNotificationService());
-		instantiation.stub(IMissionControlSharingService, new class extends mock<IMissionControlSharingService>() {
-			override readonly state = observableValue<'disabled' | 'connecting' | 'enabled'>(this, 'disabled');
-			override async setEnabled(enabled: boolean) { calls.push(enabled); }
-		}());
-		store.add(new SessionsTunnelHostTitlebarContribution(new NullActionViewItemService(), configuration, commandService));
-		const command = CommandsRegistry.getCommand(TOGGLE_SHARING_FROM_AGENTS_ID);
-		assert.ok(command);
-		await instantiation.invokeFunction(command.handler);
-		assert.deepStrictEqual({ calls, commands: commandService.calls }, { calls: [true], commands: [] });
 	});
 });

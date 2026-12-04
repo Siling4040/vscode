@@ -22,7 +22,6 @@ import { TestInstantiationService } from '../../../../../../platform/instantiati
 import { INotificationService, IPromptChoice } from '../../../../../../platform/notification/common/notification.js';
 import { TestNotificationService } from '../../../../../../platform/notification/test/common/testNotificationService.js';
 import { IWorkspaceContextService } from '../../../../../../platform/workspace/common/workspace.js';
-import { IWorkbenchEnvironmentService } from '../../../../../services/environment/common/environmentService.js';
 import { IAgentHostSessionWorkingDirectoryResolver } from '../../../browser/agentSessions/agentHost/agentHostSessionWorkingDirectoryResolver.js';
 import { IAgentHostUntitledProvisionalSessionService } from '../../../browser/agentSessions/agentHost/agentHostUntitledProvisionalSessionService.js';
 import { IAgentSessionsService } from '../../../browser/agentSessions/agentSessionsService.js';
@@ -107,7 +106,7 @@ suite('ForkConversationAction', () => {
 			new class extends mock<IChatService>() { }(), configurationService, new class extends mock<IChatWidgetService>() { }(),
 			new class extends mock<IAgentHostService>() { }(), new class extends mock<IAgentHostUntitledProvisionalSessionService>() { }(),
 			new class extends mock<IAgentHostSessionWorkingDirectoryResolver>() { }(), new class extends mock<IWorkspaceContextService>() { }(),
-			new class extends mock<IChatPetService>() { }(), new class extends mock<IWorkbenchEnvironmentService>() { override readonly isSessionsWindow = false; }(),
+			new class extends mock<IChatPetService>() { }(),
 			new class extends mock<IAgentHostConnectionsService>() { }(),
 		));
 		assert.deepStrictEqual(forkData?.completionVariants?.map(variant => [variant.label, variant.insertText, variant.argumentHint, variant.executeImmediately, variant.detail ?? forkData?.detail]), [
@@ -351,7 +350,6 @@ suite('ForkConversationAction', () => {
 			new class extends mock<IAgentHostSessionWorkingDirectoryResolver>() { }(),
 			new class extends mock<IWorkspaceContextService>() { }(),
 			new class extends mock<IChatPetService>() { }(),
-			new class extends mock<IWorkbenchEnvironmentService>() { override readonly isSessionsWindow = false; }(),
 			new class extends mock<IAgentHostConnectionsService>() { }(),
 		));
 		const agentHostResource = URI.parse('agent-host-copilot:/source');

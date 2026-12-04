@@ -114,8 +114,6 @@ suite('ChatRequestTelemetry request context', () => {
 		{ name: 'unresolved model', metadata: undefined, expected: 'unknown' },
 		{ name: 'local Copilot', metadata: model, expected: 'copilot' },
 		{ name: 'local BYOK', metadata: { ...model, isBYOK: true }, expected: 'byok' },
-		{ name: 'host Copilot', metadata: { ...model, vendor: 'host', targetChatSessionType: 'agent-host-copilotcli' }, expected: 'copilot' },
-		{ name: 'sandbox Copilot', metadata: { ...model, vendor: 'host', targetChatSessionType: 'remote-cloudsandbox_environment-one-copilot' }, expected: 'copilot' },
 		{ name: 'sandbox BYOK bridge', metadata: { ...model, vendor: 'host', targetChatSessionType: 'remote-cloudsandbox_environment-one-copilot', byokModelIdentifier: 'private/model' }, expected: 'byok' },
 		{ name: 'known non-Copilot host provider', metadata: { ...model, vendor: 'host', targetChatSessionType: 'agent-host-claude' }, expected: 'other' },
 		{ name: 'explicitly unknown host provider', metadata: { ...model, vendor: 'host', targetChatSessionType: 'agent-host-unresolved' }, expected: 'unknown' },

@@ -31,9 +31,7 @@ import type { IAgentHostTcpConnection } from './agentHostTcpConnection.js';
 import type { IAgentHostFirstResponseDiagnostic } from './otel/agentHostTiming.js';
 import type { IChatUserInteractionTiming } from '../../otel/common/chatUserInteraction.js';
 import type { IDevContainerAgentHostMainService } from './devContainerAgentHost.js';
-import type { IConnectionDiagnosticError } from './connectionDiagnostics.js';
-import type { IAgentHostGitHubEnvironmentRegistration, IAgentHostMcpAuthenticationRequest } from './agentHostExtensionProtocol.js';
-import type { IAgentHostGitHubEnvironmentStatus } from './meta/agentHostGitHubEnvironmentMeta.js';
+import type { IAgentHostMcpAuthenticationRequest } from './agentHostExtensionProtocol.js';
 import type { IMcpServerConfiguration } from '../../mcp/common/mcpPlatformTypes.js';
 import type { IAgentHostSavedChat, IAgentHostSavedChatContinuation, IAgentHostSavedChatContinuationResult } from './agentHostSavedChat.js';
 import type { CompletionsParams, CompletionsResult, CreateTerminalParams, ResolveSessionConfigResult, SessionConfigCompletionsResult } from './state/protocol/commands.js';
@@ -169,7 +167,6 @@ export const AgentHostComputerUseEnabledSettingId = 'chat.agentHost.computerUse.
 export const AgentHostBrowserUseEnabledSettingId = 'chat.agentHost.browserUse.enabled';
 
 /** Configuration key offering to continue agent sessions on the web and in GitHub Mobile, currently cloud sessions. */
-export const AgentHostOpenOnWebAndMobileSettingId = 'chat.agentHost.openOnWebAndMobile.enabled';
 
 /** Configuration key selecting the automatic session and chat title generation strategy. */
 export const AgentHostTitleGenerationSettingId = 'chat.agentHost.experimental.titleGeneration';
@@ -216,10 +213,6 @@ export const AgentHostPrewarmSessionsSettingId = 'chat.agentHost.experimental.pr
 
 /** Configuration key controlling after which shutdowns the chats the local Agent Host was running continue once it starts again. */
 export const AgentHostResumeSessionsAfterRestartSettingId = 'chat.agentHost.resumeSessionsAfterRestart';
-
-// The Copilot-CLI-specific setting IDs (`customTerminalTool`, `opus48Prompt`,
-// `modelCapabilityOverrides`) live with their root-config keys in
-// `copilotCliConfig.ts`.
 
 /**
  * Configuration key controlling whether the Claude provider is registered in
@@ -882,9 +875,6 @@ export interface IAgentHostNetworkFetchResult {
 export interface IConnectionTrackerService {
 	readonly onDidChangeConnectionCount: Event<number>;
 
-	/** Fires when a protocol client registers or unregisters this host as a GitHub environment. */
-	readonly onDidChangeGitHubEnvironmentRegistered: Event<boolean>;
-
 	/** Resolves after the WebSocket listener configured at process startup is bound. */
 	waitForConfiguredWebSocketServer(): Promise<void>;
 
@@ -904,35 +894,8 @@ export interface IConnectionTrackerService {
 	getInspectInfo(tryEnable: boolean): Promise<IAgentHostInspectInfo | undefined>;
 }
 
-/**
- * Narrow renderer-to-local-agent-host control surface. All stateful agent
- * operations travel over {@link AgentHostIpcChannels.Protocol}.
- */
-export interface IMissionControlOptions {
-	readonly baseUrl: string;
-	readonly name?: string;
-	readonly accountId: string;
-	readonly credential: string;
-	/** Filesystem grants. The host resolves them and excludes network-backed ones, as it does network-backed projects. */
-	readonly roots: readonly string[];
-	/** Catalogue entries, separate from filesystem grants. Defaults to the granted roots when omitted. */
-	readonly projects?: readonly string[];
-	/** Must resolve to a local directory. */
-	readonly defaultDirectory?: string;
-	/** Host-owned default parent for repository clones; clients can only override it within existing grants. */
-	readonly cloneRoot?: string;
-	readonly live?: boolean;
-	readonly requireConnectionBinding?: boolean;
-	/** Selects host execution credentials; omission and registration withdrawal preserve the current choice. */
-	readonly useLocalCredentials?: boolean;
-	/** Explicit host-owner testing override; omit device remote-control policy from Mission Control registration. */
-	readonly ignoreRemoteControlPolicy?: boolean;
-	/** Host-owner development override; omit project metadata from mirrored session events. */
-	readonly disableRepositoryMetadata?: boolean;
-}
-
-/** Stateless sealing on trusted local IPC; this surface is not exposed through AHP. */
-export interface IMissionControlCredentialSealingRequest {
+/** Parameters for sealing an authentication token to an agent host key. */
+export interface IAgentHostCredentialSealingRequest {
 	readonly token: string;
 	readonly resource: string;
 	readonly key: { readonly key_id: string; readonly use: 'auth-token' | 'mcp-auth-token'; readonly algorithm: string; readonly public_key: string };
@@ -962,11 +925,6 @@ export interface IAgentHostManagementService {
 	readonly _serviceBrand: undefined;
 	/** Replaces parent-owned execution credentials through trusted local IPC; an empty list revokes them without client fallback. */
 	setHostExecutionCredentials(credentials: readonly AuthenticateParams[]): Promise<void>;
-	/** Opt-in Mission Control ingress; failures are explicit data so structured causes survive trusted local IPC. */
-	configureMissionControl(options: IMissionControlOptions | undefined, withdrawingAccountId?: string): Promise<void | { readonly error: IConnectionDiagnosticError }>;
-	sealMissionControlCredential(request: IMissionControlCredentialSealingRequest): Promise<string>;
-	getMissionControlEnvironmentId(): Promise<string | undefined>;
-	getMissionControlEnvironmentName(): Promise<string | undefined>;
 
 	/**
 	 * Local-only compatibility path for session fields not yet represented by
@@ -1477,6 +1435,7 @@ export interface IAgentConnection {
 	readonly clientId: string;
 	/** Client-owned connection classification, independent of host identities and provider names. */
 	readonly clientConnectionKind?: AgentHostClientConnectionKind;
+	readonly isRelayed?: boolean;
 	readonly resourceUris: IAgentHostResourceUriMapper;
 
 	// ---- State subscriptions ------------------------------------------------
@@ -1704,22 +1663,6 @@ export interface IAgentConnection {
 	// ---- Changeset operations -----------------------------------------------
 	invokeChangesetOperation(params: InvokeChangesetOperationParams): Promise<InvokeChangesetOperationResult>;
 
-	// ---- GitHub environment -------------------------------------------------
-	/**
-	 * The host's GitHub environment status, or `undefined` while the host does
-	 * not offer the `vscode.githubEnvironment` capability to this connection.
-	 */
-	readonly gitHubEnvironment?: IObservable<IAgentHostGitHubEnvironmentStatus | undefined>;
-	/**
-	 * Registers the host as a GitHub environment owned by the given GitHub
-	 * account, using that account's credential. Registering again refreshes
-	 * the credential. Requires the `vscode.githubEnvironment` capability.
-	 * @param name The client's name for the host, which a host that supports it
-	 * uses for a new registration.
-	 */
-	registerGitHubEnvironment?(accountId: string, credential: string, name?: string): Promise<IAgentHostGitHubEnvironmentRegistration>;
-	unregisterGitHubEnvironment?(accountId: string): Promise<void>;
-
 	// ---- Filesystem operations ----------------------------------------------
 	/** Estimates reclaimable allocation on local or remote hosts, optionally cached for an idle session. Unsupported hosts must not fall back to per-file RPCs. */
 	measureWorktreeDiskUsage?(root: URI, token: CancellationToken, session?: URI): Promise<number | undefined>;
@@ -1757,11 +1700,6 @@ export interface IAgentHostService extends IAgentConnection {
 	readonly _serviceBrand: undefined;
 	/** Available only through local native management IPC; does not create a chat or enable sandboxing. */
 	manageHostSandboxCertificate?(provider: AgentProvider, operation: AgentSandboxCertificateOperation): Promise<void>;
-	/** Available only through the local native Agent Host management connection. */
-	configureMissionControl?(options: IMissionControlOptions | undefined, withdrawingAccountId?: string): Promise<void>;
-	sealMissionControlCredential?(request: IMissionControlCredentialSealingRequest): Promise<string>;
-	getMissionControlEnvironmentId?(): Promise<string | undefined>;
-	getMissionControlEnvironmentName?(): Promise<string | undefined>;
 	/**
 	 * Whether {@link createSession} can seed `importConversation` history
 	 * (supported by the local management connection and by AHP connections that
@@ -1823,7 +1761,6 @@ export interface IAgentHostService extends IAgentConnection {
 	 */
 	addMcpServerConfiguration?(provider: AgentProvider, name: string, config: IMcpServerConfiguration): Promise<void>;
 
-	/** Available only through the local native Agent Host management connection. */
 	getSessionActivity?(since?: number): Promise<readonly IAgentHostProviderSessionActivity[]>;
 
 	/** Start connecting to the agent host if it has not already started. */

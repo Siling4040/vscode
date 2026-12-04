@@ -21,7 +21,6 @@ import { IGitHubAccountClient } from '../../../github/common/account/account.js'
 import { FragmentState, GitHubFragmentError, PullRequestCheck, PullRequestCore, PullRequestMergeability, PullRequestMergeQueueRemoval, PullRequestRef, PullRequestReviewThread, PullRequestSnapshot, PullRequestSubscription, firstCredentialFailure } from '../../../github/common/githubPullRequestService.js';
 import { IGitHubClient } from '../../../github/common/githubService.js';
 import { GitHubRequestError, isSamlEnforcementError } from '../../../github/common/githubTransport.js';
-import { ApiRequestError, MutationUncertainError } from '../../../github/common/missionControl/missionControlClient.js';
 import { isPullRequestFeedbackAuthor } from '../../../github/common/pullRequestFeedback.js';
 import { ILogService } from '../../../log/common/log.js';
 import { IAgentHostCredentialSource, getCapturedCredentialSourceKey, isAuthRequiredError } from '../../common/agentHostCredentials.js';
@@ -82,7 +81,7 @@ async function withAuthenticationRecovery<T>(operation: () => Promise<T>, owner:
  * not apply such a request, whereas other failures may have taken effect and must be reconciled.
  */
 function isRefusedMutation(error: unknown): error is GitHubRequestError {
-	return error instanceof GitHubRequestError && !(error instanceof MutationUncertainError) && !(error instanceof ApiRequestError && error.outcome === 'indeterminate')
+	return error instanceof GitHubRequestError
 		&& error.statusCode !== undefined && error.statusCode >= 400 && error.statusCode < 500;
 }
 

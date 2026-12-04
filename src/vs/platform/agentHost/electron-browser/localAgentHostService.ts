@@ -39,7 +39,6 @@ import { identityAgentHostResourceUriMapper } from '../common/agentHostUri.js';
 import { supportsAgentHostPluginManagement } from '../common/meta/agentHostCustomizationManagementMeta.js';
 import type { OtlpExportLogsParams } from '../common/state/protocol/channels-otlp/notifications.js';
 import { AgentHostStartupTelemetry } from '../common/agentHostStartupTelemetry.js';
-import { reviveConnectionDiagnosticError } from '../common/connectionDiagnostics.js';
 import type { IAgentHostMcpAuthenticationRequest } from '../common/agentHostExtensionProtocol.js';
 import type { IAgentHostSavedChat, IAgentHostSavedChatContinuation, IAgentHostSavedChatContinuationResult } from '../common/agentHostSavedChat.js';
 import type { AgentCanvasOpenAnswer, AgentCanvasOpenResult, AgentProvider, AgentSandboxCertificateOperation, IAgentCustomizationInstallationApplyRequest, IAgentCustomizationInstallationPreparation, IAgentSandboxRequirementsReport, IAgentSandboxRequirementsVerification } from '../common/agent.js';
@@ -80,8 +79,6 @@ import {
 	IAgentPluginInstallRequest,
 	IAgentManagedPluginRetryEntry,
 	IAgentPluginUninstallRequest,
-	type IMissionControlOptions,
-	type IMissionControlCredentialSealingRequest,
 	IAgentResolveSessionConfigParams,
 	IAgentSessionConfigCompletionsParams,
 	IAgentSessionMetadata,
@@ -945,25 +942,6 @@ export class LocalAgentHostServiceClient extends Disposable implements IAgentHos
 		return ProxyChannel.toService<IAgentHostManagementService>(
 			getDelayedChannel(this._managementConnection.client().then(client => client.getChannel(AgentHostIpcChannels.Management)))
 		);
-	}
-
-	async configureMissionControl(options: IMissionControlOptions | undefined, withdrawingAccountId?: string): Promise<void> {
-		const result = await this._getManagementService().configureMissionControl(options, withdrawingAccountId);
-		if (result) {
-			throw reviveConnectionDiagnosticError(result.error);
-		}
-	}
-
-	sealMissionControlCredential(request: IMissionControlCredentialSealingRequest): Promise<string> {
-		return this._getManagementService().sealMissionControlCredential(request);
-	}
-
-	getMissionControlEnvironmentId(): Promise<string | undefined> {
-		return this._getManagementService().getMissionControlEnvironmentId();
-	}
-
-	getMissionControlEnvironmentName(): Promise<string | undefined> {
-		return this._getManagementService().getMissionControlEnvironmentName();
 	}
 
 }

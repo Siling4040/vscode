@@ -14,7 +14,6 @@ import { ExtensionsLocalizedLabel } from '../../../../platform/extensionManageme
 import { IAICustomizationItemsModel, ItemsModelSection } from '../../chat/browser/aiCustomization/aiCustomizationItemsModel.js';
 import { ILanguageModelToolsService } from '../../chat/common/tools/languageModelToolsService.js';
 import { AGENT_HOST_COPILOT_CLI_SESSION_TYPE, countEnabledCustomizationTools, IAgentHostToolSetEnablementService } from '../../chat/browser/agentSessions/agentHost/agentHostToolSetEnablementService.js';
-import { getCustomizationToolSets } from '../../chat/browser/agentSessions/agentHost/copilotCliBuiltinToolSet.js';
 import { agentIcon, instructionsIcon, mcpServerIcon, pluginIcon, skillIcon, hookIcon, toolsIcon } from '../../chat/browser/aiCustomization/aiCustomizationIcons.js';
 import { extensionsViewIcon } from '../../extensions/browser/extensionsIcons.js';
 import { VIEWLET_ID as EXTENSIONS_VIEWLET_ID } from '../../extensions/common/extensions.js';
@@ -73,7 +72,7 @@ export function readCustomizationCount(
 	}
 	if (config.isTools) {
 		const state = toolEnablementService.observe(AGENT_HOST_COPILOT_CLI_SESSION_TYPE).read(reader);
-		return countEnabledCustomizationTools(getCustomizationToolSets(toolsService.toolSets.read(reader)), state, reader);
+		return countEnabledCustomizationTools(toolsService.toolSets.read(reader), state, reader);
 	}
 	return 0;
 }

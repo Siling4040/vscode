@@ -26,7 +26,6 @@ import { NullHoverService } from '../../../../../../../platform/hover/test/brows
 import { ISSHRemoteAgentHostService } from '../../../../../../../platform/agentHost/common/sshRemoteAgentHost.js';
 import { RemoteAgentHostConnectionStatus } from '../../../../../../../platform/agentHost/common/remoteAgentHostService.js';
 import { RemoteAgentHostLocationPreference } from '../../../../../../../platform/agentHost/common/remoteAgentHostLocationPreference.js';
-import { GitHubEnvironmentsEnabledSettingId } from '../../../../../../../platform/agentHost/common/missionControlEnvironment.js';
 import { ICommandService } from '../../../../../../../platform/commands/common/commands.js';
 import { IClipboardService } from '../../../../../../../platform/clipboard/common/clipboardService.js';
 import { TestClipboardService } from '../../../../../../../platform/clipboard/test/common/testClipboardService.js';
@@ -58,7 +57,6 @@ import { IAgentHostSessionsProvider } from '../../../../common/agentHostSessions
 
 class TestRemotesModel extends Disposable implements IRemotesModel {
 	readonly onDidChangeTroubleshootingInfo: IRemotesModel['onDidChangeTroubleshootingInfo'] = () => Disposable.None;
-	readonly environmentsEnabled = observableValue(this, false);
 	readonly canCreateDevContainer = observableValue(this, false);
 	readonly tunnelAuthenticationRequired = observableValue<'github' | 'microsoft' | undefined>(this, undefined);
 	pendingSignIn: DeferredPromise<void> | undefined;
@@ -80,7 +78,6 @@ class TestRemotesModel extends Disposable implements IRemotesModel {
 	readonly copiedAddresses: string[] = [];
 	readonly locationChanges: string[] = [];
 	readonly serverUpdates: string[] = [];
-	readonly gitHubEnvironmentChanges: { id: string; shared: boolean }[] = [];
 	readonly tunnelDeletions: string[] = [];
 	readonly sshDeletions: string[] = [];
 	readonly devContainerCreations: (string | undefined)[] = [];
@@ -141,12 +138,6 @@ class TestRemotesModel extends Disposable implements IRemotesModel {
 		this.serverUpdates.push(id);
 		await this.pendingManagement?.p;
 		this.remotes.set(this.remotes.get().map(remote => remote.id === id ? { ...remote, connectionStatus: RemoteAgentHostConnectionStatus.connected, canUpdateServer: undefined } : remote), undefined);
-	}
-
-	async setSharedAsGitHubEnvironment(id: string, shared: boolean): Promise<void> {
-		this.gitHubEnvironmentChanges.push({ id, shared });
-		await this.pendingManagement?.p;
-		this.remotes.set(this.remotes.get().map(remote => remote.id === id ? { ...remote, gitHubEnvironment: shared ? { state: 'enabled' } : undefined } : remote), undefined);
 	}
 
 	deletionFailure: Error | undefined;
@@ -588,49 +579,15 @@ suite('RemotesWidget', () => {
 			const { parent, model, widget } = createWidget(operatingSystem, 'default');
 			const actions = () => [...parent.querySelectorAll('.remotes-header-actions .monaco-button')].map(element => element.getAttribute('aria-label'));
 			const initial = actions();
-			model.environmentsEnabled.set(true, undefined);
 			widget.setGrouping('status');
 			widget.setSearchQuery('no matching environment');
 			const filtered = actions();
 			model.remotes.set([], undefined);
 			widget.setSearchQuery('');
-			model.environmentsEnabled.set(false, undefined);
 			const expected = ['Refresh the list of remote environments without connecting'];
 			assert.deepStrictEqual({ initial, filtered, empty: actions() }, { initial: expected, filtered: expected, empty: expected });
 		});
 	}
-
-	test('connection method grouping keeps empty methods expanded with their setup rows until collapsed', () => {
-		const { parent, model } = createWidget(OperatingSystem.Windows, 'type');
-		model.environmentsEnabled.set(true, undefined);
-		const groups = () => [...parent.querySelectorAll('.remotes-group-row')].map(group => ({
-			name: group.querySelector('.remotes-name')?.textContent,
-			count: group.querySelector('.monaco-count-badge')?.textContent,
-			expanded: group.closest('.monaco-list-row')?.getAttribute('aria-expanded'),
-		}));
-		const setupRows = () => [...parent.querySelectorAll('.remotes-empty-row .remotes-empty-label')].map(label => label.textContent);
-		const initial = { groups: groups(), setupRows: setupRows() };
-		toggleMethodGroup(parent, 'GitHub Environments');
-		const collapsed = { expanded: groups()[0].expanded, setupRows: setupRows() };
-		toggleMethodGroup(parent, 'GitHub Environments');
-		const expanded = { expanded: groups()[0].expanded, setupRows: setupRows() };
-		model.remotes.set([], undefined);
-		assert.deepStrictEqual({ initial, collapsed, expanded, empty: groups(), messageHidden: parent.querySelector<HTMLElement>('.remotes-message')!.hidden }, {
-			initial: {
-				groups: [
-					{ name: 'GitHub Environments', count: '0', expanded: 'true' },
-					{ name: 'Dev Tunnels', count: '1', expanded: 'true' },
-					{ name: 'WSL', count: '1', expanded: 'true' },
-					{ name: 'SSH', count: '1', expanded: 'true' },
-				],
-				setupRows: ['Refresh to look for GitHub Environments.'],
-			},
-			collapsed: { expanded: 'false', setupRows: [] },
-			expanded: { expanded: 'true', setupRows: ['Refresh to look for GitHub Environments.'] },
-			empty: ['GitHub Environments', 'Dev Tunnels', 'WSL', 'SSH'].map(name => ({ name, count: '0', expanded: 'true' })),
-			messageHidden: true,
-		});
-	});
 
 	test('empty method groups expose setup guidance and keep a collapsed group collapsed across updates', async () => {
 		const { parent, model, widget } = createWidget(OperatingSystem.Windows, 'type');
@@ -804,9 +761,8 @@ suite('RemotesWidget', () => {
 
 	test('GitHub heartbeat information is visible without connecting, while opaque registration IDs are not presentation or search fields', () => {
 		const { parent, model, widget, hoverContents } = createWidget(OperatingSystem.Windows, 'default', 1400);
-		model.environmentsEnabled.set(true, undefined);
 		model.remotes.set([{
-			id: 'cloudsandbox:opaque-registration', kind: 'environment', name: 'Workstation', detail: 'opaque-registration',
+			id: 'cloudsandbox:opaque-registration', kind: 'tunnel', name: 'Workstation', detail: 'opaque-registration',
 			canRemove: true, availability: 'offline', connectionStatus: RemoteAgentHostConnectionStatus.disconnected,
 			lastHeartbeatAt: Date.now() - 3_600_000, reportedSessionCount: 2,
 		}], undefined);
@@ -824,10 +780,9 @@ suite('RemotesWidget', () => {
 
 	test('status grouping keeps hidden and offline hosts and supports searching connection methods', () => {
 		const { parent, model, widget } = createWidget(OperatingSystem.Windows, 'status');
-		model.environmentsEnabled.set(true, undefined);
 		model.remotes.set([
 			...model.remotes.get(),
-			{ id: 'environment:offline', kind: 'environment', name: 'Offline host', detail: 'offline', hidden: true, canRemove: true, availability: 'offline', connectionStatus: RemoteAgentHostConnectionStatus.disconnected, unavailableReason: 'Start the host.' },
+			{ id: 'environment:offline', kind: 'tunnel', name: 'Offline host', detail: 'offline', hidden: true, canRemove: true, canDelete: true, availability: 'offline', connectionStatus: RemoteAgentHostConnectionStatus.disconnected, unavailableReason: 'Start the host.' },
 		], undefined);
 		const headings = () => [...parent.querySelectorAll('.remotes-group-row .remotes-name')].map(element => element.textContent);
 		const initial = headings();
@@ -884,10 +839,9 @@ suite('RemotesWidget', () => {
 
 	test('overview groups describe connection state without promising usability in either view', () => {
 		const { parent, model, widget, hoverContents } = createWidget(OperatingSystem.Windows, 'status');
-		model.environmentsEnabled.set(true, undefined);
 		model.remotes.set([
 			...model.remotes.get(),
-			{ id: 'environment:offline', kind: 'environment', name: 'Offline host', detail: 'offline', canRemove: true, availability: 'offline', connectionStatus: RemoteAgentHostConnectionStatus.disconnected, unavailableReason: 'Start sharing on the host.' },
+			{ id: 'environment:offline', kind: 'tunnel', name: 'Offline host', detail: 'offline', canRemove: true, canDelete: true, availability: 'offline', connectionStatus: RemoteAgentHostConnectionStatus.disconnected, unavailableReason: 'Start sharing on the host.' },
 			{ id: 'ssh:failed', kind: 'ssh', name: 'Failed host', detail: 'failed.example.com', canRemove: true, availability: 'online', connectionStatus: RemoteAgentHostConnectionStatus.disconnected, lastConnectionError: 'Permission denied' },
 			{ id: 'ssh:unknown', kind: 'ssh', name: 'Unchecked host', detail: 'jump.example.com', canRemove: true, availability: 'unknown', connectionStatus: RemoteAgentHostConnectionStatus.disconnected, unavailableReason: 'Reached through a jump host.' },
 			{ id: 'ssh:pending', kind: 'ssh', name: 'Pending host', detail: 'pending.example.com', canRemove: true, availability: 'pending', connectionStatus: RemoteAgentHostConnectionStatus.disconnected },
@@ -947,7 +901,6 @@ suite('RemotesWidget', () => {
 
 	test('rows retain known system metadata across statuses and grouping changes', () => {
 		const { parent, model, widget } = createWidget(OperatingSystem.Windows, 'status', 1400);
-		model.environmentsEnabled.set(true, undefined);
 		const remotes: ICustomizationRemote[] = remoteKinds.map(kind => ({
 			id: `${kind}:host`, kind, name: kind, detail: kind, canRemove: false,
 			availability: 'offline', connectionStatus: RemoteAgentHostConnectionStatus.disconnected,
@@ -974,7 +927,6 @@ suite('RemotesWidget', () => {
 		const connected = snapshot();
 		const expected = [
 			{ name: 'devContainer', metadata: ['Linux', 'Dev Containers'] },
-			{ name: 'environment', metadata: ['Linux', 'GitHub Environment (Preview)'] },
 			{ name: 'extension', metadata: ['Linux', 'Extensions'] },
 			{ name: 'ssh', metadata: ['Linux', 'SSH'] },
 			{ name: 'tunnel', metadata: ['Linux', 'Dev Tunnel'] },
@@ -1190,15 +1142,8 @@ suite('RemotesWidget', () => {
 		input.dispatchEvent(new Event('input', { bubbles: true }));
 	}
 
-	function toggleMethodGroup(parent: HTMLElement, label: string): void {
-		const group = [...parent.querySelectorAll<HTMLElement>('.remotes-group-row')].find(group => group.querySelector('.remotes-name')?.textContent === label);
-		assert.ok(group, `Missing method group ${label}`);
-		group.querySelector<HTMLElement>('.remotes-group-chevron')!.click();
-	}
-
 	test('zero inventory uses the existing Type rows even when tunnels require sign-in', async () => {
 		const { parent, model, widget, opened, documentation } = createWidget(OperatingSystem.Windows, 'status');
-		model.environmentsEnabled.set(true, undefined);
 		model.remotes.set([], undefined);
 		model.tunnelAuthenticationRequired.set('github', undefined);
 		model.failedKinds = ['tunnel'];
@@ -1210,8 +1155,8 @@ suite('RemotesWidget', () => {
 		sshSetup.querySelector<HTMLElement>('.remotes-empty-actions .monaco-link')!.click();
 		await timeout(0);
 		assert.deepStrictEqual({ groups, rows: parent.querySelectorAll('.remotes-empty-row').length, opened, documentation, accessible: widget.getAccessibilityContent().includes('No SSH hosts configured.') }, {
-			groups: ['GitHub Environments', 'Dev Tunnels', 'WSL', 'SSH'],
-			rows: 4,
+			groups: ['Dev Tunnels', 'WSL', 'SSH'],
+			rows: 3,
 			opened: [{ input: { resource: URI.file('/home/test/.ssh/config'), options: { pinned: true } }, group: MODAL_GROUP }],
 			documentation: ['https://aka.ms/vscode-agent-ssh'],
 			accessible: true,
@@ -1432,7 +1377,6 @@ suite('RemotesWidget', () => {
 
 		test(`zero inventory shows setup groups without changing the selected grouping (${grouping})`, async () => {
 			const { parent, model, widget } = createWidget(OperatingSystem.Windows, grouping);
-			model.environmentsEnabled.set(true, undefined);
 			const ssh = model.remotes.get()[0];
 			const snapshot = () => ({
 				methodGuidance: widget.getAccessibilityContent().includes('No SSH hosts configured.'),
@@ -1453,10 +1397,10 @@ suite('RemotesWidget', () => {
 				empty, search, reset,
 				populated: { cards: snapshot().cards, groups: snapshot().groups, tableHidden: snapshot().tableHidden },
 			}, {
-				empty: { methodGuidance: true, cards: 4, groups: ['GitHub Environments', 'Dev Tunnels', 'WSL', 'SSH'], tableHidden: false },
+				empty: { methodGuidance: true, cards: 3, groups: ['Dev Tunnels', 'WSL', 'SSH'], tableHidden: false },
 				search: { methodGuidance: false, cards: 0, groups: [], tableHidden: true },
 				reset: empty,
-				populated: { cards: grouping === 'status' ? 0 : 3, groups: grouping === 'status' ? ['Connected'] : ['GitHub Environments', 'Dev Tunnels', 'WSL', 'SSH'], tableHidden: false },
+				populated: { cards: grouping === 'status' ? 0 : 2, groups: grouping === 'status' ? ['Connected'] : ['Dev Tunnels', 'WSL', 'SSH'], tableHidden: false },
 			});
 		});
 	}
@@ -1823,10 +1767,9 @@ suite('RemotesWidget', () => {
 		parent.style.setProperty('--vscode-spacing-size40', '4px');
 		parent.style.setProperty('--vscode-spacing-size80', '8px');
 		parent.style.setProperty('--vscode-codiconFontSize-compact', '12px');
-		model.environmentsEnabled.set(true, undefined);
 		model.remotes.set([
 			...model.remotes.get(),
-			{ id: 'environment:offline', kind: 'environment', name: 'Offline environment', detail: 'offline', canRemove: true, unavailableReason: 'Offline', availability: 'offline', connectionStatus: RemoteAgentHostConnectionStatus.disconnected },
+			{ id: 'environment:offline', kind: 'tunnel', name: 'Offline environment', detail: 'offline', canRemove: true, canDelete: true, unavailableReason: 'Offline', availability: 'offline', connectionStatus: RemoteAgentHostConnectionStatus.disconnected },
 		], undefined);
 		const groups = [...parent.querySelectorAll<HTMLElement>('.remotes-group-row')];
 		const offline = parent.querySelector<HTMLElement>('[data-remote-id="environment:offline"]')!;
@@ -1896,9 +1839,8 @@ suite('RemotesWidget', () => {
 	test('long labels ellipsize within their columns and dividers appear on intent', () => {
 		const { parent, model } = createWidget(OperatingSystem.Windows, 'status');
 		parent.style.setProperty('--vscode-tree-tableColumnsBorder', '#123456');
-		model.environmentsEnabled.set(true, undefined);
 		model.remotes.set([{
-			id: 'environment:long', kind: 'environment', name: 'Very long environment name '.repeat(20), detail: 'long',
+			id: 'environment:long', kind: 'tunnel', name: 'Very long environment name '.repeat(20), detail: 'long',
 			canRemove: true, availability: 'online', connectionStatus: RemoteAgentHostConnectionStatus.connected,
 		}], undefined);
 		const table = parent.querySelector<HTMLElement>('.monaco-table')!;
@@ -1933,12 +1875,11 @@ suite('RemotesWidget', () => {
 
 	test('orders enabled sections like the Environment picker in the table and accessible view', () => {
 		const { widget, parent, model } = createWidget(OperatingSystem.Windows);
-		model.environmentsEnabled.set(true, undefined);
 		model.remotes.set([...model.remotes.get(), {
-			id: 'environment:desktop', kind: 'environment', name: 'Desktop', detail: 'desktop', canRemove: true,
+			id: 'environment:desktop', kind: 'tunnel', name: 'Desktop', detail: 'desktop', canRemove: true, canDelete: true,
 			availability: 'online', connectionStatus: RemoteAgentHostConnectionStatus.connected,
 		}], undefined);
-		const headings = ['GitHub Environments', 'Dev Tunnels', 'WSL', 'SSH'];
+		const headings = ['Dev Tunnels', 'WSL', 'SSH'];
 		assert.deepStrictEqual({
 			table: [...parent.querySelectorAll('.remotes-group-row .remotes-name')].map(element => element.textContent),
 			accessible: widget.getAccessibilityContent().split('\n').filter(line => headings.includes(line)),
@@ -1978,11 +1919,10 @@ suite('RemotesWidget', () => {
 			parent.style.setProperty(`--vscode-spacing-size${size}`, `${size / 10}px`);
 		}
 		const remote: ICustomizationRemote = {
-			id: 'environment:build', kind: 'environment', name: 'devbox-chocobo', detail: 'Build environment',
+			id: 'environment:build', kind: 'tunnel', name: 'devbox-chocobo', detail: 'Build environment',
 			canRemove: false, availability: 'online', connectionStatus: RemoteAgentHostConnectionStatus.disconnected,
 			metadata: { operatingSystem: OperatingSystem.Windows, lastConnectedAt: Date.now() - 7_200_000, observedAt: Date.now() },
 		};
-		model.environmentsEnabled.set(true, undefined);
 		model.remotes.set([remote], undefined);
 		widget.layout();
 		const row = parent.querySelector<HTMLElement>('[data-remote-id="environment:build"]')!;
@@ -2657,10 +2597,9 @@ suite('RemotesWidget', () => {
 
 	test('row actions expose only the connection button and overflow, with deletion last in the menu', () => {
 		const { parent, model } = createWidget();
-		model.environmentsEnabled.set(true, undefined);
 		model.remotes.set([{
-			id: 'environment:online', kind: 'environment', name: 'Online host', detail: 'online',
-			availability: 'online', connectionStatus: RemoteAgentHostConnectionStatus.disconnected, canRemove: true,
+			id: 'environment:online', kind: 'tunnel', name: 'Online host', detail: 'online',
+			availability: 'online', connectionStatus: RemoteAgentHostConnectionStatus.disconnected, canRemove: true, canDelete: true,
 		}], undefined);
 		const row = parent.querySelector<HTMLElement>('[data-remote-id]')!;
 		assert.deepStrictEqual({
@@ -2669,7 +2608,7 @@ suite('RemotesWidget', () => {
 			visibilityChanges: model.visibilityChanges, connectionChanges: model.connectionChanges,
 		}, {
 			buttons: ['Connect', ''],
-			menu: ['remotes.actions', 'vs.actions.separator', 'remotes.visibility', 'vs.actions.separator', 'remotes.rename', 'remotes.troubleshoot', 'remotes.delete'],
+			menu: ['remotes.actions', 'vs.actions.separator', 'remotes.visibility', 'vs.actions.separator', 'remotes.rename', 'remotes.locationPreference', 'remotes.troubleshoot', 'remotes.delete'],
 			visibilityChanges: [], connectionChanges: [],
 		});
 	});
@@ -2756,18 +2695,12 @@ suite('RemotesWidget', () => {
 
 	test('remote overflow and context menus keep connection, organization, copy, and management groups consistent after refresh', async () => {
 		const { parent, model, widget } = createWidget(OperatingSystem.Windows);
-		model.environmentsEnabled.set(true, undefined);
-		model.remotes.set([...model.remotes.get(), {
-			id: 'environment:desktop', kind: 'environment', name: 'Desktop', detail: 'env-desktop', canRemove: true,
-			availability: 'online', connectionStatus: RemoteAgentHostConnectionStatus.disconnected,
-		}], undefined);
 		const rows = () => [...parent.querySelectorAll<HTMLElement>('[data-remote-id]')];
 		const actions = () => rows().map(row => menuLabels(getMenuActions(parent, row.dataset.remoteId!)));
 		const before = actions();
 		widget.setVisible(true);
 		await timeout(0);
 		const expected = [
-			['Connect', '---', 'Hide from Environment Picker', '---', 'Rename...', 'Troubleshoot Connection...', 'Remove Environment...'],
 			['Connect', '---', 'Hide from Environment Picker', '---', 'Rename...', 'Configure Agent Run Behavior...', 'Troubleshoot Connection...', 'Delete Dev Tunnel...'],
 			['Connect', 'Restart Distribution...', '---', 'Hide from Environment Picker', '---', 'Rename...', 'Troubleshoot Connection...'],
 			['New Session', 'Disconnect', '---', 'Hide from Environment Picker', '---', 'Copy Address', '---', 'Rename...', 'Configure Agent Run Behavior...', 'Troubleshoot Connection...'],
@@ -2775,30 +2708,6 @@ suite('RemotesWidget', () => {
 		assert.deepStrictEqual({
 			before, after: actions(), contextMenus: rows().map(row => menuLabels(getContextMenuActions(parent, row))), changes: model.managementChanges,
 		}, { before: expected, after: expected, contextMenus: expected, changes: [] });
-	});
-
-	test('Delete works offline, prevents duplicate actions and restores keyboard focus', async () => {
-		const { parent, model } = createWidget();
-		model.environmentsEnabled.set(true, undefined);
-		model.remotes.set([{
-			id: 'environment:desktop', kind: 'environment', name: 'Desktop', detail: 'env-desktop', canRemove: true,
-			availability: 'offline', connectionStatus: RemoteAgentHostConnectionStatus.disconnected, unavailableReason: 'Offline',
-		}], undefined);
-		model.pendingManagement = new DeferredPromise<void>();
-		runMenuAction(parent, 'environment:desktop', 'delete');
-		assert.deepStrictEqual(model.managementChanges, [{ id: 'environment:desktop', action: 'remove' }]);
-		runMenuAction(parent, 'environment:desktop', 'delete');
-		const busy = {
-			deletion: !getMenuAction(parent, 'environment:desktop', 'delete').enabled,
-			rename: !getMenuAction(parent, 'environment:desktop', 'rename').enabled,
-		};
-		await model.pendingManagement.complete();
-		await timeout(0);
-		assert.deepStrictEqual({
-			busy, changes: model.managementChanges,
-			remaining: parent.querySelector('[data-remote-id="environment:desktop"]') !== null,
-			focused: dom.getActiveElement() === parent.querySelector('.monaco-table .monaco-list'),
-		}, { busy: { deletion: true, rename: true }, changes: [{ id: 'environment:desktop', action: 'remove' }], remaining: false, focused: true });
 	});
 
 	test('tunnel Delete in overflow is distinct from Remove and guarded while pending', async () => {
@@ -2883,9 +2792,8 @@ suite('RemotesWidget', () => {
 
 	test('Copy Address appears only on rows with a pasteable address and copies without changing connections', async () => {
 		const { parent, model } = createWidget(OperatingSystem.Windows);
-		model.environmentsEnabled.set(true, undefined);
 		model.remotes.set([...model.remotes.get(), {
-			id: 'environment:offline', name: 'Offline', kind: 'environment', detail: 'host', canRemove: true,
+			id: 'environment:offline', name: 'Offline', kind: 'tunnel', detail: 'host', canRemove: true, canDelete: true,
 			availability: 'offline', connectionStatus: RemoteAgentHostConnectionStatus.disconnected, unavailableReason: 'Offline',
 		}], undefined);
 		const ids = [...parent.querySelectorAll<HTMLElement>('[data-remote-id]')].map(row => row.dataset.remoteId!);
@@ -3327,12 +3235,12 @@ suite('RemotesWidget', () => {
 	}
 
 	test('a remote name keeps its space when its state indicators do not fit', () => {
-		const indicators = ['remotes-github-environment', 'remotes-server-update', 'remotes-picker-hidden'];
+		const indicators = ['remotes-server-update', 'remotes-picker-hidden'];
 		const states = [360, 1400].map(width => {
 			const { parent, model, widget } = createWidget(OperatingSystem.Macintosh, 'default', width);
 			feedbackStyles(parent);
 			model.remotes.set([{
-				...model.remotes.get()[0], hidden: true, canUpdateServer: true, gitHubEnvironment: { state: 'enabled' },
+				...model.remotes.get()[0], hidden: true, canUpdateServer: true,
 				connectionStatus: RemoteAgentHostConnectionStatus.connected,
 			}], undefined);
 			widget.layout();
@@ -3351,7 +3259,7 @@ suite('RemotesWidget', () => {
 			};
 		});
 		assert.deepStrictEqual(states, [
-			{ width: 360, shown: ['remotes-github-environment'], nameFits: false, squeezed: false },
+			{ width: 360, shown: ['remotes-server-update'], nameFits: false, squeezed: false },
 			{ width: 1400, shown: indicators, nameFits: true, squeezed: false },
 		]);
 	});
@@ -3381,60 +3289,6 @@ suite('RemotesWidget', () => {
 			{ menu: ['New Session', 'Disconnect', 'Update Server'], indicator: update, announced: true },
 			{ menu: ['New Session', 'Disconnect'], indicator: undefined, announced: false },
 		]);
-	});
-
-	for (const shared of [false, true]) {
-		test(`an open ${shared ? 'Stop Sharing' : 'Share'} menu action retains its intent after sharing changes`, async () => {
-			const { parent, model, errors } = createWidget();
-			const remote = model.remotes.get()[0];
-			model.remotes.set([{
-				...remote, canShareAsGitHubEnvironment: true, gitHubEnvironment: shared ? { state: 'enabled' } : undefined,
-			}], undefined);
-			const action = getMenuAction(parent, remote.id, 'githubEnvironment');
-			model.remotes.set([{
-				...remote, canShareAsGitHubEnvironment: true, gitHubEnvironment: shared ? undefined : { state: 'enabled' },
-			}], undefined);
-			await action.run();
-			await timeout(0);
-			assert.deepStrictEqual({ changes: model.gitHubEnvironmentChanges, errors }, {
-				changes: [{ id: remote.id, shared: !shared }], errors: [],
-			});
-		});
-	}
-
-	test('GitHub environment overflow action offers Stop Sharing once the remote is shared', async () => {
-		const { parent, model } = createWidget();
-		model.remotes.set(model.remotes.get().map(remote => remote.id === 'ssh:build' ? { ...remote, canShareAsGitHubEnvironment: true } : remote), undefined);
-		const state = () => {
-			const action = getMenuAction(parent, 'ssh:build', 'githubEnvironment');
-			return { label: action.label, enabled: action.enabled };
-		};
-		const states = [state()];
-		runMenuAction(parent, 'ssh:build', 'githubEnvironment');
-		await timeout(0);
-		states.push(state());
-		model.remotes.set(model.remotes.get().map(remote => remote.id === 'ssh:build' ? { ...remote, gitHubEnvironment: { state: 'connecting' } } : remote), undefined);
-		states.push(state());
-		model.remotes.set(model.remotes.get().map(remote => remote.id === 'ssh:build' ? { ...remote, gitHubEnvironment: { state: 'error', error: 'Denied' } } : remote), undefined);
-		states.push(state());
-		runMenuAction(parent, 'ssh:build', 'githubEnvironment');
-		await timeout(0);
-		states.push(state());
-		model.remotes.set(model.remotes.get().map(remote => remote.id === 'ssh:build' ? { ...remote, gitHubEnvironment: { state: 'unavailable', unavailableReason: 'account' } } : remote), undefined);
-		states.push(state());
-		runMenuAction(parent, 'ssh:build', 'githubEnvironment');
-		await timeout(0);
-		assert.deepStrictEqual({ states, changes: model.gitHubEnvironmentChanges }, {
-			states: [
-				{ label: 'Share as GitHub Environment', enabled: true },
-				{ label: 'Stop Sharing as GitHub Environment', enabled: true },
-				{ label: 'Sharing as a GitHub environment...', enabled: false },
-				{ label: 'Stop Sharing as GitHub Environment', enabled: true },
-				{ label: 'Share as GitHub Environment', enabled: true },
-				{ label: 'Shared as a GitHub environment by another GitHub account.', enabled: false },
-			],
-			changes: [{ id: 'ssh:build', shared: true }, { id: 'ssh:build', shared: false }],
-		});
 	});
 
 	test('Update Server in overflow blocks duplicates and restores focus when it disappears', async () => {
@@ -3512,25 +3366,6 @@ suite('RemotesWidget', () => {
 		});
 	});
 
-	test('failed Delete retains the row, reports the error and allows retry', async () => {
-		const { parent, model, errors } = createWidget();
-		model.environmentsEnabled.set(true, undefined);
-		model.remotes.set([{
-			id: 'environment:desktop', kind: 'environment', name: 'Desktop', detail: 'env-desktop', canRemove: true,
-			availability: 'online', connectionStatus: RemoteAgentHostConnectionStatus.connected,
-		}], undefined);
-		model.pendingManagement = new DeferredPromise<void>();
-		runMenuAction(parent, 'environment:desktop', 'delete');
-		const error = new Error('Deletion failed');
-		await model.pendingManagement.error(error);
-		await timeout(0);
-		assert.deepStrictEqual({
-			errors,
-			disabled: !getMenuAction(parent, 'environment:desktop', 'delete').enabled,
-			changes: model.managementChanges,
-		}, { errors: [error], disabled: false, changes: [{ id: 'environment:desktop', action: 'remove' }] });
-	});
-
 	test('renaming a sorted row does not leave keyboard focus on another remote action', async () => {
 		const { parent, model } = createWidget();
 		model.remotes.set([...model.remotes.get(), {
@@ -3587,7 +3422,6 @@ suite('RemotesWidget', () => {
 
 	test('search omits missing groups even after clearing and inventory changes', async () => {
 		const { parent, widget, model } = createWidget(OperatingSystem.Windows);
-		model.environmentsEnabled.set(true, undefined);
 		const groups = () => [...parent.querySelectorAll('.remotes-group-row .remotes-name')].map(element => element.textContent);
 		widget.setSearchQuery('build');
 		const matched = groups();
@@ -3600,11 +3434,11 @@ suite('RemotesWidget', () => {
 		const refreshed = groups();
 		widget.setSearchQuery('');
 		assert.deepStrictEqual({
-			matched, omittedFromAccessibleView: !accessible.includes('Dev Tunnels') && !accessible.includes('GitHub Environments') && !accessible.includes('WSL'),
+			matched, omittedFromAccessibleView: !accessible.includes('Dev Tunnels') && !accessible.includes('WSL'),
 			removed, noMatches, refreshed, restored: groups(),
 		}, {
 			matched: ['SSH'], omittedFromAccessibleView: true, removed: [], noMatches: 'No environments match your filters.', refreshed: [],
-			restored: ['GitHub Environments', 'Dev Tunnels', 'WSL', 'SSH'],
+			restored: ['Dev Tunnels', 'WSL', 'SSH'],
 		});
 	});
 
@@ -4146,29 +3980,6 @@ suite('RemotesWidget', () => {
 		});
 	});
 
-	test('GitHub Environments setup guidance remains in its enabled method group', async () => {
-		const { widget, parent, model, settings } = createWidget();
-		const groups = () => [...parent.querySelectorAll('.remotes-group-row .remotes-name')].map(node => node.textContent);
-		const hidden = groups();
-		model.environmentsEnabled.set(true, undefined);
-		model.remotes.set([...model.remotes.get(), {
-			id: 'environment:desktop', kind: 'environment', name: 'Desktop', detail: 'desktop', canRemove: true,
-			availability: 'online', connectionStatus: RemoteAgentHostConnectionStatus.connected,
-		}], undefined);
-		widget.setVisible(true);
-		await timeout(0);
-		const shown = groups();
-		parent.querySelector<HTMLElement>('[aria-label="Open GitHub Environments Settings"]')!.click();
-		await timeout(0);
-		model.remotes.set(model.remotes.get().filter(remote => remote.kind !== 'environment'), undefined);
-		const guidance = widget.getAccessibilityContent().includes('No GitHub Environments available.');
-		model.environmentsEnabled.set(false, undefined);
-		assert.deepStrictEqual({ hidden, shown, settings, guidance, disabled: groups() }, {
-			hidden: ['Dev Tunnels', 'SSH'], shown: ['GitHub Environments', 'Dev Tunnels', 'SSH'],
-			settings: [{ query: GitHubEnvironmentsEnabledSettingId }], guidance: true, disabled: ['Dev Tunnels', 'SSH'],
-		});
-	});
-
 	test('Dev Containers appears while one can be created, guides getting started, and keeps creating available in parallel', async () => {
 		const { widget, parent, model } = createWidget();
 		const groups = () => [...parent.querySelectorAll('.remotes-group-row .remotes-name')].map(node => node.textContent);
@@ -4235,7 +4046,7 @@ suite('RemotesWidget', () => {
 
 	test('Dev Container creation stays in More Actions alongside connection and management actions', async () => {
 		const { parent, model } = createWidget();
-		const tunnel: ICustomizationRemote = { id: 'tunnel:laptop', kind: 'tunnel', name: 'Laptop', detail: 'work-laptop', copyableAddress: 'work-laptop', canRemove: true, canDelete: true, availability: 'online', canShareAsGitHubEnvironment: true, connectionStatus: RemoteAgentHostConnectionStatus.connected };
+		const tunnel: ICustomizationRemote = { id: 'tunnel:laptop', kind: 'tunnel', name: 'Laptop', detail: 'work-laptop', copyableAddress: 'work-laptop', canRemove: true, canDelete: true, availability: 'online', connectionStatus: RemoteAgentHostConnectionStatus.connected };
 		const actions = () => ({
 			connect: getConnectionAction(parent, tunnel.id).getAttribute('aria-label'),
 			create: findMenuAction(parent, tunnel.id, 'createDevContainer')?.label,
@@ -4257,9 +4068,8 @@ suite('RemotesWidget', () => {
 
 	test('offline environment has no primary action and retains management actions', () => {
 		const { parent, model } = createWidget();
-		model.environmentsEnabled.set(true, undefined);
 		model.remotes.set([{
-			id: 'environment:desktop', kind: 'environment', name: 'Desktop', detail: 'desktop', canRemove: true,
+			id: 'environment:desktop', kind: 'tunnel', name: 'Desktop', detail: 'desktop', canRemove: true, canDelete: true,
 			availability: 'offline', connectionStatus: RemoteAgentHostConnectionStatus.disconnected, unavailableReason: 'Start the owning application.',
 		}], undefined);
 		const connect = getConnectionAction(parent, 'environment:desktop');
@@ -4280,9 +4090,8 @@ suite('RemotesWidget', () => {
 
 	test('offline environment identifies the host without an address or info icon and preserves row focus on updates', () => {
 		const { parent, model, widget, hoverContents } = createWidget();
-		model.environmentsEnabled.set(true, undefined);
 		model.remotes.set([{
-			id: 'environment:desktop', kind: 'environment', name: 'Desktop', detail: 'env-desktop', canRemove: false,
+			id: 'environment:desktop', kind: 'tunnel', name: 'Desktop', detail: 'env-desktop', canRemove: false,
 			availability: 'offline', connectionStatus: RemoteAgentHostConnectionStatus.disconnected, unavailableReason: 'Start the owning application.',
 			pickerUnavailableReason: 'Available when the owning application is online.',
 		}], undefined);
@@ -4312,9 +4121,8 @@ suite('RemotesWidget', () => {
 
 	test('offline availability does not override an active connection or pending action', async () => {
 		const { parent, model, widget, hoverContents } = createWidget();
-		model.environmentsEnabled.set(true, undefined);
 		const offline: ICustomizationRemote = {
-			id: 'environment:desktop', kind: 'environment', name: 'Desktop', detail: 'env-desktop', canRemove: false,
+			id: 'environment:desktop', kind: 'tunnel', name: 'Desktop', detail: 'env-desktop', canRemove: false,
 			availability: 'offline', connectionStatus: RemoteAgentHostConnectionStatus.disconnected, unavailableReason: 'Start the owning application.',
 		};
 		const states = [
@@ -4488,8 +4296,7 @@ suite('RemotesWidget', () => {
 	});
 
 	test('narrow environment controls keep the funnel, Refresh and More Actions reachable without method chips', () => {
-		const { widget, parent, model } = createWidget(OperatingSystem.Windows, 'status');
-		model.environmentsEnabled.set(true, undefined);
+		const { widget, parent } = createWidget(OperatingSystem.Windows, 'status');
 		parent.style.width = '360px';
 		const results = [undefined, 'Other computers'].map(heading => {
 			widget.setHeading(heading);
@@ -4522,7 +4329,6 @@ suite('RemotesWidget', () => {
 		feedbackStyles(parent);
 		const remote = model.remotes.get()[0];
 		model.remotes.set(Array.from({ length: 12 }, (_, index) => ({ ...remote, id: `ssh:${index}`, name: `Build server ${index}` })), undefined);
-		model.environmentsEnabled.set(true, undefined);
 		for (const [name, value] of Object.entries({
 			'--vscode-spacing-size60': '6px', '--vscode-spacing-size80': '8px', '--vscode-spacing-size120': '12px',
 			'--vscode-fontSize-heading2': '18px',
@@ -4675,9 +4481,8 @@ suite('RemotesWidget', () => {
 
 	test('group rows offer their main action as a text button and the setup guide in More Actions, also when collapsed', () => {
 		const { parent, model, documentation } = createWidget(OperatingSystem.Windows);
-		model.environmentsEnabled.set(true, undefined);
 		model.remotes.set([...model.remotes.get(), {
-			id: 'environment:desktop', kind: 'environment', name: 'Desktop', detail: 'desktop', canRemove: false,
+			id: 'environment:desktop', kind: 'tunnel', name: 'Desktop', detail: 'desktop', canRemove: false,
 			availability: 'online', connectionStatus: RemoteAgentHostConnectionStatus.connected,
 		}], undefined);
 		const read = () => [...parent.querySelectorAll<HTMLElement>('.remotes-group-row')].map(group => {
@@ -4693,14 +4498,13 @@ suite('RemotesWidget', () => {
 		}
 		assert.deepStrictEqual({ populated, collapsed: read(), documentation }, {
 			populated: [
-				{ name: 'GitHub Environments', button: 'Open Settings', menu: ['Open GitHub Environments Settings', 'Open Setup Guide'] },
 				{ name: 'Dev Tunnels', button: 'Open Settings', menu: ['Open Dev Tunnels Settings', 'Open Setup Guide'] },
 				{ name: 'WSL', button: undefined, menu: ['Open Setup Guide'] },
 				{ name: 'SSH', button: 'Open SSH Configuration', menu: ['Open SSH Configuration', 'Open Setup Guide'] },
 			],
 			collapsed: populated,
 			documentation: Array.from({ length: 2 }, () => [
-				'https://aka.ms/vscode-agent-environments', 'https://aka.ms/vscode-agent-tunnel', 'https://aka.ms/vscode-agent-wsl', 'https://aka.ms/vscode-agent-ssh',
+				'https://aka.ms/vscode-agent-tunnel', 'https://aka.ms/vscode-agent-wsl', 'https://aka.ms/vscode-agent-ssh',
 			]).flat(),
 		});
 	});

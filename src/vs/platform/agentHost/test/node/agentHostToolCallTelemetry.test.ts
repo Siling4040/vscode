@@ -347,7 +347,7 @@ suite('AgentSideEffects — tool call telemetry', () => {
 		setupSession();
 		startTurn('turn-1');
 
-		toolStart('turn-1', 'tc-1', 'bash');
+		toolStart('turn-1', 'tc-1', 'Bash');
 		fire(chatToolCallReady('turn-1', 'tc-1', 'run', { confirmed: ToolCallConfirmationReason.NotNeeded }));
 		toolComplete('turn-1', 'tc-1', { success: true, pastTenseMessage: 'ran' });
 		completeTurn('turn-1');
@@ -357,7 +357,7 @@ suite('AgentSideEffects — tool call telemetry', () => {
 			data: {
 				result: 'success',
 				chatSessionId: sessionKey,
-				toolId: 'bash',
+				toolId: 'Bash',
 				toolExtensionId: undefined,
 				toolSourceKind: 'agentHost',
 				toolCallId: 'tc-1',
@@ -375,7 +375,7 @@ suite('AgentSideEffects — tool call telemetry', () => {
 				agentSessionId: 'session-1',
 				chatSessionId: getTelemetryChatSessionId(defaultChatUri),
 				isSubagentSession: false,
-				toolId: 'bash',
+				toolId: 'Bash',
 				toolExtensionId: undefined,
 				toolSourceKind: 'agentHost',
 				toolCallId: 'tc-1',
@@ -610,7 +610,7 @@ suite('AgentSideEffects — tool call telemetry', () => {
 
 		toolStart('turn-1', 'tc-invented', 'view_range');
 		toolComplete('turn-1', 'tc-invented', { success: false, pastTenseMessage: 'failed', error: { message: 'Tool \'view_range\' does not exist.', code: 'toolNotFound' } });
-		toolStart('turn-1', 'tc-builtin', 'view');
+		toolStart('turn-1', 'tc-builtin', 'Read');
 		toolComplete('turn-1', 'tc-builtin', { success: false, pastTenseMessage: 'failed', error: { message: 'Tool \'view\' does not exist.', code: 'failure' } });
 		completeTurn('turn-1');
 
@@ -620,11 +620,11 @@ suite('AgentSideEffects — tool call telemetry', () => {
 		}, {
 			agentHost: [
 				{ toolId: 'sha256:b1b0f926bc4dc5674c68deada71063cce11c72f399077f1252ae347f1939c1e0', toolSourceKind: 'unknown', result: 'error', errorCode: 'toolNotFound' },
-				{ toolId: 'view', toolSourceKind: 'agentHost', result: 'error', errorCode: 'failure' },
+				{ toolId: 'Read', toolSourceKind: 'agentHost', result: 'error', errorCode: 'failure' },
 			],
 			legacy: [
 				{ toolId: 'sha256:b1b0f926bc4dc5674c68deada71063cce11c72f399077f1252ae347f1939c1e0', toolSourceKind: 'unknown' },
-				{ toolId: 'view', toolSourceKind: 'agentHost' },
+				{ toolId: 'Read', toolSourceKind: 'agentHost' },
 			],
 		});
 	});
@@ -771,7 +771,7 @@ suite('AgentSideEffects — tool call telemetry', () => {
 		setupSession();
 		startTurn('turn-1');
 
-		toolStart('turn-1', 'tc-err', 'bash');
+		toolStart('turn-1', 'tc-err', 'Bash');
 		toolComplete('turn-1', 'tc-err', { success: false, pastTenseMessage: 'boom', error: { message: 'bridge call \'session_effect\' failed to schedule: GenericFailure', code: 'failure' } });
 		completeTurn('turn-1');
 
@@ -783,7 +783,7 @@ suite('AgentSideEffects — tool call telemetry', () => {
 			legacy: {
 				result: 'error',
 				chatSessionId: sessionKey,
-				toolId: 'bash',
+				toolId: 'Bash',
 				toolExtensionId: undefined,
 				toolSourceKind: 'agentHost',
 				toolCallId: 'tc-err',
@@ -798,7 +798,7 @@ suite('AgentSideEffects — tool call telemetry', () => {
 				agentSessionId: 'session-1',
 				chatSessionId: getTelemetryChatSessionId(defaultChatUri),
 				isSubagentSession: false,
-				toolId: 'bash',
+				toolId: 'Bash',
 				toolExtensionId: undefined,
 				toolSourceKind: 'agentHost',
 				toolCallId: 'tc-err',
@@ -817,7 +817,7 @@ suite('AgentSideEffects — tool call telemetry', () => {
 		setupSession();
 		startTurn('turn-1');
 
-		toolStart('turn-1', 'tc-dup', 'bash');
+		toolStart('turn-1', 'tc-dup', 'Bash');
 		toolComplete('turn-1', 'tc-dup', { success: true, pastTenseMessage: 'ran' });
 		toolComplete('turn-1', 'tc-dup', { success: true, pastTenseMessage: 'ran' });
 		completeTurn('turn-1');
@@ -835,7 +835,7 @@ suite('AgentSideEffects — tool call telemetry', () => {
 		setupSession();
 		startTurn('turn-1');
 
-		toolStart('turn-1', 'tc-inflight', 'bash');
+		toolStart('turn-1', 'tc-inflight', 'Bash');
 		fire({ type: ActionType.ChatTurnCancelled, turnId: 'turn-1', duration: 1000 });
 		// A late completion after the turn ended must not emit: the start entry
 		// was cleared, so there is no timing to report.

@@ -5,7 +5,6 @@
 
 import { Mutable } from '../../../../base/common/types.js';
 import { localize } from '../../../../nls.js';
-import { getCopilotGlobalMcpConfigurationError } from '../../../../platform/mcp/common/mcpCopilotGlobalConfiguration.js';
 import { IMcpRemoteServerConfiguration, IMcpServerConfiguration, IMcpStdioServerConfiguration, McpServerType } from '../../../../platform/mcp/common/mcpPlatformTypes.js';
 import { getEditedMcpServerConfiguration } from '../../../../platform/mcp/common/mcpResourceScannerService.js';
 import { getWorkspaceRootMcpConfigurationError, McpResourceFormat } from '../../../../platform/mcp/common/mcpWorkspaceConfiguration.js';
@@ -73,8 +72,6 @@ export function getMcpServerFormCapabilities(format: McpResourceFormat): IMcpSer
 	switch (format) {
 		case McpResourceFormat.WorkspaceRoot:
 			return { kinds: [McpServerFormKind.Stdio, McpServerFormKind.Http], envFile: false, cwd: false, inputVariables: false };
-		case McpResourceFormat.CopilotGlobal:
-			return { kinds: [McpServerFormKind.Stdio, McpServerFormKind.Http, McpServerFormKind.Sse], envFile: false, cwd: true, inputVariables: false };
 		default:
 			return { kinds: [McpServerFormKind.Stdio, McpServerFormKind.Http, McpServerFormKind.Sse], envFile: true, cwd: true, inputVariables: true };
 	}
@@ -90,8 +87,6 @@ export function getMcpServerFormatError(name: string, previous: IMcpServerConfig
 	switch (format) {
 		case McpResourceFormat.WorkspaceRoot:
 			return getWorkspaceRootMcpConfigurationError({ name, config: edited });
-		case McpResourceFormat.CopilotGlobal:
-			return getCopilotGlobalMcpConfigurationError({ name, config: edited });
 		default:
 			return undefined;
 	}

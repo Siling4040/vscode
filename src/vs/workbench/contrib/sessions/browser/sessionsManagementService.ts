@@ -21,7 +21,6 @@ import { IChatService } from '../../chat/common/chatService/chatService.js';
 import { IChatSessionsService } from '../../chat/common/chatSessionsService.js';
 import { ChatAgentLocation } from '../../chat/common/constants.js';
 import { IChatWidgetHistoryService } from '../../chat/common/widget/chatWidgetHistoryService.js';
-import { dedupeMigratedCopilotCliSessions } from '../../chat/browser/copilotCliEventsUri.js';
 import { IUriIdentityService } from '../../../../platform/uriIdentity/common/uriIdentity.js';
 import { ICanvasSessionDraft, IChatDeletedEvent, ISessionCanvasClosedEvent, ISessionChatMoveTarget, ICreateNewChatInSessionOptions, ICreateNewSessionOptions, ICreateNewSessionSlotOptions, IDeferredNewSessionRequestOptions, INewSessionDraftSlot, INewSessionRequestAcceptedEvent, INewSessionRequestDispatchedEvent, INewSessionRequestEndedEvent, IManagedSessionWorktree, IMarkSessionReadOptions, IProviderSessionType, ISendRequestOptions, ISendRequestSentEvent, ISessionChange, ISessionsChangeEvent, ISessionsManagementService, NewSessionRequestOptions, WorkspaceNotTrustedError, getSessionChatOfResource } from '../common/sessionsManagement.js';
 import { ISessionsProvidersChangeEvent, ISessionsProvidersService } from './sessionsProvidersService.js';
@@ -365,7 +364,7 @@ export class SessionsManagementService extends Disposable implements ISessionsMa
 				sessions.push(session);
 			}
 		}
-		return this._dedupeMigratedCopilotCliSessions(sessions);
+		return sessions;
 	}
 
 	getInFlightNewSessionRequests(): readonly ISession[] {
@@ -425,21 +424,6 @@ export class SessionsManagementService extends Disposable implements ISessionsMa
 			sessions.push(...(provider.getAllSessions?.() ?? provider.getSessions()));
 		}
 		return sessions;
-	}
-
-	/**
-	 * A legacy Copilot CLI session migrated in place to the agent host is briefly
-	 * listed by BOTH the extension-host provider (`copilotcli:/<id>`) and the
-	 * agent-host provider (`agent-host-copilotcli:/<id>`) for the same underlying
-	 * SDK session id — the workbench agent-session model caches the stale legacy
-	 * entry even after the extension stops reporting it. Drop the legacy entry so
-	 * exactly one row shows per session.
-	 *
-	 * A legacy row that has no twin yet stays visible: opening it redirects through
-	 * {@link resolveSessionResource} and adopts it, so it is never a dead end.
-	 */
-	private _dedupeMigratedCopilotCliSessions(sessions: ISession[]): ISession[] {
-		return dedupeMigratedCopilotCliSessions(sessions, session => session.resource);
 	}
 
 	getSession(resource: URI): ISession | undefined {

@@ -19,8 +19,6 @@ import { ResourceMap } from '../../../../../../base/common/map.js';
 import { URI } from '../../../../../../base/common/uri.js';
 import { localize } from '../../../../../../nls.js';
 import { agentHostUri } from '../../../../../../platform/agentHost/common/agentHostFileSystemProvider.js';
-import { AgentHostProtocolClient } from '../../../../../../platform/agentHost/browser/agentHostProtocolClient.js';
-import { readCloudSandboxProjects } from '../../../../../../platform/agentHost/common/meta/cloudSandboxProjectMeta.js';
 import { AGENT_HOST_SCHEME, agentHostAuthority, type AgentHostUriMapper, fromAgentHostUri, normalizeRemoteAgentHostAddress, toAgentHostContentUri, toAgentHostUri } from '../../../../../../platform/agentHost/common/agentHostUri.js';
 import { AgentSession, type IAgentSessionMetadata } from '../../../../../../platform/agentHost/common/agent.js';
 import { IAgentHostService, type IAgentConnection } from '../../../../../../platform/agentHost/common/agentService.js';
@@ -39,7 +37,6 @@ import { ILabelService } from '../../../../../../platform/label/common/label.js'
 import { ILogService } from '../../../../../../platform/log/common/log.js';
 import { INotificationService } from '../../../../../../platform/notification/common/notification.js';
 import { IStorageService, StorageScope } from '../../../../../../platform/storage/common/storage.js';
-import { ITelemetryService } from '../../../../../../platform/telemetry/common/telemetry.js';
 import { IUriIdentityService } from '../../../../../../platform/uriIdentity/common/uriIdentity.js';
 import { BrowserRemoteProxyEnabledSettingId } from '../../../../browserView/common/browserView.js';
 import { IAgentHostActiveClientService } from '../../../../chat/browser/agentSessions/agentHost/agentHostActiveClientService.js';
@@ -47,7 +44,6 @@ import { IAgentHostMcpAppToolsService } from '../../../../chat/browser/agentSess
 import { IAgentHostSessionWorkingDirectoryResolver } from '../../../../chat/browser/agentSessions/agentHost/agentHostSessionWorkingDirectoryResolver.js';
 import { getAgentHostSessionResource } from '../../../../../../platform/agentHost/common/agentHostSessionIdentity.js';
 import { IRemoteAgentHostAuthenticationService } from '../../../../chat/browser/remoteAgentHost/remoteAgentHostAuthentication.js';
-import { createCloudSandboxSessionPreparation } from '../../../../chat/browser/remoteAgentHost/cloudSandboxLegacySessionPreparation.js';
 import { IChatWidgetService } from '../../../../chat/browser/chat.js';
 import { IChatService } from '../../../../chat/common/chatService/chatService.js';
 import { IChatSessionsService } from '../../../../chat/common/chatSessionsService.js';
@@ -359,7 +355,6 @@ export class RemoteAgentHostSessionsProvider extends DevContainerAgentHostSessio
 		@IAgentHostSessionWorkingDirectoryResolver workingDirectoryResolver: IAgentHostSessionWorkingDirectoryResolver,
 		@IRemoteAgentHostAuthenticationService remoteAuthenticationService: IRemoteAgentHostAuthenticationService,
 		@INewSessionComposerService private readonly _newSessionComposerService: INewSessionComposerService,
-		@ITelemetryService private readonly _telemetryService: ITelemetryService,
 	) {
 		super(chatSessionsService, chatService, chatWidgetService, languageModelsService, _configurationService, logService, gitHubService, instantiationService, sessionHostService, focusedSessionHostService, activeClientService, mcpAppToolsService, storageService, dialogService, workspaceTrustManagementService, recentWorkspacesService, uriIdentityService);
 
@@ -968,11 +963,8 @@ export class RemoteAgentHostSessionsProvider extends DevContainerAgentHostSessio
 		return this._unpublished ? undefined : super.getSession(resource);
 	}
 
-	async resolveSessionResource(resource: URI, reason?: SessionResourceResolveReason): Promise<URI | undefined> {
+	async resolveSessionResource(resource: URI, _reason?: SessionResourceResolveReason): Promise<URI | undefined> {
 		const ownsResource = [...this._sessionCache.values()].some(session => isEqual(session.resource, resource));
-		if (ownsResource) {
-			this._reportAdoptableRowOpen(resource, reason, this._telemetryService);
-		}
 		return ownsResource ? resource : undefined;
 	}
 
@@ -1468,43 +1460,6 @@ export class RemoteAgentHostSessionsProvider extends DevContainerAgentHostSessio
 	 */
 	private _isOnThisHost(uri: URI): boolean {
 		return uri.scheme === AGENT_HOST_SCHEME && uri.authority === this._connectionAuthority;
-	}
-
-	/**
-	 * Whether this host clones repositories: a cloud sandbox's agent host, which manages projects, as
-	 * {@link cloneRepository} requires.
-	 */
-	get canCloneRepository(): boolean {
-		const connection = this.connection;
-		const root = connection instanceof AgentHostProtocolClient ? connection.rootState.value : undefined;
-		return !!root && !(root instanceof Error) && readCloudSandboxProjects(root) !== undefined;
-	}
-
-	async cloneRepository(repository: URI, token: CancellationToken): Promise<ISessionWorkspace> {
-		const connection = this.connection;
-		if (!connection) {
-			throw new Error(localize('cloneRepository.disconnected', "Connect to {0} before cloning a repository.", this.label));
-		}
-		if (!(connection instanceof AgentHostProtocolClient)) {
-			throw new Error(localize('cloneRepository.unsupported', "Repository cloning is not supported by {0}.", this.label));
-		}
-		const store = this._connectionListeners.add(new DisposableStore());
-		try {
-			store.add(Event.once(connection.onDidClose)(() => store.dispose()));
-			const prepare = createCloudSandboxSessionPreparation(
-				connection.rootState,
-				(method, params) => connection.traceRepositoryPreparation('repository.clone', () => connection.sendHostExtensionRequest(method, params)),
-				store,
-				operation => connection.traceRepositoryPreparation('repository.prepare', operation),
-			);
-			const directory = await prepare(repository, token);
-			if (!directory) {
-				throw new Error(localize('cloneRepository.unsupported', "Repository cloning is not supported by {0}.", this.label));
-			}
-			return this._buildWorkspaceFromUri(connection.resourceUris.fromAgentHost(directory));
-		} finally {
-			this._connectionListeners.delete(store);
-		}
 	}
 
 	canonicalizeWorkspaceUri(workspaceUri: URI): URI {

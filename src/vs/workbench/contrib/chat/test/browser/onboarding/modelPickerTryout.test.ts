@@ -54,18 +54,13 @@ suite('Model picker tryout', () => {
 		});
 	});
 
-	test('offers setup and useful unavailable guidance', () => {
+	test('offers unavailable guidance', () => {
 		const tryout = createModelPickerTryout();
 
 		assert.deepStrictEqual({
 			unavailableMessage: tryout.unavailableMessage,
-			setup: tryout.setup,
 		}, {
 			unavailableMessage: 'The Agents draft opened, but its model picker is unavailable. Set up Chat or a model provider, then use Models in Chat or Agents to compare options and billing.',
-			setup: {
-				label: 'Set Up Chat',
-				command: { id: 'workbench.action.chat.triggerSetup' },
-			},
 		});
 	});
 });

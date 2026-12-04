@@ -3,7 +3,6 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import type { CCAModel } from '@vscode/copilot-api';
 import assert from 'assert';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -61,11 +60,9 @@ import { IAgentSdkDownloader } from '../../../node/agentSdkDownloader.js';
 import { CodexAgent, toCodexModelSelectionId } from '../../../node/codex/codexAgent.js';
 import { CodexAppServerClient, type ICodexAppServerTransport } from '../../../node/codex/codexAppServerClient.js';
 import { CodexTurnDiffTracker } from '../../../node/codex/codexTurnDiffTracker.js';
-import { ICodexProxyService } from '../../../node/codex/codexProxyService.js';
 import type { HookMetadata } from '../../../node/codex/protocol/generated/v2/HookMetadata.js';
 import type { CommandExecutionApprovalDecision } from '../../../node/codex/protocol/generated/v2/CommandExecutionApprovalDecision.js';
 import type { JsonValue } from '../../../node/codex/protocol/generated/serde_json/JsonValue.js';
-import { ICopilotApiService } from '../../../node/shared/copilotApiService.js';
 import { createSessionDataService, TestSessionDatabase } from '../../common/sessionTestHelpers.js';
 import { createTestGitHubEndpointService } from '../testGitHubEndpointService.js';
 import { createNoopCustomizationEnablementService } from '../testCustomizationEnablementService.js';
@@ -240,7 +237,6 @@ function createSessionDatabaseReference(database: ISessionDatabase) {
 }
 
 async function createAgent(disposables: Pick<DisposableStore, 'add'>, options: ICreateAgentOptions = {}): Promise<CodexAgent> {
-	const models = [{ id: 'gpt-test', name: 'GPT Test', model_picker_enabled: true, supported_endpoints: ['/responses'], vendor: 'OpenAI' }] as CCAModel[];
 	const instantiationService = new TestInstantiationService();
 	const logService = options.logService ?? new NullLogService();
 	const fileService = disposables.add(new FileService(logService));
@@ -259,8 +255,6 @@ async function createAgent(disposables: Pick<DisposableStore, 'add'>, options: I
 	});
 	instantiationService.stub(ISessionDataService, options.sessionStore?.service ?? createTestSessionStore().service);
 	instantiationService.stub(IAgentHostFileEditCoordinator, disposables.add(new AgentHostFileEditCoordinator()));
-	instantiationService.stub(ICopilotApiService, { _serviceBrand: undefined, models: async () => models });
-	instantiationService.stub(ICodexProxyService, { _serviceBrand: undefined });
 	instantiationService.stub(IAgentConfigurationService, configurationService);
 	instantiationService.stub(IAgentHostWorktreeIsolation, new NullAgentHostWorktreeIsolation());
 	instantiationService.stub(IAgentHostStartupPerformance, NullAgentHostStartupPerformance);
@@ -302,6 +296,9 @@ async function createAgent(disposables: Pick<DisposableStore, 'add'>, options: I
 	agent['_refreshSkillHookCustomizations'] = async () => { };
 	await agent.authenticate(agent.getProtectedResources()[0].resource, 'test-token');
 	await agent.refreshModels();
+	const fixtureModels = [{ provider: 'codex', id: COPILOT_TEST_MODEL, name: 'GPT Test', _meta: {} }] as never as typeof agent['_codexModels'];
+	agent['_codexModels'] = fixtureModels;
+	agent['_models'].set(fixtureModels, undefined);
 	return agent;
 }
 
@@ -1620,7 +1617,6 @@ suite('CodexAgent createChat', () => {
 					return {};
 				},
 			},
-			proxyHandle: { dispose() { } },
 			child: { kill: () => true },
 		};
 		const originalEnsureConnection = agent['_ensureConnection'].bind(agent);
@@ -1681,7 +1677,7 @@ suite('CodexAgent createChat', () => {
 		});
 		const sourceEntry = agent['_sessions'].get('session-source')!;
 		const start = await readNextRequest(peer.outbound);
-		assert.strictEqual(start.params.serviceTier, null);
+		assert.strictEqual(start.params.serviceTier, undefined);
 		peer.push({ id: start.id, result: { thread: { id: 'source-thread', cwd: folder.fsPath } } });
 		await sourceEntry.materializePromise;
 
@@ -1709,7 +1705,6 @@ suite('CodexAgent createChat', () => {
 		const fork = await readNextRequest(peer.outbound);
 		assert.strictEqual(fork.method, 'thread/fork');
 		assert.strictEqual(fork.params.threadId, 'source-thread');
-		assert.strictEqual(fork.params.serviceTier, null);
 		peer.push({
 			id: fork.id,
 			result: { thread: { id: 'forked-thread', cwd: folder.fsPath }, cwd: folder.fsPath },
@@ -1754,7 +1749,7 @@ suite('CodexAgent createChat', () => {
 		const resume = await readNextRequest(peer.outbound);
 		assert.strictEqual(resume.method, 'thread/resume');
 		assert.strictEqual(resume.params.threadId, newThreadId);
-		assert.strictEqual(resume.params.serviceTier, null);
+		assert.strictEqual(resume.params.serviceTier, undefined);
 		peer.push({ id: resume.id, result: { thread: { id: newThreadId, cwd: folder.fsPath }, cwd: folder.fsPath } });
 		const resumeInventory = await readNextRequest(peer.outbound);
 		assert.strictEqual(resumeInventory.method, 'mcpServerStatus/list');
@@ -4448,7 +4443,6 @@ suite('CodexAgent chat backing durability', () => {
 			const peer = peers[connectionStarts++];
 			return {
 				client: new CodexAppServerClient(peer.transport),
-				proxyHandle: { dispose: () => disposed.push(`proxy-${connectionStarts}`) },
 				child: { kill: () => { disposed.push(`child-${connectionStarts}`); return true; } },
 			} as never;
 		};
@@ -4476,7 +4470,7 @@ suite('CodexAgent chat backing durability', () => {
 			connectionStarts: 2,
 			activated: false,
 			connection: 'idle',
-			disposed: ['proxy-1', 'child-1', 'proxy-2', 'child-2'],
+			disposed: ['child-1', 'child-2'],
 			requests: [
 				{ method: 'thread/archive', threadId: 'idle-archive-thread' },
 				{ method: 'thread/unarchive', threadId: 'idle-archive-thread' },
@@ -4495,7 +4489,6 @@ suite('CodexAgent chat backing durability', () => {
 			connectionStarts++;
 			return {
 				client: new CodexAppServerClient(peer.transport),
-				proxyHandle: { dispose() { } },
 				child: { kill: () => true },
 			} as never;
 		};

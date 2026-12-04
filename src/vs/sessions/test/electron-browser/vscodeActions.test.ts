@@ -149,7 +149,6 @@ suite('VS Code Actions', () => {
 		[{ type: RemoteAgentHostEntryType.SSH, address: 'test:host', hostName: 'host', sshConfigHost: 'my-ssh-host' }, 'ssh-remote+my-ssh-host'],
 		[{ type: RemoteAgentHostEntryType.Tunnel, tunnelId: 'host', clusterId: 'region' }, 'tunnel+host.region'],
 		[{ type: RemoteAgentHostEntryType.WSL, address: 'test:host', distro: 'Ubuntu' }, 'wsl+Ubuntu'],
-		[{ type: RemoteAgentHostEntryType.CloudSandbox, address: 'test:host', environmentId: 'environment' }, undefined],
 		[{ type: RemoteAgentHostEntryType.WebSocket, address: 'test:host' }, undefined],
 	] satisfies [IRemoteAgentHostEntry['connection'], string | undefined][]) {
 		test(`opens an empty ${remoteAuthority ? 'remote' : 'local'} editor for a folderless ${connection.type} chat`, async () => {
@@ -205,14 +204,15 @@ suite('VS Code Actions', () => {
 		assert.deepStrictEqual(calls, [{ folders: ['file:///nested'], chat: 'test:/nested-chat' }]);
 	});
 
+	const webSocketAddress = 'ws://host:8080';
 	for (const folders of [
-		[toAgentHostUri(URI.file('C:\\Users\\test\\project'), agentHostAuthority('cloudsandbox:environment'))],
-		[URI.file('/local/project'), toAgentHostUri(URI.file('/remote/project'), agentHostAuthority('ws:host'))],
+		[toAgentHostUri(URI.file('C:\\Users\\test\\project'), agentHostAuthority(webSocketAddress))],
+		[URI.file('/local/project'), toAgentHostUri(URI.file('/remote/project'), agentHostAuthority(webSocketAddress))],
 	]) {
 		test(`opens only an empty new Editor for unsupported remote folders (${folders.length} folders)`, async () => {
 			const calls: { toOpen?: IOpenEmptyWindowOptions | IWindowOpenable[]; options?: IOpenWindowOptions }[] = [];
 			const session = createSession('unsupported', true, folders);
-			const provider: ISessionsProvider = upcastPartial<IAgentHostSessionsProvider>({ id: 'agenthost-test', remoteAddress: 'cloudsandbox:environment' });
+			const provider: ISessionsProvider = upcastPartial<IAgentHostSessionsProvider>({ id: 'agenthost-test', remoteAddress: webSocketAddress });
 			instantiationService.stub(INativeHostService, new class extends mock<INativeHostService>() {
 				override async openWindow(toOpen?: IOpenEmptyWindowOptions | IWindowOpenable[], options?: IOpenWindowOptions): Promise<void> {
 					calls.push({ toOpen, options });
@@ -221,8 +221,8 @@ suite('VS Code Actions', () => {
 			instantiationService.stub(ISessionsProvidersService, { getProvider: <T extends ISessionsProvider>() => provider as T });
 			instantiationService.stub(IRemoteAgentHostService, {
 				getEntryByAddress: () => ({
-					name: 'Windows dev box',
-					connection: { type: RemoteAgentHostEntryType.CloudSandbox, address: 'cloudsandbox:environment', environmentId: 'environment', environmentKind: 'user-local' },
+					name: 'WebSocket host',
+					connection: { type: RemoteAgentHostEntryType.WebSocket, address: webSocketAddress },
 				}),
 			});
 			await instantiationService.invokeFunction(openSessionInVSCode, session);

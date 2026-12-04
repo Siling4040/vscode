@@ -12,7 +12,6 @@ import { URI } from '../../../../../../base/common/uri.js';
 import { isUUID } from '../../../../../../base/common/uuid.js';
 import { extUri } from '../../../../../../base/common/resources.js';
 import { renderAsPlaintext, renderMarkdown } from '../../../../../../base/browser/markdownRenderer.js';
-import { getChatMarkdownRenderOptions } from '../../../browser/widget/chatContentMarkdownRenderer.js';
 import { getToolGroupSummary } from '../../../browser/widget/chatContentParts/chatToolGroupSummary.js';
 import { getToolInvocationIcon } from '../../../browser/widget/chatContentParts/toolInvocationParts/chatToolPartUtilities.js';
 import { getCompactCodicon } from '../../../browser/chatIcons.js';
@@ -40,7 +39,7 @@ import { parseWorkPresentation } from '../../../../../../platform/agentHost/comm
 import { buildSubagentChatUri, ChatInputAnswerState, ChatInputAnswerValueKind, ChatInputQuestionKind, ChatInputResponseKind, createErrorResponsePart, MessageAttachmentKind, MessageKind, ToolCallContributorKind, ToolCallRiskAssessmentKind, ToolCallRiskAssessmentStatus, ToolCallStatus, ToolCallConfirmationReason, ToolResultContentType, TurnState, ResponsePartKind, readUsageInfoMeta, withMessageHiddenFromTranscript, withMessageRequestHiddenFromTranscript, withMessageSystemInitiatedLabel, type ActiveTurn, type ChatInputAnswer, type ICompletedToolCall, type ToolCallPendingConfirmationState, type ToolCallRunningState, type Turn, type ToolCallResponsePart, ToolCallCancellationReason, type Message, type ToolResultContent } from '../../../../../../platform/agentHost/common/state/sessionState.js';
 import { ChatTranscriptContextAttachmentDisplayKind, IChatRequestTranscriptContextVariableEntry, toChatTranscriptContextAttachmentMeta } from '../../../common/attachments/chatVariableEntries.js';
 import { ChatRequestOriginKind } from '../../../common/chatRequestOrigin.js';
-import { ElicitationState, IChatToolInvocation, IChatToolInvocationSerialized, ToolConfirmKind, type IChatMarkdownContent, type IChatPlanReviewResult, type IChatProgress, type IChatTerminalToolInvocationData, type IChatThinkingPart, type IChatToolInputInvocationData, type IChatUsage } from '../../../common/chatService/chatService.js';
+import { ElicitationState, IChatToolInvocation, IChatToolInvocationSerialized, ToolConfirmKind, type IChatMarkdownContent, type IChatProgress, type IChatTerminalToolInvocationData, type IChatThinkingPart, type IChatToolInputInvocationData, type IChatUsage } from '../../../common/chatService/chatService.js';
 import { isToolResultInputOutputDetails, type IToolResultInputOutputDetails, ToolDataSource, ToolInvocationPresentation } from '../../../common/tools/languageModelToolsService.js';
 import { appendToolOutput, turnsToHistory as rawTurnsToHistory, activeTurnToProgress as rawActiveTurnToProgress, completedToolCallToEditParts, completedToolCallToSerialized, containsAutomaticReplyAnswer, createInputRequestCarousel, createShellAuthenticationCarousel, getAgentHostActivityProgressId, systemNotificationToChatPart, messageAttachmentsToVariableData, shouldObserveSubagentChat, toolCallStateToInvocation as rawToolCallStateToInvocation, toolCallStateToPreparedInvocation as rawToolCallStateToPreparedInvocation, toolCallStateToStreamingInvocation, finalizeToolInvocation as rawFinalizeToolInvocation, isModelRouterPickSettled, previousModelRouted, updateRunningToolSpecificData as rawUpdateRunningToolSpecificData, updateStreamingToolInvocation, usageInfoToAutoModeResolution, usageInfoToChatUsage, usageInfoToQuotas, formatTurnResponseDetails, rewriteAgentHostLinkTarget, rewriteMarkdownLinks, turnToResultMetadata, type TurnModelLookup } from '../../../browser/agentSessions/agentHost/stateToProgressAdapter.js';
 import { getQuotaReset } from '../../../../../services/chat/common/chatEntitlementService.js';
@@ -193,49 +192,6 @@ suite('stateToProgressAdapter', () => {
 		appendToolOutput(invocation, running, { output: ' second', isPty: false });
 		assert.deepStrictEqual(invocation.toolSpecificData, {
 			kind: 'simpleToolInvocation', input: '{"query":"example"}', output: 'first second',
-		});
-	});
-
-	test('Copilot metadata preserves internal requests, attachments, and latest-call usage', () => {
-		const detail = { type: 'github_reference', number: 7, title: 'Fix', url: 'https://github.com/o/r/issues/7', future: true };
-		const turn = createTurn({
-			message: {
-				text: 'display',
-				origin: { kind: MessageKind.Tool },
-				_meta: { 'copilot.visibility': 'internal' },
-				attachments: [{ type: MessageAttachmentKind.Simple, label: 'Fix', _meta: { 'copilot.attachmentDetail': detail } }],
-			},
-			usage: { inputTokens: 5, outputTokens: 2, _meta: { 'copilot.usageDetail': { cost: 0.5, duration: 10 } } },
-		});
-		const history = turnsToHistory(URI.parse('copilot:/session'), [turn], 'copilot');
-		const request = history.find(item => item.type === 'request');
-		const usage = usageInfoToChatUsage(turn.usage);
-		assert.deepStrictEqual({
-			request: request?.type === 'request' ? {
-				prompt: request.prompt, hidden: request.isHidden, requestHidden: request.isRequestHidden, metadata: request.metadata, attachment: request.variableData?.variables[0]._meta,
-			} : undefined,
-			usage: { cost: usage?.copilotCredits, latest: usage?.latestModelCall },
-		}, {
-			request: { prompt: 'display', hidden: undefined, requestHidden: true, metadata: turn.message._meta, attachment: { 'copilot.attachmentDetail': detail } },
-			usage: { cost: undefined, latest: { cost: 0.5, duration: 10 } },
-		});
-	});
-
-	test('Copilot attachment details survive history alongside VS Code metadata', () => {
-		const detail = { type: 'selection', text: 'captured text', filePath: '/remote/file.ts', future: { value: true } };
-		const metadata = { 'copilot.attachmentDetail': detail, browserView: null };
-		const turn = createTurn({
-			message: {
-				text: 'Explain this selection',
-				origin: { kind: MessageKind.User },
-				attachments: [{ type: MessageAttachmentKind.Simple, label: 'file.ts', modelRepresentation: 'fallback text', _meta: metadata }],
-			},
-		});
-		const history = turnsToHistory(URI.parse('copilot:/session'), [turn], 'copilot');
-		const request = history.find(item => item.type === 'request');
-		const variable = request?.type === 'request' ? request.variableData?.variables[0] : undefined;
-		assert.deepStrictEqual(variable && { kind: variable.kind, value: variable.value, modelDescription: variable.modelDescription, metadata: variable._meta }, {
-			kind: 'generic', value: 'fallback text', modelDescription: 'captured text', metadata,
 		});
 	});
 
@@ -692,51 +648,6 @@ suite('stateToProgressAdapter', () => {
 
 			assert.deepStrictEqual(history.filter(item => item.type === 'response').map(item => item.isCanceled), [true, undefined]);
 		});
-
-		const planDecisions: { response?: ChatInputResponseKind; answers?: Record<string, ChatInputAnswer>; expected?: IChatPlanReviewResult }[] = [
-			{ response: ChatInputResponseKind.Accept, answers: { selectedAction: { state: ChatInputAnswerState.Submitted, value: { kind: ChatInputAnswerValueKind.Selected, value: 'interactive' } } }, expected: { rejected: false, action: 'Implement Plan', actionId: 'interactive' } },
-			{ response: ChatInputResponseKind.Decline, answers: { feedback: { state: ChatInputAnswerState.Submitted, value: { kind: ChatInputAnswerValueKind.Text, value: 'Please add tests' } } }, expected: { rejected: false, feedback: 'Please add tests', feedbackOverall: 'Please add tests' } },
-			{ response: ChatInputResponseKind.Cancel, answers: undefined, expected: undefined },
-			{ response: undefined, answers: undefined, expected: undefined },
-		];
-		for (const decision of planDecisions) {
-			test(`restores Copilot plan review ${decision.response} on an opaque advertised session`, () => {
-				const turn = createTurn({
-					responseParts: [{
-						kind: ResponsePartKind.InputRequest,
-						request: {
-							id: 'opaque-plan-request',
-							message: '# Remote plan\nRead [config](file:///workspace/config.json).',
-							questions: [
-								{ id: 'selectedAction', kind: ChatInputQuestionKind.SingleSelect, message: 'Choose an action', required: true, options: [{ id: 'interactive', label: 'interactive', recommended: true }] },
-								{ id: 'feedback', kind: ChatInputQuestionKind.Text, message: 'Optional feedback' },
-							],
-							answers: decision.answers,
-						},
-						response: decision.response,
-					}],
-				});
-				const history = turnsToHistory(URI.parse('ahp-session:/opaque-host-identity'), [JSON.parse(JSON.stringify(turn))], 'participant');
-				const response = history.find(item => item.type === 'response');
-				const review = response?.parts.find(part => part.kind === 'planReview');
-				assert.ok(review?.kind === 'planReview');
-				assert.deepStrictEqual({
-					parts: response?.parts.map(part => part.kind),
-					content: review.content,
-					actions: review.actions.map(action => ({ id: action.id, label: action.label })),
-					planUri: review.planUri,
-					isUsed: review.isUsed,
-					data: review.data,
-				}, {
-					parts: ['planReview'],
-					content: `# Remote plan\nRead [config](${rewriteAgentHostLinkTarget('file:///workspace/config.json', 'local')}).`,
-					actions: [{ id: 'interactive', label: 'Implement Plan' }],
-					planUri: undefined,
-					isUsed: true,
-					data: decision.expected,
-				});
-			});
-		}
 
 		test('restores VS Code plan-review presentation, mapped plan URI and selected action', () => {
 			const request: ChatInputRequestWithPlanReview = {
@@ -3493,63 +3404,6 @@ suite('stateToProgressAdapter', () => {
 			assert.strictEqual(invocation.invocationMessage, 'Running shell command');
 		});
 
-		test('renders the terminal confirmation for a remote host command permission (no _meta.toolKind)', () => {
-			// A remote host describes a pending command approval by echoing the
-			// permission request rather than setting `_meta.toolKind`.
-			const tc: ToolCallPendingConfirmationState = {
-				toolCallId: 'tc-perm',
-				toolName: 'shell',
-				displayName: 'Shell',
-				invocationMessage: 'Find copilot CLI sandbox builder',
-				status: ToolCallStatus.PendingConfirmation,
-				confirmationTitle: 'Run command',
-				toolInput: 'rg -n "sandbox" --glob "*.ts"',
-				_meta: {
-					requestId: 'req-1',
-					promptRequest: { kind: 'commands', toolCallId: 'tc-perm' },
-					permissionRequest: { kind: 'shell', toolCallId: 'tc-perm' },
-				},
-			};
-
-			const invocation = toolCallStateToInvocation(tc);
-			assert.deepStrictEqual({
-				kind: invocation.toolSpecificData?.kind,
-				command: (invocation.toolSpecificData as IChatTerminalToolInvocationData | undefined)?.commandLine.original,
-				language: (invocation.toolSpecificData as IChatTerminalToolInvocationData | undefined)?.language,
-				// Read-only for the same reason as a generic input: the edit is never returned, so
-				// an editable command line would run the one the agent proposed.
-				editable: (invocation.toolSpecificData as IChatTerminalToolInvocationData | undefined)?.editable,
-			}, {
-				kind: 'terminal',
-				command: 'rg -n "sandbox" --glob "*.ts"',
-				language: 'shellscript',
-				editable: false,
-			});
-		});
-
-		test('falls back to the raw permission request when the projected one is absent', () => {
-			// Older hosts echo only `permissionRequest`, spelling the same
-			// decision `shell` rather than `commands`.
-			const tc: ToolCallPendingConfirmationState = {
-				toolCallId: 'tc-perm-raw',
-				toolName: 'shell',
-				displayName: 'Shell',
-				invocationMessage: 'Check the build',
-				status: ToolCallStatus.PendingConfirmation,
-				toolInput: 'npm run compile',
-				_meta: { requestId: 'req-2', permissionRequest: { kind: 'shell' } },
-			};
-
-			const invocation = toolCallStateToInvocation(tc);
-			assert.deepStrictEqual({
-				kind: invocation.toolSpecificData?.kind,
-				command: (invocation.toolSpecificData as IChatTerminalToolInvocationData | undefined)?.commandLine.original,
-			}, {
-				kind: 'terminal',
-				command: 'npm run compile',
-			});
-		});
-
 		test('presents a generic confirmation input read-only, since edits are never sent back', () => {
 			// The confirmation editor writes into `rawInput`, but this adapter never returns it as
 			// `editedToolInput` — an editable field would run the command the agent proposed.
@@ -4263,45 +4117,6 @@ suite('stateToProgressAdapter', () => {
 
 	suite('finalizeToolInvocation', () => {
 
-		for (const toolName of ['bash', 'powershell', 'local_shell']) {
-			for (const success of [true, false]) {
-				test(`omits duplicate terminal completion text for ${toolName} (${success ? 'success' : 'failure'}) in live and replayed tools`, () => {
-					for (const pastTenseMessage of [undefined, 'Tool finished', 'Ran Bash']) {
-						const running = createToolCallState({
-							toolName,
-							displayName: 'Bash',
-							invocationMessage: 'Running tool',
-							toolInput: JSON.stringify({ command: 'echo hi', description: 'Print greeting' }),
-						});
-						const completed = createCompletedToolCall({
-							...running,
-							status: ToolCallStatus.Completed,
-							pastTenseMessage,
-							success,
-							content: [{ type: ToolResultContentType.Text, text: 'hi\n' }],
-						});
-						const invocation = toolCallStateToInvocation(running);
-						finalizeToolInvocation(invocation, completed);
-						const serialized = completedToolCallToSerialized(completed, undefined, URI.parse('cloud-session://host/session'), 'remote');
-						const expected = {
-							invocationMessage: `${success ? 'Running command' : 'Command failed'} \`Print greeting\``,
-							pastTenseMessage: undefined,
-							kind: 'terminal',
-							command: 'echo hi',
-							output: 'hi\r\n',
-						};
-						assert.deepStrictEqual([invocation, serialized].map(tool => ({
-							invocationMessage: typeof tool.invocationMessage === 'string' ? tool.invocationMessage : tool.invocationMessage.value,
-							pastTenseMessage: tool.pastTenseMessage,
-							kind: tool.toolSpecificData?.kind,
-							command: tool.toolSpecificData?.kind === 'terminal' ? tool.toolSpecificData.commandLine.original : undefined,
-							output: tool.toolSpecificData?.kind === 'terminal' ? tool.toolSpecificData.terminalCommandOutput?.text : undefined,
-						})), [expected, expected]);
-					}
-				});
-			}
-		}
-
 		test('rewrites markdown links in pastTenseMessage through the agent host scheme', () => {
 			const tc = createToolCallState({ status: ToolCallStatus.Running });
 			const invocation = toolCallStateToInvocation(tc);
@@ -4735,39 +4550,6 @@ suite('stateToProgressAdapter', () => {
 			const result = activeTurnToProgress(URI.file('/'), createActiveTurnState(), undefined);
 			assert.deepStrictEqual(result, []);
 		});
-
-		for (const { fileName, title, resource } of [
-			{ fileName: '/workspaces/server/index.js', title: 'Edit index.js', resource: 'file:///workspaces/server/index.js' },
-			{ fileName: 'C:\\workspace\\file.ts', title: 'Edit file.ts', resource: 'file:///c%3A/workspace/file.ts' },
-			{ fileName: '\\\\server\\share\\file.ts', title: 'Edit file.ts', resource: 'file://server/share/file.ts' },
-			{ fileName: '/workspace/a\\b.ts', title: 'Edit a\\b.ts', resource: 'file:///workspace/a%5Cb.ts' },
-			{ fileName: '/workspace/a\\', title: 'Edit a\\', resource: 'file:///workspace/a%5C' },
-		]) {
-			test(`restores a remote write approval with a file pill and a plain filename in its title for ${fileName}`, () => {
-				const result = activeTurnToProgress(URI.parse('provider:/session/from-host'), createActiveTurnState([{
-					kind: ResponsePartKind.ToolCall,
-					toolCall: {
-						status: ToolCallStatus.PendingConfirmation, toolCallId: 'write', toolName: 'edit', displayName: 'Edit',
-						invocationMessage: 'Edit file', confirmationTitle: 'Edit file', toolInput: fileName,
-						_meta: { promptRequest: { kind: 'write', fileName } },
-					},
-				}]), 'sandbox.example');
-				const invocation = result.find((part): part is IChatToolInvocation => part.kind === 'toolInvocation');
-				assert.ok(invocation);
-				const confirmation = IChatToolInvocation.getConfirmationMessages(invocation);
-				assert.ok(confirmation?.message && typeof confirmation.message !== 'string');
-				const rendered = store.add(renderMarkdown(confirmation.message, getChatMarkdownRenderOptions()));
-				const target = rendered.element.querySelector('a')?.dataset.href;
-				assert.deepStrictEqual({
-					title: confirmation.title,
-					resource: target ? fromAgentHostUri(URI.parse(target)).toString() : undefined,
-					state: invocation.state.get().type,
-				}, {
-					title, resource,
-					state: IChatToolInvocation.StateKind.WaitingForConfirmation,
-				});
-			});
-		}
 
 		test('includes usage progress from active turn usage', () => {
 			const activeTurn = createActiveTurnState();

@@ -41,12 +41,8 @@ import { IWorkbenchEnvironmentService } from '../../../../services/environment/c
 import { IChatWidgetService } from '../chat.js';
 import { ChatContextKeys } from '../../common/actions/chatContextKeys.js';
 import { ChatConfiguration } from '../../common/constants.js';
-import { getCopilotCliSessionRawId } from '../copilotCliEventsUri.js';
 import { getRemoteConnectionForSession, isAgentHostSession } from '../chatDebug/agentHostLogSources.js';
-import { buildAgentHostCustomizationsUri, buildAgentHostUsageUri } from '../chatDebug/agentHostUsageSidecar.js';
-import { MISSION_CONTROL_AHP_LOG_ID } from '../../../../../platform/agentHost/common/missionControlEnvironment.js';
 import { isAgentHostDebugLogsProgress } from '../../../../../platform/agentHost/common/meta/agentHostDebugLogsMeta.js';
-import { AgentHostClientConnectionKind } from '../../../../../platform/agentHost/common/agentHostTelemetry.js';
 
 const SHARED_PROCESS_LOG_FILE_NAME = 'sharedprocess.log';
 const OUTPUT_LOG_FOLDER_PREFIX = 'output_';
@@ -365,7 +361,7 @@ export async function collectAgentHostDebugLogs(
 	let hostCollectionError: string | undefined;
 	const token = options?.token ?? CancellationToken.None;
 	throwIfExportCancelled(token);
-	if (connection && connection.clientConnectionKind !== AgentHostClientConnectionKind.MissionControl) {
+	if (connection) {
 		const listeners = new DisposableStore();
 		try {
 			const progressToken = generateUuid();
@@ -468,37 +464,13 @@ export async function collectAgentHostDebugLogs(
 		logService.warn(`[ExportAgentHostDebugLogs] Failed to collect forwarded Agent Host logs: ${error instanceof Error ? error.message : String(error)}`);
 	}
 
-	const rawSessionId = getCopilotCliSessionRawId(activeSession?.resource);
-
-	// 2. Client-local capture sidecars for the session. These hold data the SDK
-	// never persists — per-model-call token/credit usage (`assistant.usage` is
-	// ephemeral) and the loaded customization set (`session.*_loaded` likewise) —
-	// so without them an export cannot explain a usage/cost discrepancy or say
-	// which skills/hooks/MCP servers were actually active.
-	if (rawSessionId) {
-		const sidecars: { path: string; resource: URI }[] = [
-			{ path: 'usage.jsonl', resource: buildAgentHostUsageUri(environmentService.userRoamingDataHome, rawSessionId) },
-			{ path: 'customizations.json', resource: buildAgentHostCustomizationsUri(environmentService.userRoamingDataHome, rawSessionId) },
-		];
-		for (const sidecar of sidecars) {
-			try {
-				appendFile(await createDebugLogFile(sidecar.path, sidecar.resource, fileService));
-			} catch (error) {
-				if (!(error instanceof Error) || toFileOperationResult(error) !== FileOperationResult.FILE_NOT_FOUND) {
-					logService.warn(`[ExportAgentHostDebugLogs] Failed to collect '${sidecar.path}': ${error instanceof Error ? error.message : String(error)}`);
-				}
-			}
-		}
-	}
-
 	// 3. Keep transport history after process logs and sidecars so reconnect loops cannot crowd them out.
 	try {
 		const ahpDir = joinPath(environmentService.logsHome, 'ahp');
 		const stat = await fileService.resolve(ahpDir, { resolveMetadata: true });
 		const candidates = (stat.children ?? [])
 			.filter(child => child.isFile && !child.isSymbolicLink && child.name.endsWith('.jsonl') && (!activeSession
-				|| ahpLogId && isAhpLogFileFor(ahpLogId, child.name)
-				|| activeSession.isLocal && isAhpLogFileFor(MISSION_CONTROL_AHP_LOG_ID, child.name)))
+				|| ahpLogId && isAhpLogFileFor(ahpLogId, child.name)))
 			.sort((a, b) => (b.mtime ?? 0) - (a.mtime ?? 0) || b.name.localeCompare(a.name));
 		const filesPerHost = new Map<string, number>();
 		for (const child of candidates) {

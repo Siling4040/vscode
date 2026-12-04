@@ -58,8 +58,6 @@ steps:
     condition: and(succeeded(), ne(variables['NPM_REGISTRY'], 'none'))
     displayName: Setup NPM Registry
 
-  - template: ../../common/apply-sdk-canary.yml@self
-
   # An image holds its own pnpm store, which the image job installs into without the cache
   - ${{ if ne(parameters.VSCODE_WORKSPACE_IMAGE, 'build') }}:
     - template: ../../common/restore-pnpm-store.yml@self

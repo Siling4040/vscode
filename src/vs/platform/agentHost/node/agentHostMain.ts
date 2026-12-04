@@ -27,7 +27,6 @@ import { AgentHostStateManager, IAgentHostStateManager } from './agentHostStateM
 import { IAgentConfigurationService, seedMultipleChatProvidersFromEnvironment } from './agentConfigurationService.js';
 import { IAgentHostCompletions } from './agentHostCompletions.js';
 import { IAgentHostClientConnectionService } from './agentHostClientConnectionService.js';
-import { CopilotAgent } from './copilot/copilotAgent.js';
 import { ClaudeAgent } from './claude/claudeAgent.js';
 import { ClaudeSdkPackage } from './claude/claudeAgentSdkService.js';
 import { CodexAgent } from './codex/codexAgent.js';
@@ -39,9 +38,7 @@ import { AGENT_HOST_CLIENT_COMMANDS_CHANNEL, createAgentHostClientCommandsConnec
 import { IAgentHostProxyResolver } from './agentHostProxyResolver.js';
 import { IAgentSdkDownloader, type IAgentSdkDownloadProgress } from './agentSdkDownloader.js';
 import { IAgentHostProviderService } from './agentHostProviderService.js';
-import { ProtocolServerHandler, type IProtocolServerGitHubEnvironment } from './protocolServerHandler.js';
-import { formatMissionControlEnvironmentName, getMissionControlEnvironmentName, MissionControlHost } from './missionControl/missionControlHost.js';
-import { MissionControlClientRegistration } from './missionControl/missionControlClientRegistration.js';
+import { ProtocolServerHandler } from './protocolServerHandler.js';
 import { WebSocketProtocolServer } from './webSocketTransport.js';
 import { MessagePortProtocolServer } from './messagePortProtocolServer.js';
 import { cleanupLocalAgentHostEndpointMetadataSync, cleanupLocalAgentHostEndpointSocketSync, createLocalAgentHostEndpointMetadata, prepareLocalAgentHostEndpointSocketDirectory, publishLocalAgentHostEndpointMetadata, type ILocalAgentHostEndpointMetadata } from './localAgentHostMetadata.js';
@@ -79,7 +76,7 @@ import { AgentHostRestartRequestedExitCode, AgentHostStartupPhase, formatAgentHo
 import { AgentHostExitHeartbeat } from './agentHostExitHeartbeat.js';
 
 // Entry point for the agent host utility process.
-// Sets up IPC, logging, and registers agent providers (Copilot).
+// Sets up IPC, logging, and registers agent providers.
 // When VSCODE_AGENT_HOST_PORT or VSCODE_AGENT_HOST_SOCKET_PATH env vars
 // are set, also starts a WebSocket server for external clients.
 
@@ -196,7 +193,6 @@ async function startAgentHost(): Promise<void> {
 			byok: { kind: 'renderer', bridgeRegistry: byokLmBridgeRegistry },
 			clientCommandsRegistry,
 			// On-device models run only in this local utility-process host, never in agentHostServerMain.
-			localModel: { kind: 'localUtilityProcess' },
 			onStartupPhase: markStartupPhase,
 		});
 		disposables.add(runtime);
@@ -244,7 +240,6 @@ async function startAgentHost(): Promise<void> {
 			}, heartbeat => parentPort.postMessage(toAgentHostHeartbeatMessage(heartbeat)), { heapLimitBytes: getHeapStatistics().heap_size_limit }));
 		}
 		markStartupPhase('providers');
-		providerService.registerProvider(instantiationService.createInstance(CopilotAgent));
 		// Claude and Codex providers are gated on two things:
 		//  1. The user-facing enable toggle (`chat.agentHost.<x>Agent.enabled`,
 		//     forwarded as an env var by the starters). Claude defaults to on.
@@ -335,12 +330,10 @@ async function startAgentHost(): Promise<void> {
 	// Expose dynamic bridge client count to the parent process via a non-protocol
 	// management IPC channel.
 	const connectionCountEmitter = disposables.add(new Emitter<number>());
-	const githubEnvironmentRegisteredEmitter = disposables.add(new Emitter<boolean>());
 	let dynamicSocketInfo: IAgentHostSocketInfo | undefined;
 	const configuredWebSocketServer = new DeferredPromise<void>();
 	const connectionTrackerService: IConnectionTrackerService = {
 		onDidChangeConnectionCount: connectionCountEmitter.event,
-		onDidChangeGitHubEnvironmentRegistered: githubEnvironmentRegisteredEmitter.event,
 		waitForConfiguredWebSocketServer: () => configuredWebSocketServer.p,
 		async startWebSocketServer(): Promise<IAgentHostSocketInfo> {
 			if (protocolIngressDisposables.isDisposed) {
@@ -434,32 +427,15 @@ async function startAgentHost(): Promise<void> {
 		},
 	};
 	markStartupPhase('management');
-	const missionControl = protocolIngressDisposables.add(instantiationService.createInstance(MissionControlHost, {
-		hostLaunchKind,
-		clientFileSystemProvider,
-		trackProtocolHandler: handler => {
-			protocolHandlers.push(handler);
-			return toDisposable(() => {
-				protocolHandlers.splice(protocolHandlers.indexOf(handler), 1);
-				handler.dispose();
-			});
-		},
-	}));
 	const management = instantiationService.createInstance(
 		AgentHostManagementService,
 		agentService,
 		connectionTrackerService,
 		async () => {
-			try {
-				await missionControl.environment.configure(undefined);
-			} catch (error) {
-				logService.error('[AgentHost] Failed to unregister Mission Control environment', error);
-			}
 			protocolIngressDisposables.dispose();
 			await Promise.all(protocolHandlers.map(handler => handler.whenIdle()));
 		},
 	);
-	management.setMissionControl(missionControl.environment);
 	server.registerChannel(AgentHostIpcChannels.Management, ProxyChannel.fromService(management, disposables));
 	if (!(server instanceof UtilityProcessServer)) {
 		server.registerChannel(AgentHostIpcChannels.ConnectionTracker, ProxyChannel.fromService(connectionTrackerService, disposables));
@@ -584,20 +560,6 @@ async function startAgentHost(): Promise<void> {
 		}
 	}
 
-	// Remote hosts let a directly connected client share them as a GitHub
-	// environment; the desktop host shares itself through trusted local IPC.
-	let githubEnvironment: IProtocolServerGitHubEnvironment | undefined;
-	if (hostLaunchKind === AgentHostLaunchKind.VSCodeCLI) {
-		const wslDistro = process.env['WSL_DISTRO_NAME'];
-		const registration = protocolIngressDisposables.add(new MissionControlClientRegistration(missionControl.environment, {
-			homeDirectory: os.homedir(),
-			...(wslDistro ? { name: getMissionControlEnvironmentName(productService, `${wslDistro} on ${os.hostname()}`) } : {}),
-			formatClientName: name => formatMissionControlEnvironmentName(productService, name),
-		}));
-		protocolIngressDisposables.add(registration.onDidChangeRegistered(registered => githubEnvironmentRegisteredEmitter.fire(registered)));
-		githubEnvironment = registration;
-	}
-
 	// Parent-configured WebSocket ingress also serves standalone clients.
 	const configuredWebSocketServerStart = startWebSocketServer(
 		agentService,
@@ -611,7 +573,6 @@ async function startAgentHost(): Promise<void> {
 		hostLaunchKind,
 		count => connectionCountEmitter.fire(count),
 		handler => protocolHandlers.push(handler),
-		githubEnvironment,
 		() => {
 			logService.info('[AgentHost] Restarting at a client\'s request');
 			void management.shutdown({ restart: true }).catch(error => logService.error('[AgentHost] Shutdown before restart failed', error))
@@ -713,7 +674,6 @@ async function startWebSocketServer(
 	hostLaunchKind: AgentHostLaunchKind,
 	onConnectionCountChanged: (count: number) => void,
 	onProtocolHandlerCreated: (handler: ProtocolServerHandler) => void,
-	githubEnvironment: IProtocolServerGitHubEnvironment | undefined,
 	requestRestart: () => void,
 ): Promise<void> {
 	const port = process.env['VSCODE_AGENT_HOST_PORT'];
@@ -762,7 +722,6 @@ async function startWebSocketServer(
 			terminalCommandPrefix: BANG_COMMAND_PREFIX,
 			otlpLogEmitter,
 			requestRestart,
-			...(githubEnvironment ? { githubEnvironment } : {}),
 		},
 		clientFileSystemProvider,
 	));

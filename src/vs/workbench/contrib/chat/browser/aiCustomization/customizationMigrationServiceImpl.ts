@@ -7,14 +7,11 @@ import { CancellationToken } from '../../../../../base/common/cancellation.js';
 import { Emitter, Event } from '../../../../../base/common/event.js';
 import { Disposable, DisposableStore } from '../../../../../base/common/lifecycle.js';
 import { autorun } from '../../../../../base/common/observable.js';
-import { basename, extUriBiasedIgnorePathCase } from '../../../../../base/common/resources.js';
+import { extUriBiasedIgnorePathCase } from '../../../../../base/common/resources.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { generateUuid } from '../../../../../base/common/uuid.js';
 import { localize } from '../../../../../nls.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
-import { IFileService } from '../../../../../platform/files/common/files.js';
-import { isClaudeHookFile } from '../../common/promptSyntax/hookCompatibility.js';
-import { isCopilotAgentHostSessionType } from '../../../../../platform/agentHost/common/agentHostSessionType.js';
 import { isAgentHostSessionResource } from '../../common/chatSessionsService.js';
 import { ICustomizationHarnessService, ICustomizationMarketplaceManagementProvider, ICustomizationSourceFolder } from '../../common/customizationHarnessService.js';
 import { getChatSessionType } from '../../common/model/chatUri.js';
@@ -28,7 +25,6 @@ import { IChatAgentService } from '../../common/participants/chatAgents.js';
 import { ILanguageModelToolsService } from '../../common/tools/languageModelToolsService.js';
 import { IProductService } from '../../../../../platform/product/common/productService.js';
 import { isChatExtensionItem } from './aiCustomizationItemSource.js';
-import { readLocalFormatHookEvents } from './localFormatHooks.js';
 
 export class CustomizationMigrationService extends Disposable implements ICustomizationMigrationService {
 	declare readonly _serviceBrand: undefined;
@@ -44,7 +40,6 @@ export class CustomizationMigrationService extends Disposable implements ICustom
 		@IChatAgentService private readonly chatAgentService: IChatAgentService,
 		@ILanguageModelToolsService private readonly toolsService: ILanguageModelToolsService,
 		@IProductService private readonly productService: IProductService,
-		@IFileService private readonly fileService: IFileService,
 	) {
 		super();
 		const marketplaceProviderListeners = this._register(new DisposableStore());
@@ -133,7 +128,8 @@ export class CustomizationMigrationService extends Disposable implements ICustom
 				return this.createFileMigration(sessionResource, type, customizations.filter(isConfiguredLocationMigrationCandidate), token, true);
 			}
 			case CustomizationMigrationType.Hooks:
-				return this.computeHookMigration(sessionResource, token);
+				// Only the Copilot runtime migrated hooks in place.
+				return this.emptyMigration(type);
 			case CustomizationMigrationType.McpServers: {
 				const provider = this.customizationHarnessService.findHarnessById(getChatSessionType(sessionResource))?.mcpServerMigrationProvider;
 				return provider?.computeMigration(sessionResource, token) ?? this.emptyMcpServerMigration();
@@ -340,33 +336,6 @@ export class CustomizationMigrationService extends Disposable implements ICustom
 			}];
 		});
 		return { type, files: filteredCandidates.map(customization => customization.uri), candidates: filteredCandidates };
-	}
-
-	/**
-	 * Lists the user's own hook files (workspace and user) that use the deprecated Local hook format,
-	 * for Copilot harness sessions only.
-	 * Hooks are migrated in place by the agent, so there is no destination to resolve.
-	 */
-	private async computeHookMigration(sessionResource: URI, token: CancellationToken): Promise<FileCustomizationMigration> {
-		// The migration targets the Copilot hook format; other harnesses use their own formats.
-		if (!isCopilotAgentHostSessionType(getChatSessionType(sessionResource))) {
-			return { type: CustomizationMigrationType.Hooks, files: [], candidates: [] };
-		}
-		const provider = this.customizationHarnessService.findHarnessById(getChatSessionType(sessionResource))?.itemProvider;
-		const hookFiles = (await this.promptsService.listPromptFiles(PromptsType.hook, token))
-			.filter(file => (file.storage === PromptsStorage.local || file.storage === PromptsStorage.user) && !isClaudeHookFile(file.uri));
-		const localFormatEvents = await readLocalFormatHookEvents(hookFiles.map(file => file.uri), this.fileService);
-		const candidates: MigratableConfiguration[] = hookFiles
-			.filter(file => localFormatEvents.get(file.uri)?.length)
-			.map(file => ({
-				uri: file.uri,
-				type: PromptsType.hook,
-				storage: file.storage,
-				name: basename(file.uri),
-				source: file.source,
-				workspaceGroupId: provider?.getWorkspaceGroupId?.(sessionResource, file.uri),
-			}));
-		return { type: CustomizationMigrationType.Hooks, files: candidates.map(candidate => candidate.uri), candidates };
 	}
 
 	private emptyMcpServerMigration(): McpServerCustomizationMigration {

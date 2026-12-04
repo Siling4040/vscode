@@ -39,9 +39,7 @@ suite('dependencies', () => {
 	});
 
 	test('lays out the projects of each layout root as a separate install of the folder', () => {
-		// The root and the built-in extensions are in one install, but `extensions` and
-		// `extensions/copilot` are laid out without the rest of the workspace: `c@2.0.0` of
-		// `extensions` takes `extensions/node_modules/c`, and Copilot is not one of its projects.
+		// The root and built-in extensions share an install, but extensions are laid out separately.
 		const repo = fs.realpathSync(path.join(import.meta.dirname, '..', '..', '..'));
 		const lockfile = parsePnpmLockfile(`lockfileVersion: '9.0'
 importers:
@@ -55,11 +53,6 @@ importers:
       c:
         specifier: 2.0.0
         version: 2.0.0
-  extensions/copilot:
-    dependencies:
-      c:
-        specifier: 1.0.0
-        version: 1.0.0
   extensions/git:
     dependencies:
       c:
@@ -76,10 +69,9 @@ snapshots:
 `);
 		const layout = (layoutRoot: string) => Object.fromEntries(getHoistedLocations(getLayoutLockfile(lockfile, repo, path.join(repo, layoutRoot)), new Set()));
 
-		assert.deepStrictEqual({ root: layout(''), extensions: layout('extensions'), copilot: layout('extensions/copilot') }, {
+		assert.deepStrictEqual({ root: layout(''), extensions: layout('extensions') }, {
 			root: { 'c@1.0.0': ['node_modules/c'] },
 			extensions: { 'c@2.0.0': ['node_modules/c'], 'c@1.0.0': ['git/node_modules/c'] },
-			copilot: { 'c@1.0.0': ['node_modules/c'] },
 		});
 	});
 

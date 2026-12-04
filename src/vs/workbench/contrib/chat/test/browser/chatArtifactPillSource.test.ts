@@ -27,7 +27,6 @@ import { IChatPillSection } from '../../../../browser/chatPills.js';
 import { workbenchInstantiationService } from '../../../../test/browser/workbenchTestServices.js';
 import { ChatArtifactPillSource, mergeChatArtifactSections } from '../../browser/chatArtifactPillSource.js';
 import { IChatImageCarouselService } from '../../browser/chatImageCarouselService.js';
-import { ChatMemoryFileResource } from '../../common/chatArtifactExtraction.js';
 import { getGeneratedImageResources } from '../../common/chatImageExtraction.js';
 import { IChatService, IChatToolInvocationSerialized } from '../../common/chatService/chatService.js';
 import { ChatConfiguration } from '../../common/constants.js';
@@ -201,22 +200,6 @@ suite('ChatArtifactPillSource', () => {
 			labels: ['Screenshots (2)'],
 			opened: [{ first: images[0].uri, session: sessionResource.toString(), images: images.map(image => image.uri) }],
 		});
-	});
-
-	test('unresolvable memory and failed saves surface errors', async () => {
-		const harness = createSource(instantiationService => {
-			instantiationService.stub(IFileDialogService, {
-				defaultFilePath: async () => { throw new Error('Save failed'); },
-			});
-		});
-		await harness.setConfiguration(ChatConfiguration.ArtifactsEnabled, true);
-		harness.artifactsService.getArtifacts(sessionResource).setAgentArtifacts([{
-			label: 'Memory', uri: ChatMemoryFileResource.createUri('/memory.md', sessionResource).toString(), type: 'plan',
-		}]);
-		harness.sections()[0].entries[0].open();
-		await harness.sections()[0].entries[0].toolbarActions![0].run();
-		await timeout(0);
-		assert.deepStrictEqual(harness.errors.sort(), ['Save failed', 'The memory artifact could not be resolved.']);
 	});
 
 	test('deduplicates decorative image names while preserving recorded artifact removal', async () => {

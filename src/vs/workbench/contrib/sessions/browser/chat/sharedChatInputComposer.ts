@@ -77,7 +77,6 @@ import { NewChatUserInteraction } from './newChatUserInteraction.js';
 import { getUnstartedSessionError, offerUnstartedSessionPrompt } from './unstartedSessionPrompt.js';
 import { hasSendableModelSelection } from './sessionModelPickerState.js';
 import { ISessionModelSelection, SessionModelSelection } from './sessionModelSelection.js';
-import { SessionReferenceCompletions } from './sessionReferenceCompletions.js';
 import { SessionTypePicker } from './sessionTypePicker.js';
 import { ChatInputPickerResponsiveLayout } from '../../../chat/browser/widget/input/chatInputPickerResponsiveLayout.js';
 import { markOnboardingTarget } from '../../../onboarding/browser/spotlight/onboardingTarget.js';
@@ -417,7 +416,6 @@ export class SharedChatInputComposer extends Disposable implements INewSessionCo
 				this._onDidRemoveAttachments.fire(removed);
 			}
 		}));
-		this._register(this.instantiationService.createInstance(SessionReferenceCompletions, widget, () => this.options.session.get()));
 		if (this.options.supportsBackground) {
 			SharedChatInputComposer._backgroundComposers.set(widget, this);
 			this._register(toDisposable(() => SharedChatInputComposer._backgroundComposers.delete(widget)));

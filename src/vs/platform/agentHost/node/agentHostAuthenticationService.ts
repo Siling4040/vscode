@@ -14,6 +14,7 @@ import type { ILogService } from '../../log/common/log.js';
 import type { AuthenticateParams, AuthenticateResult, IAgent, IAgentHostAuthTokenRequest } from '../common/agent.js';
 import type { ProtectedResourceMetadata } from '../common/state/protocol/state.js';
 import { isScopedCredentialUsable, normalizeAuthenticationScopes, type IAgentHostAuthenticationScope, type IAgentHostCredentialPrincipal, type IAgentHostCredentialSource, type IAgentHostScopedCredential } from '../common/agentHostCredentials.js';
+import { CategorizedConnectionError } from '../common/connectionTelemetry.js';
 import { AhpErrorCodes, getAuthenticateTargetIdentity, isMcpServerAuthenticateTarget, JsonRpcErrorCodes, ProtocolError } from '../common/state/sessionProtocol.js';
 
 export const SESSION_CREDENTIAL_PRINCIPAL_KEY = 'vscode.credentialPrincipal';
@@ -602,7 +603,6 @@ export class AgentHostAuthenticationService extends Disposable implements IAgent
 	}
 
 	async createLocalCredentialSource(principal: IAgentHostCredentialPrincipal, resources: readonly ProtectedResourceMetadata[]): Promise<IAgentHostCredentialSource> {
-		const { resolveMissionControlIdentity } = await import('./missionControl/missionControlAuthentication.js');
 		const captured = new Map<string, IAgentHostScopedCredential>();
 		for (const resource of resources) {
 			const sameOrigin = new URL(resource.resource).origin === new URL(principal.apiOrigin).origin;
@@ -630,7 +630,7 @@ export class AgentHostAuthenticationService extends Disposable implements IAgent
 				}
 				continue;
 			}
-			const validated = await resolveMissionControlIdentity(this._fetch, principal.apiOrigin, stored.token);
+			const validated = await resolveGitHubIdentity(this._fetch, principal.apiOrigin, stored.token);
 			if (validated.owner !== principal.userId || this._tokens.get(this._key(stored.resource, stored.scopes)) !== stored) {
 				throw new ProtocolError(AhpErrorCodes.AuthRequired, 'Local session credential changed or does not match its owner');
 			}
@@ -736,4 +736,61 @@ export class AgentHostAuthenticationService extends Disposable implements IAgent
 			: JSON.stringify([resource, scopes, ...getAuthenticateTargetIdentity(target)]);
 	}
 
+}
+
+function parseGitHubCredentialExpiration(expiration: string): number {
+	const normalized = expiration.replace(/^(?<date>\d{4}-\d{2}-\d{2}) (?<time>\d{2}:\d{2}:\d{2}) UTC$/, '$<date>T$<time>Z');
+	const fields = /^(?<date>\d{4}-\d{2}-\d{2})T(?<time>\d{2}:\d{2}:\d{2})(?:\.(?<milliseconds>\d{1,3}))?Z$/.exec(normalized)?.groups;
+	if (!fields) {
+		throw new ProtocolError(JsonRpcErrorCodes.InvalidParams, 'GitHub returned an invalid credential expiration');
+	}
+	const canonical = `${fields.date}T${fields.time}.${(fields.milliseconds ?? '').padEnd(3, '0')}Z`;
+	const expiresAt = Date.parse(canonical);
+	if (!Number.isFinite(expiresAt) || new Date(expiresAt).toISOString() !== canonical) {
+		throw new ProtocolError(JsonRpcErrorCodes.InvalidParams, 'GitHub returned an invalid credential expiration');
+	}
+	return expiresAt;
+}
+
+/** Keeps the HTTP status for local diagnostics; JSON-RPC responses serialize only code, message, and data. */
+class GitHubIdentityError extends ProtocolError {
+	constructor(code: number, message: string, readonly status: number, cause?: Error) {
+		super(code, message);
+		this.cause = cause;
+	}
+}
+
+async function resolveGitHubIdentity(fetcher: typeof fetch, apiOrigin: string, credential: string): Promise<{ owner: string; expiresAt?: number }> {
+	if (!/^[\x21-\x7e]+$/.test(credential)) {
+		throw new ProtocolError(JsonRpcErrorCodes.InvalidParams, 'Invalid GitHub credential encoding');
+	}
+	const response = await fetcher(new URL('user', `${apiOrigin.replace(/\/$/, '')}/`), {
+		headers: { Authorization: `Bearer ${credential}`, Accept: 'application/vnd.github+json' },
+		redirect: 'error',
+		signal: AbortSignal.timeout(15_000),
+	});
+	if (!response.ok) {
+		const rateLimited = response.status === 403 && (response.headers.has('Retry-After') || response.headers.get('X-RateLimit-Remaining') === '0');
+		const denied = response.status === 401 || (response.status === 403 && !rateLimited);
+		throw new GitHubIdentityError(denied ? JsonRpcErrorCodes.InvalidParams : JsonRpcErrorCodes.InternalError, `GitHub identity validation failed (${response.status})`, response.status,
+			rateLimited ? new CategorizedConnectionError('AgentHostThrottled', 'GitHub rate limit exceeded') : undefined);
+	}
+	let user: unknown;
+	try {
+		user = await response.json();
+	} catch (error) {
+		if (error instanceof SyntaxError) {
+			throw new CategorizedConnectionError('AgentHostInvalidResponse', 'GitHub identity validation returned invalid JSON', { cause: error });
+		}
+		throw error;
+	}
+	if (typeof user !== 'object' || user === null || !('id' in user) || !('type' in user) || typeof user.id !== 'number' || !Number.isSafeInteger(user.id) || user.id <= 0 || user.type !== 'User') {
+		throw new ProtocolError(JsonRpcErrorCodes.InvalidParams, 'Expected a canonical GitHub user identity');
+	}
+	const expiration = response.headers.get('GitHub-Authentication-Token-Expiration');
+	const expiresAt = expiration === null ? undefined : parseGitHubCredentialExpiration(expiration);
+	if (expiresAt !== undefined && expiresAt <= Date.now()) {
+		throw new ProtocolError(AhpErrorCodes.AuthRequired, 'GitHub credential has expired');
+	}
+	return { owner: String(user.id), expiresAt };
 }

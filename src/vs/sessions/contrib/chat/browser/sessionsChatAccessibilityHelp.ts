@@ -108,8 +108,6 @@ export class SessionsChatAccessibilityHelp implements IAccessibleViewImplementat
 		if (!accessor.get(IChatEntitlementService).sentiment.hidden
 			&& configurationService.getValue<boolean>('chat.disableAIFeatures') !== true
 			&& configurationService.getValue<boolean>(RemoteAgentHostsEnabledSettingId)) {
-			content.push(localize('sessionsChat.missionControlHosts', "In the workspace picker, choose GitHub Environments. Use the arrow keys to choose an environment and Enter to connect. Tab reaches Refresh Environments. Escape returns to the previous control. Environment options offer Reconnect, Disconnect, and Rename."));
-			content.push(localize('sessionsChat.environmentFolders', "Choose GitHub Environments in the workspace picker to connect to a GitHub environment, then select a folder on that host. The picker starts in the host's home directory. Enter a folder path to browse another location or drive. Use the arrow keys to navigate, Enter to select, and Escape to cancel either picker."));
 			if (isWeb) {
 				content.push(localize('sessionsChat.webMissionControlHosts', "On the web, use Tab to reach the host picker, Enter or Space to open it, and arrow keys and Enter to choose a host, Connect, Disconnect, or Re-discover Hosts. On phones, the Hosts sheet offers Re-discover hosts and Open Connection Information. The {0} setting controls automatic connections.", RemoteAgentHostAutoConnectSettingId));
 			}

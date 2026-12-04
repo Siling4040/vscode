@@ -14,7 +14,6 @@ import { PROTOCOL_VERSION } from '../../../../common/state/protocol/version/regi
 import { ActionType, NotificationType, type IToolCallContentChangedAction, type IToolCallStartAction } from '../../../../common/state/sessionActions.js';
 import type { SessionAddedParams } from '../../../../common/state/protocol/notifications.js';
 import { readSessionGitState, ROOT_STATE_URI, type SessionState, type TerminalState, type ToolResultContent } from '../../../../common/state/sessionState.js';
-import { CopilotCliConfigKey } from '../../../../common/copilotCliConfig.js';
 import {
 	dispatchTurn,
 	driveTurnToCompletion,
@@ -134,22 +133,6 @@ export function defineWorkspaceTests(context: IAgentHostE2ETestContext): void {
 		context.client.setWorkingDirectory(tempDir);
 		await context.client.call('initialize', { channel: ROOT_STATE_URI, protocolVersions: [PROTOCOL_VERSION], clientId: `real-sdk-worktree-${config.provider}` });
 		await context.client.call('authenticate', { channel: ROOT_STATE_URI, resource: 'https://api.github.com', token: resolveGitHubToken() });
-
-		// The host's custom terminal tool is opt-in (default off) and only
-		// Copilot routes shell commands through it. When the provider
-		// supports it, this test additionally asserts on the host-managed
-		// terminal's cwd / `pwd` output, so enable it before the session
-		// materializes on the first turn dispatch. Codex / Claude run shell
-		// commands inside their own SDK subprocess and never surface a host
-		// terminal resource, so they verify isolation via the resolved
-		// working directory alone.
-		if (config.supportsHostTerminalTool) {
-			context.client.dispatch({
-				channel: ROOT_STATE_URI,
-				clientSeq: 0,
-				action: { type: ActionType.RootConfigChanged, config: { [CopilotCliConfigKey.EnableCustomTerminalTool]: true } },
-			});
-		}
 
 		const addedNotification = context.client.waitForNotification(n =>
 			n.method === NotificationType.SessionAdded,

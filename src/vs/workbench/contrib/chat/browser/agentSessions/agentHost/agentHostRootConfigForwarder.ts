@@ -8,7 +8,6 @@ import { Disposable, DisposableStore, MutableDisposable } from '../../../../../.
 import { IAgentHostService } from '../../../../../../platform/agentHost/common/agentService.js';
 import { AgentHostConfigKey } from '../../../../../../platform/agentHost/common/agentHostCustomizationConfig.js';
 import { AgentHostDefaultUrlAllowRulesConfigKey, AgentHostTerminalIgnoreDefaultAutoApproveRulesConfigKey } from '../../../../../../platform/agentHost/common/agentHostSchema.js';
-import { CopilotCliConfigKey } from '../../../../../../platform/agentHost/common/copilotCliConfig.js';
 import { SessionConfigKey } from '../../../../../../platform/agentHost/common/sessionConfigKeys.js';
 import { ActionType } from '../../../../../../platform/agentHost/common/state/protocol/actions.js';
 import { ROOT_STATE_URI } from '../../../../../../platform/agentHost/common/state/sessionState.js';
@@ -20,7 +19,7 @@ import { ROOT_STATE_URI } from '../../../../../../platform/agentHost/common/stat
  */
 export interface IForwardedRootConfigKey {
 	/** The root-config key this descriptor owns. */
-	readonly key: AgentHostConfigKey | CopilotCliConfigKey | SessionConfigKey.Permissions | typeof AgentHostTerminalIgnoreDefaultAutoApproveRulesConfigKey | typeof AgentHostDefaultUrlAllowRulesConfigKey;
+	readonly key: AgentHostConfigKey | SessionConfigKey.Permissions | typeof AgentHostTerminalIgnoreDefaultAutoApproveRulesConfigKey | typeof AgentHostDefaultUrlAllowRulesConfigKey;
 
 	/** Compute the desired value; return `undefined` when unavailable to preserve the shared value. May be async. */
 	computeValue(): unknown | Promise<unknown>;

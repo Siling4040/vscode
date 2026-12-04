@@ -55,7 +55,6 @@ import { SEND_IN_BACKGROUND_COMMAND_ID } from '../../../sessions/common/sessionC
 import { SESSIONS_SEND_LATER_ENABLED_SETTING } from '../../../sessions/common/sessionConfig.js';
 import { ChatInputCanScheduleContext } from '../../../sessions/common/contextkeys.js';
 import { ChatAutomationsEnabledContext } from '../../common/automations/automationsEnabled.js';
-import { COPILOT_CLI_LOCAL_AH_SCHEME } from '../../browser/copilotCliEventsUri.js';
 
 class MockContextKeyServiceWithRulesMatching extends MockContextKeyService {
 	override contextMatchesRules(rules: ContextKeyExpression): boolean {
@@ -736,7 +735,7 @@ suite('ChatTipService', () => {
 		const tip = TIP_CATALOG.find(tip => tip.id === 'tip.computerUse');
 		assert.ok(tip?.when);
 		const when = tip.when;
-		const sessionType = contextKeyService.createKey<string>(ChatContextKeys.chatSessionType.key, COPILOT_CLI_LOCAL_AH_SCHEME);
+		const sessionType = contextKeyService.createKey<string>(ChatContextKeys.chatSessionType.key, 'agent-host-copilotcli');
 		const availability = contextKeyService.createKey<string>(ChatContextKeys.computerUseAvailability.key, 'off');
 		const aiEnabled = contextKeyService.createKey<boolean>(ChatContextKeys.enabled.key, true);
 		const eligibility: Record<string, boolean> = { off: contextKeyService.contextMatchesRules(when) };
@@ -749,7 +748,7 @@ suite('ChatTipService', () => {
 			sessionType.set(type);
 			eligibility[`session '${type}'`] = contextKeyService.contextMatchesRules(when);
 		}
-		sessionType.set(COPILOT_CLI_LOCAL_AH_SCHEME);
+		sessionType.set('agent-host-copilotcli');
 		aiEnabled.set(false);
 		eligibility['AI features disabled'] = contextKeyService.contextMatchesRules(when);
 
@@ -790,7 +789,7 @@ suite('ChatTipService', () => {
 			instantiationService.stub(ITelemetryService, telemetry);
 			const dismissed = TIP_CATALOG.filter(tip => tip.id === 'tip.computerUse' ? options?.dismissed : tip.id !== options?.keep).map(tip => tip.id);
 			storageService.store('chat.tip.dismissed', JSON.stringify(dismissed), StorageScope.APPLICATION, StorageTarget.MACHINE);
-			contextKeyService.createKey(ChatContextKeys.chatSessionType.key, COPILOT_CLI_LOCAL_AH_SCHEME);
+			contextKeyService.createKey(ChatContextKeys.chatSessionType.key, 'agent-host-copilotcli');
 			contextKeyService.createKey(ChatContextKeys.enabled.key, true);
 			const availability = contextKeyService.createKey<string>(ChatContextKeys.computerUseAvailability.key, options?.availability ?? 'off');
 			const service = createService();

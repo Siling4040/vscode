@@ -10,7 +10,6 @@ import { localize } from '../../../../../../nls.js';
 import { IAgentHostService } from '../../../../../../platform/agentHost/common/agentService.js';
 import { IAgentHostEnablementService } from '../../../../../../platform/agentHost/common/agentHostEnablementService.js';
 import { AgentHostConfigKey } from '../../../../../../platform/agentHost/common/agentHostCustomizationConfig.js';
-import { AgentHostCustomTerminalToolEnabledSettingId, CopilotCliConfigKey } from '../../../../../../platform/agentHost/common/copilotCliConfig.js';
 import { IConfigurationService } from '../../../../../../platform/configuration/common/configuration.js';
 import { IDefaultAccountService } from '../../../../../../platform/defaultAccount/common/defaultAccount.js';
 import { TerminalSettingId } from '../../../../../../platform/terminal/common/terminal.js';
@@ -76,17 +75,6 @@ export class AgentHostTerminalContribution extends Disposable implements IWorkbe
 		};
 		const keys: readonly IForwardedRootConfigKey[] = [
 			...(environmentService.remoteAuthority ? [] : [defaultShellKey]),
-			{
-				key: CopilotCliConfigKey.EnableCustomTerminalTool,
-				computeValue: () => this._configurationService.getValue<boolean>(AgentHostCustomTerminalToolEnabledSettingId) === true,
-				registerTriggers: (store, push) => {
-					store.add(this._configurationService.onDidChangeConfiguration(e => {
-						if (e.affectsConfiguration(AgentHostCustomTerminalToolEnabledSettingId)) {
-							push();
-						}
-					}));
-				},
-			},
 			{
 				key: AgentHostConfigKey.GithubEnterpriseUri,
 				computeValue: async () => {

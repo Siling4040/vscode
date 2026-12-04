@@ -2687,14 +2687,7 @@ export class VoiceSessionController extends Disposable implements IVoiceSessionC
 		// that fixes this.
 		const action = event.clientSide ? undefined : (info ? info.action : 'retry');
 		const choices: IPromptChoice[] = [];
-		if (action === 'signIn') {
-			choices.push({
-				label: localize('voice.signInAction', "Sign in"),
-				// Force reauthorization: an expired or under-scoped token still counts
-				// as signed in, so plain setup can no-op and leave the user stuck.
-				run: () => { void this.commandService.executeCommand('workbench.action.chat.triggerSetupForceSignIn'); },
-			});
-		} else if (action === 'retry') {
+		if (action === 'retry') {
 			choices.push({
 				label: localize('voice.retryAction', "Retry"),
 				run: () => { void this.connect(this._window ?? mainWindow); },

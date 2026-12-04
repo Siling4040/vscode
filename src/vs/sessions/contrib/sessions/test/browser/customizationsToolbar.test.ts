@@ -41,7 +41,6 @@ import { IAICustomizationItemsModel, ItemsModelSection } from '../../../../../wo
 import { CustomizationMigrationCategoryId } from '../../../../../workbench/contrib/chat/browser/aiCustomization/customizationMigrationCategories.js';
 import { getCustomizationMigrationGroupIgnoreKey, storeIgnoredCustomizationMigrationGroupKeys } from '../../../../../workbench/contrib/chat/browser/aiCustomization/customizationMigrationIgnoredGroups.js';
 import { IAgentHostToolSetEnablementService } from '../../../../../workbench/contrib/chat/browser/agentSessions/agentHost/agentHostToolSetEnablementService.js';
-import { getCopilotCliBuiltinToolSet } from '../../../../../workbench/contrib/chat/browser/agentSessions/agentHost/copilotCliBuiltinToolSet.js';
 import { AICustomizationManagementSection, IAICustomizationWorkspaceService } from '../../../../../workbench/contrib/chat/common/aiCustomizationWorkspaceService.js';
 import { ICustomizationHarnessService, IHarnessDescriptor } from '../../../../../workbench/contrib/chat/common/customizationHarnessService.js';
 import { ChatContextKeys } from '../../../../../workbench/contrib/chat/common/actions/chatContextKeys.js';
@@ -73,7 +72,6 @@ import { ChatAgentLocation, ChatConfiguration } from '../../../../../workbench/c
 
 suite('Customizations toolbar', () => {
 	const disposables = ensureNoDisposablesAreLeakedInTestSuite();
-	const copilotCliToolCount = [...getCopilotCliBuiltinToolSet().getTools()].length;
 
 	function telemetryInstantiationService(onActivation: () => void = () => { }) {
 		const instantiationService = workbenchInstantiationService({}, disposables);
@@ -211,7 +209,7 @@ suite('Customizations toolbar', () => {
 			enablementService,
 		)).get();
 
-		assert.strictEqual(count, 1 + copilotCliToolCount);
+		assert.strictEqual(count, 1);
 	});
 
 	test('gates Canvases on desktop and the shared enablement setting', () => {
@@ -480,7 +478,7 @@ suite('Customizations toolbar', () => {
 			},
 		}, {
 			enabledState: {
-				totalCount: 9 + copilotCliToolCount,
+				totalCount: 9,
 				migrationAvailable: true,
 				badge: 'Skills to review.',
 			},

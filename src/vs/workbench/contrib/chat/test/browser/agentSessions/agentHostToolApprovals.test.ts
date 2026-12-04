@@ -14,7 +14,6 @@ import { IPermissionsValue } from '../../../../../../platform/agentHost/common/a
 import { CommandsRegistry, ICommandService } from '../../../../../../platform/commands/common/commands.js';
 import { TestInstantiationService } from '../../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
 import { INotificationService } from '../../../../../../platform/notification/common/notification.js';
-import { CLOUD_SANDBOX_TASK_SCHEME } from '../../../../../../platform/agentHost/common/agentHostSessionType.js';
 import { MANAGE_AGENT_HOST_TOOL_APPROVALS_COMMAND_ID } from '../../../browser/actions/chatActions.js';
 import { IAgentHostCustomizationService, NullAgentHostCustomizationService } from '../../../browser/agentSessions/agentHost/agentHostCustomizationService.js';
 import { manageAgentHostToolApprovals } from '../../../browser/agentSessions/agentHost/agentHostToolApprovals.js';
@@ -247,7 +246,7 @@ suite('AgentHostToolApprovals', () => {
 			override getTool(id: string): IToolData | undefined { return availableTools.get(id); }
 		};
 		for (const mirrorsLocalSettings of [true, false]) {
-			for (const resource of ['agent-host-copilotcli:/session', 'agent-host-claude:/session', 'remote-peer-claude:/opaque-session', `${CLOUD_SANDBOX_TASK_SCHEME}:/session`]) {
+			for (const resource of ['agent-host-copilotcli:/session', 'agent-host-claude:/session', 'remote-peer-claude:/opaque-session']) {
 				manageAgentHostToolApprovals(URI.parse(resource), customizationService, confirmationService, toolsService, mirrorsLocalSettings);
 			}
 		}
@@ -258,8 +257,6 @@ suite('AgentHostToolApprovals', () => {
 		assert.deepStrictEqual(shown, [
 			[fetchTool, terminalTool],
 			[fetchTool, terminalTool],
-			[],
-			[],
 			[],
 			[],
 			[],

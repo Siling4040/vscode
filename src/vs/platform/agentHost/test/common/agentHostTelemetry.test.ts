@@ -12,7 +12,7 @@ suite('AgentHostTelemetry', () => {
 	ensureNoDisposablesAreLeakedInTestSuite();
 
 	test('connection kind validation and client metadata share the bounded vocabulary', () => {
-		const values = ['local', 'direct_websocket', 'dev_tunnel', 'dev_container', 'ssh', 'wsl', 'remote_extension_host', 'web_pub_sub', 'mission_control', 'unknown'];
+		const values = ['local', 'direct_websocket', 'dev_tunnel', 'dev_container', 'ssh', 'wsl', 'remote_extension_host', 'unknown'];
 		assert.deepStrictEqual(values.map(value => ({
 			validated: agentHostClientConnectionKindValidator.validate(value).content,
 			fromMeta: readClientConnectionKind({ 'vscode.clientConnectionKind': value }),
@@ -20,7 +20,7 @@ suite('AgentHostTelemetry', () => {
 	});
 
 	test('unrecognized connection kinds cannot expose environment identities', () => {
-		const values = [undefined, null, '', 'private-host-name', 'https://private-host', {}, 1];
+		const values = [undefined, null, '', 'private-host-name', 'web_pub_sub', 'mission_control', 'https://private-host', {}, 1];
 		assert.deepStrictEqual(values.map(value => ({
 			validated: agentHostClientConnectionKindValidator.validate(value).content,
 			fromMeta: readClientConnectionKind({ 'vscode.clientConnectionKind': value }),
@@ -61,9 +61,5 @@ suite('AgentHostTelemetry', () => {
 			},
 			connectionKind: AgentHostClientConnectionKind.DevContainer,
 		});
-	});
-
-	test('Mission Control connection kind round trips through client metadata', () => {
-		assert.strictEqual(readClientConnectionKind(toAgentHostClientMeta(AgentHostClientConnectionKind.MissionControl, TelemetryLevel.USAGE, undefined, undefined)), AgentHostClientConnectionKind.MissionControl);
 	});
 });

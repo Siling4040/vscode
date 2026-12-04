@@ -9,16 +9,12 @@ import { ILogService } from '../../log/common/log.js';
 import type { IMcpServerConfiguration } from '../../mcp/common/mcpPlatformTypes.js';
 import { ITelemetryService } from '../../telemetry/common/telemetry.js';
 import { type AuthenticateParams, type IAgentHostShutdownOptions, type AgentCanvasDefinitionSnapshot, type AgentProvider, type IAgentCanvasCloseRequest, type IAgentCanvasOpenRequest, type AgentCanvasOpenAnswer, type AgentCanvasOpenResult, IAgentCreateChatRequestOptions, IAgentCreateSessionConfig, type IAgentCustomizationInstallation, type IAgentCustomizationInstallationApplyRequest, type IAgentCustomizationInstallationApplyResult, type IAgentCustomizationInstallationPreparation, type IAgentCustomizationInstallationRequest, type IAgentCustomizationMarketplaceSearchRequest, type IAgentCustomizationMarketplaceSearchResult, type IAgentExtensionInventory, type IAgentManagedPluginRetryEntry } from '../common/agent.js';
-import { IAgentHostInspectInfo, IAgentHostManagedSettingsDiagnostics, IAgentHostManagementService, IAgentHostNetworkDiagnosticsInfo, IAgentHostNetworkFetchResult, IAgentHostProviderSessionActivity, IAgentHostSocketInfo, IAgentService, IConnectionTrackerService, type AgentHostDebugLogsArtifactKind, type IAgentHostDebugLogsArtifact, type IAgentHostDebugLogsChunk, type IMissionControlOptions, type IMissionControlCredentialSealingRequest } from '../common/agentService.js';
-import { sealMissionControlCredential } from './missionControl/missionControlAuthentication.js';
-import { MissionControlEnvironment } from './missionControl/missionControlEnvironment.js';
+import { IAgentHostInspectInfo, IAgentHostManagedSettingsDiagnostics, IAgentHostManagementService, IAgentHostNetworkDiagnosticsInfo, IAgentHostNetworkFetchResult, IAgentHostProviderSessionActivity, IAgentHostSocketInfo, IAgentService, IConnectionTrackerService, type AgentHostDebugLogsArtifactKind, type IAgentHostDebugLogsArtifact, type IAgentHostDebugLogsChunk } from '../common/agentService.js';
 import { ISessionDataService } from '../common/sessionDataService.js';
 import { IAgentHostMacAccessibilityTrustService } from './agentHostMacAccessibilityTrustService.js';
 import { IAgentHostSystemWakeService } from './agentHostSystemWakeService.js';
 import { flushAgentHostTelemetry } from './agentHostTelemetryService.js';
-import { getConnectionDiagnosticError } from '../common/connectionDiagnostics.js';
 import { IAgentHostAuthenticationController } from './agentHostAuthenticationService.js';
-import { CategorizedConnectionError } from '../common/connectionTelemetry.js';
 
 const SHUTDOWN_DRAIN_TIMEOUT_MS = 1000;
 const PROVIDER_SHUTDOWN_TIMEOUT_MS = 1500;
@@ -26,7 +22,6 @@ const SHUTDOWN_FLUSH_TIMEOUT_MS = 2500;
 
 export class AgentHostManagementService implements IAgentHostManagementService {
 	declare readonly _serviceBrand: undefined;
-	private _missionControl: MissionControlEnvironment | undefined;
 
 	private _shutdownPromise: Promise<void> | undefined;
 	private _shuttingDown = false;
@@ -46,37 +41,6 @@ export class AgentHostManagementService implements IAgentHostManagementService {
 
 	setHostExecutionCredentials(credentials: readonly AuthenticateParams[]): Promise<void> {
 		return this._runMutation(async () => this._authenticationController.setHostExecutionCredentials(credentials));
-	}
-
-	setMissionControl(service: MissionControlEnvironment | undefined): void {
-		this._missionControl = service;
-	}
-
-	async configureMissionControl(options: IMissionControlOptions | undefined, withdrawingAccountId?: string): ReturnType<IAgentHostManagementService['configureMissionControl']> {
-		try {
-			if (!this._missionControl) {
-				throw new CategorizedConnectionError('AgentHostUnavailable', 'Mission Control is unavailable in this Agent Host');
-			}
-			await this._missionControl.configure(options, withdrawingAccountId);
-		} catch (error) {
-			this._logService.error('GitHub environment configuration failed', error);
-			return { error: getConnectionDiagnosticError(error) };
-		}
-	}
-
-	sealMissionControlCredential(request: IMissionControlCredentialSealingRequest): Promise<string> {
-		if (!this._missionControl || this._shuttingDown) {
-			throw new Error('Local Mission Control sealing is unavailable');
-		}
-		return sealMissionControlCredential(request);
-	}
-
-	async getMissionControlEnvironmentId(): Promise<string | undefined> {
-		return this._missionControl?.environmentId;
-	}
-
-	async getMissionControlEnvironmentName(): Promise<string | undefined> {
-		return this._missionControl?.environmentName;
 	}
 
 	createSessionWithExtensions(config: IAgentCreateSessionConfig): Promise<URI> {

@@ -16,7 +16,6 @@ const categorizedConnectionErrorCodes = {
 	AgentHostInvalidResponse: 'invalidResponse',
 	AgentHostUnavailable: 'unavailable',
 	AgentHostThrottled: 'throttled',
-	MissionControlOwnerMismatch: 'conflict',
 } as const satisfies Record<string, ConnectionTelemetryErrorCategory>;
 
 export type CategorizedConnectionErrorCode = keyof typeof categorizedConnectionErrorCodes;
@@ -119,10 +118,8 @@ export function getConnectionTelemetryError(error: IConnectionDiagnosticError | 
 		derivedCategory ??= category;
 	}
 	let errorCategory: ConnectionTelemetryErrorCategory = sourceCategory ?? derivedCategory ?? 'unknown';
-	if (errorCategory === 'unknown' && (error.name === 'InitialAuthenticationError' || error.name === 'CloudSandboxAuthenticationRequiredError')) {
+	if (errorCategory === 'unknown' && error.name === 'InitialAuthenticationError') {
 		errorCategory = 'authentication';
-	} else if (errorCategory === 'unknown' && error.name === 'CloudSandboxNetworkError') {
-		errorCategory = 'network';
 	} else if (errorCategory === 'unknown' && errorCode !== undefined) {
 		errorCategory = 'protocol';
 	}

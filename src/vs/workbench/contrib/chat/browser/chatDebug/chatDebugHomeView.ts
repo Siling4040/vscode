@@ -17,7 +17,7 @@ import { defaultButtonStyles } from '../../../../../platform/theme/browser/defau
 import { IChatDebugService } from '../../common/chatDebugService.js';
 import { IChatService } from '../../common/chatService/chatService.js';
 import { AgentHostAgentDebugLogEnabledSettingId, AGENT_DEBUG_LOG_FILE_LOGGING_ENABLED_SETTING } from '../../common/promptSyntax/promptTypes.js';
-import { getChatSessionType, isUntitledChatSession, LocalChatSessionUri } from '../../common/model/chatUri.js';
+import { LocalChatSessionUri } from '../../common/model/chatUri.js';
 import { IChatWidgetService } from '../chat.js';
 import { IAgentSessionsService } from '../agentSessions/agentSessionsService.js';
 import { IPreferencesService } from '../../../../services/preferences/common/preferences.js';
@@ -112,9 +112,7 @@ export class ChatDebugHomeView extends Disposable {
 	}
 
 	private _getFilteredSessionResources(resources: readonly URI[]): URI[] {
-		const cliSessionTypes = new Set(['copilotcli']);
-		return [...resources]
-			.filter(r => !cliSessionTypes.has(getChatSessionType(r)) || !isUntitledChatSession(r));
+		return [...resources];
 	}
 
 	private _renderWithSessions(sessionResources: URI[]): void {
@@ -186,10 +184,6 @@ export class ChatDebugHomeView extends Disposable {
 					sessionTitle = localize('chatDebug.importedSession', "Imported: {0}", importedTitle);
 				} else if (LocalChatSessionUri.isLocalSession(sessionResource)) {
 					sessionTitle = localize('chatDebug.newSession', "New Chat");
-				} else if (getChatSessionType(sessionResource) === 'copilotcli') {
-					const pathId = sessionResource.path.replace(/^\//, '').split('-')[0];
-					const shortId = pathId || sessionResource.authority || sessionResource.toString();
-					sessionTitle = localize('chatDebug.copilotCliSessionWithId', "Copilot CLI: {0}", shortId);
 				} else {
 					sessionTitle = localize('chatDebug.newSession', "New Chat");
 				}

@@ -212,10 +212,7 @@
             "included": true,
             "agentHost": {
                 "status": "notApplicable"
-            },
-            "referencedSettings": [
-                "github.copilot.chat.claudeAgent.enabled"
-            ]
+            }
         },
         {
             "key": "chat.agentHost.codexAgent.enabled",
@@ -233,24 +230,6 @@
             "included": true,
             "agentHost": {
                 "status": "notApplicable"
-            }
-        },
-        {
-            "key": "chat.agentHost.customTerminalTool.enabled",
-            "name": "ChatAgentHostCustomTerminalTool",
-            "category": "InteractiveSession",
-            "minimumVersion": "1.137",
-            "localization": {
-                "description": {
-                    "key": "chat.agentHost.customTerminalTool.enabled.policy",
-                    "value": "Enable the Agent Host custom terminal tool override for Copilot SDK sessions."
-                }
-            },
-            "type": "boolean",
-            "default": false,
-            "included": true,
-            "agentHost": {
-                "status": "enforced"
             }
         },
         {
@@ -287,10 +266,7 @@
             "included": true,
             "agentHost": {
                 "status": "enforced"
-            },
-            "referencedSettings": [
-                "github.copilot.chat.otel.captureContent"
-            ]
+            }
         },
         {
             "key": "chat.agentHost.otel.captureIdentity",
@@ -308,10 +284,7 @@
             "included": false,
             "agentHost": {
                 "status": "partial"
-            },
-            "referencedSettings": [
-                "github.copilot.chat.otel.captureIdentity"
-            ]
+            }
         },
         {
             "key": "chat.agentHost.otel.enabled",
@@ -329,10 +302,7 @@
             "included": true,
             "agentHost": {
                 "status": "enforced"
-            },
-            "referencedSettings": [
-                "github.copilot.chat.otel.enabled"
-            ]
+            }
         },
         {
             "key": "chat.agentHost.otel.exporterType",
@@ -374,10 +344,7 @@
             "included": true,
             "agentHost": {
                 "status": "partial"
-            },
-            "referencedSettings": [
-                "github.copilot.chat.otel.exporterType"
-            ]
+            }
         },
         {
             "key": "chat.agentHost.otel.headers",
@@ -395,10 +362,7 @@
             "included": false,
             "agentHost": {
                 "status": "partial"
-            },
-            "referencedSettings": [
-                "github.copilot.chat.otel.headers"
-            ]
+            }
         },
         {
             "key": "chat.agentHost.otel.otlpEndpoint",
@@ -416,10 +380,7 @@
             "included": true,
             "agentHost": {
                 "status": "enforced"
-            },
-            "referencedSettings": [
-                "github.copilot.chat.otel.otlpEndpoint"
-            ]
+            }
         },
         {
             "key": "chat.agentHost.otel.otlpProtocol",
@@ -437,10 +398,7 @@
             "included": false,
             "agentHost": {
                 "status": "enforced"
-            },
-            "referencedSettings": [
-                "github.copilot.chat.otel.protocol"
-            ]
+            }
         },
         {
             "key": "chat.agentHost.otel.outfile",
@@ -458,10 +416,7 @@
             "included": true,
             "agentHost": {
                 "status": "enforced"
-            },
-            "referencedSettings": [
-                "github.copilot.chat.otel.outfile"
-            ]
+            }
         },
         {
             "key": "chat.agentHost.otel.resourceAttributes",
@@ -479,10 +434,7 @@
             "included": false,
             "agentHost": {
                 "status": "enforced"
-            },
-            "referencedSettings": [
-                "github.copilot.chat.otel.resourceAttributes"
-            ]
+            }
         },
         {
             "key": "chat.agentHost.otel.serviceName",
@@ -500,10 +452,7 @@
             "included": false,
             "agentHost": {
                 "status": "enforced"
-            },
-            "referencedSettings": [
-                "github.copilot.chat.otel.serviceName"
-            ]
+            }
         },
         {
             "key": "chat.approvedAccountOrganizations",
@@ -532,42 +481,6 @@
                 "description": {
                     "key": "chat.canvases.enabled.policy",
                     "value": "Controls whether Copilot sessions can use Canvases to present interactive content."
-                }
-            },
-            "type": "boolean",
-            "default": true,
-            "included": true,
-            "agentHost": {
-                "status": "enforced"
-            }
-        },
-        {
-            "key": "chat.copilotCliCommand.enabled",
-            "name": "CopilotCliCommand",
-            "category": "InteractiveSession",
-            "minimumVersion": "1.143",
-            "localization": {
-                "description": {
-                    "key": "chat.copilotCliCommand.enabled.policy",
-                    "value": "Controls whether VS Code provides the copilot command for GitHub Copilot CLI. When disabled, VS Code setup on Windows and the Linux DEB and RPM packages don't add the command to PATH and remove the entry they added, VS Code doesn't install GitHub Copilot CLI, and integrated terminals don't include the command. A GitHub Copilot CLI that was installed separately isn't affected."
-                }
-            },
-            "type": "boolean",
-            "default": true,
-            "included": true,
-            "agentHost": {
-                "status": "enforced"
-            }
-        },
-        {
-            "key": "chat.customizations.copilotConnectors.enabled",
-            "name": "ChatCopilotConnectors",
-            "category": "InteractiveSession",
-            "minimumVersion": "1.144",
-            "localization": {
-                "description": {
-                    "key": "chat.customizations.copilotConnectors.enabled",
-                    "value": "Enables Copilot connectors in the unified marketplace and exposes connected connector MCP servers in Chat Customizations and Copilot agent sessions."
                 }
             },
             "type": "boolean",
@@ -647,24 +560,6 @@
             },
             "type": "string",
             "default": "",
-            "included": true,
-            "agentHost": {
-                "status": "enforced"
-            }
-        },
-        {
-            "key": "chat.editor.preferCopilotHarness",
-            "name": "ChatEditorPreferCopilotHarness",
-            "category": "InteractiveSession",
-            "minimumVersion": "1.134",
-            "localization": {
-                "description": {
-                    "key": "chat.editor.preferCopilotHarness.policy",
-                    "value": "Configure whether VS Code uses the Agent Host Copilot SDK instead of the local harness for new editor chat sessions."
-                }
-            },
-            "type": "boolean",
-            "default": true,
             "included": true,
             "agentHost": {
                 "status": "enforced"
@@ -873,24 +768,6 @@
             "included": false,
             "agentHost": {
                 "status": "partial"
-            }
-        },
-        {
-            "key": "chat.sessionSync.enabled",
-            "name": "CopilotSessionSync",
-            "category": "InteractiveSession",
-            "minimumVersion": "1.121",
-            "localization": {
-                "description": {
-                    "key": "chat.sessionSync.enabled.policy",
-                    "value": "Enable session sync to GitHub.com for cross-device Copilot session history. When disabled by organization policy, session data is kept local only."
-                }
-            },
-            "type": "boolean",
-            "default": false,
-            "included": true,
-            "agentHost": {
-                "status": "enforced"
             }
         },
         {
@@ -1167,60 +1044,6 @@
             "included": false,
             "agentHost": {
                 "status": "enforced"
-            }
-        },
-        {
-            "key": "github.copilot.chat.reviewAgent.enabled",
-            "name": "CopilotReviewAgent",
-            "category": "InteractiveSession",
-            "minimumVersion": "1.104",
-            "localization": {
-                "description": {
-                    "key": "github.copilot.chat.reviewAgent.enabled",
-                    "value": "Enables the code review agent."
-                }
-            },
-            "type": "boolean",
-            "default": true,
-            "included": true,
-            "agentHost": {
-                "status": "notApplicable"
-            }
-        },
-        {
-            "key": "github.copilot.chat.reviewSelection.enabled",
-            "name": "CopilotReviewSelection",
-            "category": "InteractiveSession",
-            "minimumVersion": "1.104",
-            "localization": {
-                "description": {
-                    "key": "github.copilot.chat.reviewSelection.enabled",
-                    "value": "Enables code review on current selection."
-                }
-            },
-            "type": "boolean",
-            "default": true,
-            "included": true,
-            "agentHost": {
-                "status": "notApplicable"
-            }
-        },
-        {
-            "key": "github.copilot.nextEditSuggestions.enabled",
-            "name": "CopilotNextEditSuggestions",
-            "category": "InteractiveSession",
-            "minimumVersion": "1.99",
-            "localization": {
-                "description": {
-                    "key": "github.copilot.nextEditSuggestions.enabled",
-                    "value": "Whether to enable next edit suggestions (NES). NES can propose a next edit based on your recent changes."
-                }
-            },
-            "type": "boolean",
-            "default": true,
-            "included": true,
-            "agentHost": {
-                "status": "notApplicable"
             }
         },
         {

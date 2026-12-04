@@ -10,7 +10,6 @@ import { GUIDED_TRYOUT_PRESENTATION_KIND, SPOTLIGHT_PRESENTATION_KIND } from '..
 import { IOnboardingTryout, registerOnboardingTryout } from '../../../onboarding/common/onboardingTryout.js';
 import { IGuidedTryoutPayload } from '../../../onboarding/common/onboardingTryoutActions.js';
 import { ChatContextKeys } from '../../common/actions/chatContextKeys.js';
-import { CHAT_SETUP_ACTION_ID } from '../actions/chatActions.js';
 import { ChatOnboardingTarget, MODEL_PICKER_TRYOUT_ID } from '../../common/onboarding/modelPickerTryout.js';
 import { NEW_SESSION_PICKER_TRYOUT_PRESENTATION_KIND } from '../../common/onboarding/newSessionPickerTryout.js';
 
@@ -23,10 +22,6 @@ export function createModelPickerTryout(): IOnboardingTryout<IGuidedTryoutPayloa
 		targetWindow: 'agents',
 		when: ChatContextKeys.enabled,
 		unavailableMessage: localize('chat.tryout.modelPicker.unavailable', "The Agents draft opened, but its model picker is unavailable. Set up Chat or a model provider, then use Models in Chat or Agents to compare options and billing."),
-		setup: {
-			label: localize('chat.tryout.modelPicker.setup', "Set Up Chat"),
-			command: { id: CHAT_SETUP_ACTION_ID },
-		},
 		presentation: {
 			kind: GUIDED_TRYOUT_PRESENTATION_KIND,
 			payload: {

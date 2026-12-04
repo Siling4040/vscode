@@ -11,7 +11,6 @@ import { IReference, MutableDisposable, ReferenceCollection } from '../../../../
 import { constObservable } from '../../../../../../base/common/observable.js';
 import { mockObject, upcastPartial } from '../../../../../../base/test/common/mock.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../../base/test/common/utils.js';
-import { IAgentHostConnectionsService } from '../../../../../../platform/agentHost/common/agentHostConnectionsService.js';
 import { IAgentHostEnablementService } from '../../../../../../platform/agentHost/common/agentHostEnablementService.js';
 import { CommandsRegistry } from '../../../../../../platform/commands/common/commands.js';
 import { IConfigurationService } from '../../../../../../platform/configuration/common/configuration.js';
@@ -21,7 +20,6 @@ import { ILayoutService } from '../../../../../../platform/layout/browser/layout
 import { NullLogService } from '../../../../../../platform/log/common/log.js';
 import { IProgressService } from '../../../../../../platform/progress/common/progress.js';
 import { IStorageService } from '../../../../../../platform/storage/common/storage.js';
-import { NullTelemetryService } from '../../../../../../platform/telemetry/common/telemetryUtils.js';
 import { IWorkspaceContextService } from '../../../../../../platform/workspace/common/workspace.js';
 import { IEditorGroup, IEditorGroupsService } from '../../../../../services/editor/common/editorGroupsService.js';
 import { ACTIVE_GROUP, AUX_WINDOW_GROUP, IEditorService } from '../../../../../services/editor/common/editorService.js';
@@ -116,9 +114,6 @@ suite('Chat move actions', () => {
 				new NullLogService(),
 				upcastPartial<IWorkspaceContextService>({}),
 				upcastPartial<IAgentHostEnablementService>({}),
-				upcastPartial<IAgentHostConnectionsService>({}),
-				NullTelemetryService,
-				upcastPartial<IProgressService>({}),
 				new NullManagedSettingsService(),
 				{ _serviceBrand: undefined, gateInfo: { state: AccountPolicyGateState.Inactive }, onDidChangeGateInfo: Event.None, whenInitialized: async () => { } },
 				upcastPartial<ILocalChatAvailabilityService>({ hidden: constObservable(false) }),

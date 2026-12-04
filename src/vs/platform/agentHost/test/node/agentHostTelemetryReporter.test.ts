@@ -83,7 +83,7 @@ suite('AgentHostTelemetryReporter', () => {
 
 	const session = 'agent-session://copilot/abc';
 	const chat = buildDefaultChatUri(session);
-	const tools: ToolDefinition[] = [{ name: 'grep' }, { name: 'edit' }];
+	const tools: ToolDefinition[] = [{ name: 'Grep' }, { name: 'Edit' }];
 	const userMessage: Message = { text: 'hello', origin: { kind: MessageKind.User } };
 
 	for (const enabled of [false, true]) {
@@ -618,13 +618,13 @@ suite('AgentHostTelemetryReporter', () => {
 			provider: 'copilot', session, owner: session, chat, turnId: 'a1b2c3d4-0000-4000-8000-000000000000', clientType: AgentHostClientType.EditorWindow, model: 'gpt-x', responseType: 'success',
 			clientContext: { ...createUnknownAgentHostClientTelemetryContext(AgentHostClientType.EditorWindow), machineId: 'client-machine-id', devDeviceId: 'client-dev-device-id' },
 			telemetryContext: { copilotSku: 'sku-a', copilotTrackingId: 'analytics-a' },
-			toolCounts: {}, availableTools: ['grep', 'edit'],
+			toolCounts: {}, availableTools: ['Grep', 'Edit'],
 			turnIndex: 2, turnDuration: 1200, messageCharLen: 11,
 			numRequests: 1, totalToolCalls: 0, parallelToolCallRounds: 0, parallelToolCallsTotal: 0,
 		}); // emitted: tools available, even though no tool calls were made
 		await reporter.toolCallDetails({
 			provider: 'copilot', session, owner: session, chat, turnId: 'a1b2c3d4-0000-4000-8000-000000000000', clientType: AgentHostClientType.AgentsWindow, model: 'gpt-x', responseType: 'cancelled',
-			toolCounts: { grep: 2, edit: 1 }, availableTools: ['grep', 'edit'],
+			toolCounts: { Grep: 2, Edit: 1 }, availableTools: ['Grep', 'Edit'],
 			turnIndex: 3, turnDuration: 2400, messageCharLen: undefined,
 			numRequests: 2, totalToolCalls: 3, parallelToolCallRounds: 1, parallelToolCallsTotal: 2,
 		}); // emitted
@@ -665,7 +665,7 @@ suite('AgentHostTelemetryReporter', () => {
 				conversationId: AgentSession.id(session),
 				requestId: 'a1b2c3d4-0000-4000-8000-000000000000',
 				responseType: 'cancelled',
-				toolCounts: JSON.stringify({ grep: 2, edit: 1 }),
+				toolCounts: JSON.stringify({ Grep: 2, Edit: 1 }),
 				model: 'gpt-x',
 				numRequests: 2,
 				turnIndex: 3,
@@ -691,7 +691,7 @@ suite('AgentHostTelemetryReporter', () => {
 				responseType: 'success',
 				model: 'gpt-x',
 				toolCounts: JSON.stringify({}),
-				availableTools: JSON.stringify(['grep', 'edit']),
+				availableTools: JSON.stringify(['Grep', 'Edit']),
 			},
 		}, {
 			eventName: 'toolCallDetailsExternal',
@@ -703,71 +703,13 @@ suite('AgentHostTelemetryReporter', () => {
 				initiatorClientType: 'agents_window',
 				responseType: 'cancelled',
 				model: 'gpt-x',
-				toolCounts: JSON.stringify({ grep: 2, edit: 1 }),
-				availableTools: JSON.stringify(['grep', 'edit']),
+				toolCounts: JSON.stringify({ Grep: 2, Edit: 1 }),
+				availableTools: JSON.stringify(['Grep', 'Edit']),
 			},
 		}]);
 		assert.strictEqual(service.internalEvents.length, 2);
 		assert.strictEqual(service.internalEvents[0].eventName, 'toolCallDetailsInternal');
 		assert.strictEqual(service.internalEvents[1].eventName, 'toolCallDetailsInternal');
-	});
-
-	test('MCP routing proxy names are normalized in tool telemetry', async () => {
-		const service = new TestRestrictedTelemetryService();
-		const reporter = new AgentHostTelemetryReporter(service);
-		const toolId = 'mcp_route_private_server_configuration_hash';
-		reporter.toolInvoked({
-			provider: 'copilot', session, owner: session, turnId: 'turn', toolId, toolSourceKind: 'agentHost',
-			mcpSourceKind: undefined, toolCallId: 'call', result: 'error', resultSizeInCharacters: 0,
-			model: undefined, modelTelemetryKind: undefined, errorCode: 'failure',
-		});
-		reporter.toolApproval({
-			provider: 'copilot', session, owner: session, turnId: 'turn', toolId, toolSourceKind: 'agentHost',
-			confirmKind: 'userAction', confirmationNotNeededReason: undefined, requestUnsandboxedExecution: undefined,
-		});
-		const stalled = {
-			provider: 'copilot', session, owner: session, toolId, toolCallId: 'call',
-			toolSourceKind: 'agentHost', blockerKind: SessionInputRequestKind.ToolConfirmation, executorClientConnectionState: undefined,
-		} as const;
-		reporter.toolCallStalled({ ...stalled, stalledTimeMs: 1 });
-		reporter.stalledToolCallCompleted({ ...stalled, result: 'error', totalTimeMs: 2, timeAfterStallMs: 1 });
-		reporter.turnHung({
-			provider: 'copilot', session, owner: session, turnId: 'turn', messageOriginKind: undefined,
-			hangReason: 'stalledAfterProgress', hadAnyProgress: true, lastActivityKind: ActionType.ChatToolCallStart,
-			currentStage: 'provider', providerDiagnosticState: 'unsupported', providerDiagnosticSnapshot: undefined,
-			initiatorClientConnectionState: 'unknown', blockedOn: undefined, toolId, toolSourceKind: 'agentHost',
-			inFlightToolCallCount: 1, quietTimeMs: 1, turnElapsedMs: 2, model: undefined, modelTelemetryKind: undefined,
-			modelSelectionKind: 'default', permissionLevel: undefined,
-		});
-		await reporter.toolCallDetails({
-			provider: 'copilot', session, owner: session, chat, turnId: 'turn', clientType: AgentHostClientType.Unknown,
-			model: undefined, responseType: 'success',
-			toolCounts: { grep: 1, [toolId]: 2, mcp_route_another_private_hash: 3, 'private-server-lookup': 4 },
-			availableTools: ['grep', toolId, 'mcp_route_another_private_hash'],
-			numRequests: 1, turnIndex: 0, turnDuration: 2, messageCharLen: undefined,
-			totalToolCalls: 10, parallelToolCallRounds: 0, parallelToolCallsTotal: 0,
-		});
-		assert.deepStrictEqual({
-			toolIds: service.standardEvents.filter(event => event.data?.toolId !== undefined).map(event => ({
-				eventName: event.eventName, toolId: event.data?.toolId,
-			})),
-			standardCounts: JSON.parse(service.standardEvents.find(event => event.eventName === 'toolCallDetails')!.data!.toolCounts as string),
-			restrictedCounts: JSON.parse(service.enhancedEvents[0].properties!.toolCounts!),
-			restrictedTools: JSON.parse(service.enhancedEvents[0].properties!.availableTools!),
-		}, {
-			toolIds: [
-				{ eventName: 'languageModelToolInvoked', toolId: 'mcp_route_redacted' },
-				{ eventName: 'agentHost.toolInvoked', toolId: 'mcp_route_redacted' },
-				{ eventName: 'chat.toolApproval', toolId: 'mcp_route_redacted' },
-				{ eventName: 'agentHost.toolCallStalled', toolId: 'mcp_route_redacted' },
-				{ eventName: 'agentHost.stalledToolCallCompleted', toolId: 'mcp_route_redacted' },
-				{ eventName: 'agentHost.turnHung', toolId: 'mcp_route_redacted' },
-			],
-			// Custom names are hashed in the standard aggregate; the restricted copy only redacts routing proxies.
-			standardCounts: { grep: 1, mcp_route_redacted: 5, [`sha256:${createHash('sha256').update('private-server-lookup').digest('hex')}`]: 4 },
-			restrictedCounts: { grep: 1, mcp_route_redacted: 5, 'private-server-lookup': 4 },
-			restrictedTools: ['grep', 'mcp_route_redacted', 'mcp_route_redacted'],
-		});
 	});
 
 	test('compatibility telemetry separates chats without changing conversationId', async () => {
@@ -786,7 +728,7 @@ suite('AgentHostTelemetryReporter', () => {
 			await reporter.modelMessageText(session, chat, clientType, 'response', 0, 'request');
 			await reporter.toolCallDetails({
 				provider: 'copilotcli', session, owner: session, chat, turnId: 'turn', clientType,
-				model: undefined, responseType: 'success', toolCounts: {}, availableTools: ['grep'],
+				model: undefined, responseType: 'success', toolCounts: {}, availableTools: ['Grep'],
 				numRequests: 1, turnIndex: 0, turnDuration: 1, messageCharLen: 5,
 				totalToolCalls: 0, parallelToolCallRounds: 0, parallelToolCallsTotal: 0,
 			});
@@ -829,7 +771,7 @@ suite('AgentHostTelemetryReporter', () => {
 
 		reporter.toolApproval({
 			provider: 'copilot', session, owner: session, turnId: 'turn-1',
-			toolId: 'grep', toolSourceKind: 'internal',
+			toolId: 'Grep', toolSourceKind: 'internal',
 			confirmKind: 'confirmationNotNeeded',
 			confirmationNotNeededReason: 'auto-approve-all',
 			requestUnsandboxedExecution: undefined,
@@ -838,7 +780,7 @@ suite('AgentHostTelemetryReporter', () => {
 			provider: 'copilot', session, owner: session, turnId: 'turn-2',
 			clientContext: { ...createUnknownAgentHostClientTelemetryContext(AgentHostClientType.EditorWindow), machineId: 'client-machine-id', devDeviceId: 'client-dev-device-id' },
 			telemetryContext: { copilotSku: 'sku-a', copilotTrackingId: 'analytics-a' },
-			toolId: 'bash', toolSourceKind: 'internal',
+			toolId: 'Bash', toolSourceKind: 'internal',
 			confirmKind: 'userAction',
 			decisionSource: 'human_response',
 			permissionResult: 'approved',
@@ -863,7 +805,7 @@ suite('AgentHostTelemetryReporter', () => {
 				isSubagentSession: false,
 				chatSessionId: AgentSession.id(session),
 				requestId: 'turn-1',
-				toolId: 'grep',
+				toolId: 'Grep',
 				toolExtensionId: undefined,
 				toolSourceKind: 'internal',
 				confirmKind: 'confirmationNotNeeded',
@@ -888,7 +830,7 @@ suite('AgentHostTelemetryReporter', () => {
 				isSubagentSession: false,
 				chatSessionId: AgentSession.id(session),
 				requestId: 'turn-2',
-				toolId: 'bash',
+				toolId: 'Bash',
 				toolExtensionId: undefined,
 				toolSourceKind: 'internal',
 				confirmKind: 'userAction',
@@ -931,7 +873,7 @@ suite('AgentHostTelemetryReporter', () => {
 		const service = new TestRestrictedTelemetryService();
 		const reporter = new AgentHostTelemetryReporter(service);
 		const hashed = (toolId: string) => `sha256:${createHash('sha256').update(toolId).digest('hex')}`;
-		const definedNames = ['bash', 'run_program', 'check_model_router', 'extensions_manage', 'Read', 'EnterPlanMode', 'shell', 'codex.spawnAgent', 'codex.listAgents', 'list_sessions', 'list_models', 'move_session', 'add_artifact', 'mcp__host__list_sessions'];
+		const definedNames = ['Bash', 'Read', 'EnterPlanMode', 'shell', 'codex.spawnAgent', 'codex.listAgents', 'list_sessions', 'list_models', 'move_session', 'add_artifact', 'mcp__host__list_sessions'];
 		const clientNames = ['listAutomations', 'configureAutomation', 'readSessionsList', 'organizeSessionsList', 'createModelComparison', 'readAttemptComparison', 'openBrowserPage', 'runPlaywrightCode', 'runInTerminal'];
 		const cases = [
 			...definedNames.map(toolId => ({ toolId, toolSourceKind: 'agentHost', expected: toolId })),
@@ -939,7 +881,7 @@ suite('AgentHostTelemetryReporter', () => {
 			// VS Code tool names are only trusted on calls a client actually contributed.
 			...clientNames.map(toolId => ({ toolId, toolSourceKind: 'agentHost', expected: hashed(toolId) })),
 			// A tool the session does not offer is model output even when it matches a defined name.
-			{ toolId: 'bash', toolSourceKind: 'unknown', expected: hashed('bash') },
+			{ toolId: 'Bash', toolSourceKind: 'unknown', expected: hashed('Bash') },
 			{ toolId: 'listAutomations', toolSourceKind: 'unknown', expected: hashed('listAutomations') },
 			...['mcp', 'client', 'agentHost', 'unknown'].flatMap(toolSourceKind =>
 				['private-server-lookup', 'mcp__private__Read', 'mcp__private__list_sessions', 'spawnAgent', 'bash-private', 'invented_tool', 'a'.repeat(64)].map(toolId => ({
@@ -1008,7 +950,7 @@ suite('AgentHostTelemetryReporter', () => {
 		}
 		await reporter.toolCallDetails({
 			provider: 'copilotcli', session, owner: session, chat, turnId: 'turn', clientType: AgentHostClientType.Unknown,
-			model: undefined, responseType: 'success', toolCounts: { listAutomations: 1, 'private-extension-tool': 2, grep: 3, 'computer-use-click': 4, 'private-mcp-tool': 5 },
+			model: undefined, responseType: 'success', toolCounts: { listAutomations: 1, 'private-extension-tool': 2, Grep: 3, 'computer-use-click': 4, 'private-mcp-tool': 5 },
 			bundledMcpToolNames: ['computer-use-click'],
 			availableTools: ['listAutomations', 'private-extension-tool'],
 			numRequests: 1, turnIndex: 0, turnDuration: 1, messageCharLen: undefined,
@@ -1021,7 +963,7 @@ suite('AgentHostTelemetryReporter', () => {
 			emitsMcpSourceKindOnNewEvents: events.some(event => event.eventName !== 'languageModelToolInvoked' && event.eventName !== 'agentHost.toolInvoked' && event.data?.mcpSourceKind !== undefined),
 		}, {
 			toolIds: sources.flatMap(source => Array(6).fill(source === 'builtin' ? 'computer-use-click' : hashed('computer-use-click'))),
-			toolCounts: { listAutomations: 1, [hashed('private-extension-tool')]: 2, grep: 3, 'computer-use-click': 4, [hashed('private-mcp-tool')]: 5 },
+			toolCounts: { listAutomations: 1, [hashed('private-extension-tool')]: 2, Grep: 3, 'computer-use-click': 4, [hashed('private-mcp-tool')]: 5 },
 			emitsMcpSourceKindOnNewEvents: false,
 		});
 	});

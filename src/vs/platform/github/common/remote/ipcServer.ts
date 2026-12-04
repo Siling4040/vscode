@@ -37,7 +37,6 @@ export function registerGitHubChannel(server: IPCServer<string>, service: IGitHu
 class GitHubChannel extends Disposable implements IServerChannel<string> {
 	private readonly clients = this._register(new DisposableMap<string, IReference<ApiRequestProviders>>());
 	private readonly pendingAcquisitions = this._register(new DisposableMap<string, DisposableStore>());
-	private readonly pendingRequests = this._register(new DisposableMap<string, DisposableStore>());
 	private readonly credentials = this._register(new MutableDisposable<RemoteGitHubCredentialProvider>());
 	private readonly credentialScope = this._register(new MutableDisposable<IGitHubRequestProviderScope>());
 
@@ -56,11 +55,6 @@ class GitHubChannel extends Disposable implements IServerChannel<string> {
 			throw new GitHubRequestError('GitHub connection was disposed', 'unknown');
 		}
 		switch (command) {
-			case 'cancelRequest': {
-				const { clientId, requestId } = parseCancellation(arg);
-				this.pendingRequests.deleteAndDispose(`${clientId}\0${requestId}`);
-				return undefined as T;
-			}
 			case 'acquireAnonymousClient': {
 				const { clientId } = parseClientRequest(arg);
 				this.checkAvailableClientId(clientId);
@@ -122,7 +116,6 @@ class GitHubChannel extends Disposable implements IServerChannel<string> {
 
 	private async request(arg: unknown, cancellationToken: CancellationToken): Promise<ApiResponseMessage> {
 		const lifetime = new DisposableStore();
-		let pendingKey: string | undefined;
 		try {
 			const [metadata, bodyText] = parseApiRequest(arg);
 			const client = this.clients.get(metadata.clientId);
@@ -137,23 +130,12 @@ class GitHubChannel extends Disposable implements IServerChannel<string> {
 				throw new GitHubRequestError('The requested API endpoint is not configured for this client', 'validation');
 			}
 			const requestToken = cancelOnDispose(lifetime);
-			if (metadata.requestId) {
-				pendingKey = `${metadata.clientId}\0${metadata.requestId}`;
-				if (this.pendingRequests.has(pendingKey)) {
-					pendingKey = undefined;
-					throw new GitHubRequestError('GitHub request is already in progress', 'validation');
-				}
-				this.pendingRequests.set(pendingKey, lifetime);
-			}
 			const combinedToken = CancellationToken.any([cancellationToken, requestToken], lifetime);
 			const response = await provider.requestText(metadata.request, combinedToken, bodyText);
 			return [{ type: 'success', status: response.status, ...(response.metadata ? { metadata: response.metadata } : {}) }, response.data];
 		} catch (error) {
 			return serializeGitHubError(error);
 		} finally {
-			if (pendingKey && this.pendingRequests.get(pendingKey) === lifetime) {
-				this.pendingRequests.deleteAndDispose(pendingKey);
-			}
 			lifetime.dispose();
 		}
 	}
@@ -172,7 +154,6 @@ class GitHubChannel extends Disposable implements IServerChannel<string> {
 }
 
 const parseClientRequest = parse.object<ClientRequest>({ clientId: parse.nonEmptyString });
-const parseCancellation = parse.object({ clientId: parse.nonEmptyString, requestId: parse.nonEmptyString });
 
 const parseAcquireClientRequest = parse.object<AcquireClientRequest>({
 	clientId: parse.nonEmptyString,

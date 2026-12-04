@@ -21,7 +21,6 @@ import { IDefaultAccountService } from '../../../../../../platform/defaultAccoun
 import type { IDefaultAccount } from '../../../../../../base/common/defaultAccount.js';
 import { gitHubCopilotResource, gitHubRepoResource } from '../../../../../../platform/agentHost/common/githubEndpoints.js';
 import { deriveGitHubEndpoints } from '../../../../../../platform/github/common/githubEndpoints.js';
-import { ICommandService } from '../../../../../../platform/commands/common/commands.js';
 import { IConfigurationService } from '../../../../../../platform/configuration/common/configuration.js';
 import { TestConfigurationService } from '../../../../../../platform/configuration/test/common/testConfigurationService.js';
 import { CustomizationMarketplaceConfiguration } from '../../../../../../platform/customizationMarketplace/common/customizationMarketplaceSources.js';
@@ -39,8 +38,7 @@ import { IAuthenticationMcpService } from '../../../../../services/authenticatio
 import { IAuthenticationMcpUsageService } from '../../../../../services/authentication/browser/authenticationMcpUsageService.js';
 import { IAuthenticationService, type AuthenticationSession, type IAuthenticationProvider, type IAuthenticationProviderSessionOptions } from '../../../../../services/authentication/common/authentication.js';
 import { IDynamicAuthenticationProviderStorageService } from '../../../../../services/authentication/common/dynamicAuthenticationProviderStorage.js';
-import { CHAT_SETUP_ACTION_ID } from '../../../browser/actions/chatActions.js';
-import { AgentHostAuthenticationRecovery, authenticateCopilotConnectorCredential, autoAuthenticateMcpServer, authenticateProtectedResources, resolveAuthenticationInteractively, resolveProtectedResourceAuthentication, resolveSessionForResource, AgentHostAuthTokenCache, agentHostMcpServerId, resolveMcpServerAuthentication, modelRequiresAgentAuthentication, revokeAuthenticationForRemovedSessions, selectAuthenticationSession, type AuthenticationSessionSelection, type IAgentHostAuthenticationOptions, type IAgentHostAuthenticateRequest, AgentHostInteractiveAuthentication } from '../../../browser/agentSessions/agentHost/agentHostAuth.js';
+import { AgentHostAuthenticationRecovery, autoAuthenticateMcpServer, authenticateProtectedResources, resolveAuthenticationInteractively, resolveProtectedResourceAuthentication, resolveSessionForResource, AgentHostAuthTokenCache, agentHostMcpServerId, resolveMcpServerAuthentication, modelRequiresAgentAuthentication, revokeAuthenticationForRemovedSessions, selectAuthenticationSession, type AuthenticationSessionSelection, type IAgentHostAuthenticationOptions, type IAgentHostAuthenticateRequest, AgentHostInteractiveAuthentication } from '../../../browser/agentSessions/agentHost/agentHostAuth.js';
 import { createAgentModelByokMeta } from '../../../../../../platform/agentHost/common/agentModelByokMeta.js';
 
 const mcpAuthenticationTarget: McpServerAuthenticateTarget = {
@@ -49,15 +47,28 @@ const mcpAuthenticationTarget: McpServerAuthenticateTarget = {
 	customizationId: 'urn:example:mcp:account-a',
 };
 
-class TestCommandService extends mock<ICommandService>() {
-	readonly calls: { commandId: string; args: unknown[] }[] = [];
-	result: unknown = { success: true, dialogSkipped: false };
-	onExecute: (() => void | Promise<void>) | undefined;
+class TestDefaultAccountService extends mock<IDefaultAccountService>() {
+	override readonly currentDefaultAccount = null;
+	readonly calls: (readonly string[] | undefined)[] = [];
+	providerId = 'provider-1';
+	cancelSignIn = false;
+	signInError: Error | undefined;
+	onSignIn: (() => void | Promise<void>) | undefined;
 
-	override async executeCommand<R = unknown>(commandId: string, ...args: unknown[]): Promise<R | undefined> {
-		this.calls.push({ commandId, args });
-		await this.onExecute?.();
-		return this.result as R;
+	override getDefaultAccountAuthenticationProvider() {
+		return { id: this.providerId, name: 'Sign-In Provider', enterprise: false };
+	}
+
+	override async signIn(options?: Parameters<IDefaultAccountService['signIn']>[0]): Promise<IDefaultAccount | null> {
+		this.calls.push(options?.additionalScopes);
+		await this.onSignIn?.();
+		if (this.signInError) {
+			throw this.signInError;
+		}
+		return this.cancelSignIn ? null : {
+			authenticationProvider: this.getDefaultAccountAuthenticationProvider(),
+			accountName: 'Account', sessionId: 'session', enterprise: false,
+		};
 	}
 }
 
@@ -77,17 +88,14 @@ class TestAuthTelemetryService extends mock<ITelemetryService>() {
 	}
 }
 
-function createAuthInstantiationService(disposables: Pick<DisposableStore, 'add'>, authenticationService: IAuthenticationService, commandService = new TestCommandService(), signInProviderId = 'provider-1'): TestInstantiationService {
+function createAuthInstantiationService(disposables: Pick<DisposableStore, 'add'>, authenticationService: IAuthenticationService, signInService = new TestDefaultAccountService(), signInProviderId = 'provider-1'): TestInstantiationService {
 	const instantiationService = disposables.add(new TestInstantiationService());
 	instantiationService.stub(IAuthenticationService, authenticationService);
-	instantiationService.stub(ICommandService, commandService);
 	instantiationService.stub(ILogService, new NullLogService());
 	instantiationService.stub(ITelemetryService, NullTelemetryService);
 	instantiationService.stub(IConfigurationService, new TestConfigurationService());
-	instantiationService.stub(IDefaultAccountService, new class extends mock<IDefaultAccountService>() {
-		override readonly currentDefaultAccount = null;
-		override getDefaultAccountAuthenticationProvider() { return { id: signInProviderId, name: 'Sign-In Provider', enterprise: false }; }
-	}());
+	signInService.providerId = signInProviderId;
+	instantiationService.stub(IDefaultAccountService, signInService);
 	return instantiationService;
 }
 
@@ -521,8 +529,8 @@ suite('AgentHostAuthenticationRecovery', () => {
 			getOrActivateProviderIdForServer: () => Promise.resolve('provider-1'),
 			getSessions: () => sessions.p,
 		});
-		const commandService = new TestCommandService();
-		const instantiationService = createAuthInstantiationService(disposables, authService, commandService);
+		const signInService = new TestDefaultAccountService();
+		const instantiationService = createAuthInstantiationService(disposables, authService, signInService);
 		const recovery = new AgentHostAuthenticationRecovery(NullTelemetryService);
 		const authenticateCalls: string[] = [];
 		let current = true;
@@ -542,10 +550,10 @@ suite('AgentHostAuthenticationRecovery', () => {
 
 		await assert.rejects(recoveryPromise, /Canceled/);
 		assert.deepStrictEqual({
-			commandCalls: commandService.calls.length,
+			signInCalls: signInService.calls.length,
 			authenticateCalls,
 		}, {
-			commandCalls: 0,
+			signInCalls: 0,
 			authenticateCalls: [],
 		});
 	});
@@ -561,8 +569,8 @@ suite('AgentHostAuthenticationRecovery', () => {
 				accessToken: token.value,
 			}] : []),
 		});
-		const commandService = new TestCommandService();
-		const instantiationService = createAuthInstantiationService(disposables, authService, commandService);
+		const signInService = new TestDefaultAccountService();
+		const instantiationService = createAuthInstantiationService(disposables, authService, signInService);
 		const cache = new AgentHostAuthTokenCache();
 		const recovery = new AgentHostAuthenticationRecovery(NullTelemetryService);
 		const resource: ProtectedResourceMetadata = {
@@ -578,7 +586,7 @@ suite('AgentHostAuthenticationRecovery', () => {
 		};
 
 		await instantiationService.invokeFunction(accessor => recovery.recover(accessor, resource, options));
-		commandService.onExecute = async () => {
+		signInService.onSignIn = async () => {
 			token.value = 'tok-2';
 			await cache.authenticate(resource.resource, resource.scopes_supported, token.value, async () => {
 				authenticateCalls.push(token.value);
@@ -587,15 +595,15 @@ suite('AgentHostAuthenticationRecovery', () => {
 		await instantiationService.invokeFunction(accessor => recovery.recover(accessor, resource, options));
 
 		assert.deepStrictEqual({
-			commandCalls: commandService.calls.length,
+			signInCalls: signInService.calls.length,
 			authenticateCalls,
 		}, {
-			commandCalls: 1,
+			signInCalls: 1,
 			authenticateCalls: ['tok-1', 'tok-2', 'tok-2'],
 		});
 
 		await instantiationService.invokeFunction(accessor => recovery.recover(accessor, resource, options));
-		assert.strictEqual(commandService.calls.length, 2);
+		assert.strictEqual(signInService.calls.length, 2);
 	});
 
 	test('does not prompt again when the host still requires the credential its sign-in produced, but does when it expires', async () => {
@@ -609,10 +617,10 @@ suite('AgentHostAuthenticationRecovery', () => {
 				accessToken: token.value,
 			}] : []),
 		});
-		const commandService = new TestCommandService();
+		const signInService = new TestDefaultAccountService();
 		let signIns = 0;
-		commandService.onExecute = () => { token.value = `tok-${++signIns + 1}`; };
-		const instantiationService = createAuthInstantiationService(disposables, authService, commandService);
+		signInService.onSignIn = () => { token.value = `tok-${++signIns + 1}`; };
+		const instantiationService = createAuthInstantiationService(disposables, authService, signInService);
 		const recovery = new AgentHostAuthenticationRecovery(NullTelemetryService);
 		const resource: ProtectedResourceMetadata = {
 			resource: 'https://api.example.com',
@@ -629,16 +637,16 @@ suite('AgentHostAuthenticationRecovery', () => {
 		await instantiationService.invokeFunction(accessor => recovery.recover(accessor, resource, options, AuthRequiredReason.Required));
 		await instantiationService.invokeFunction(accessor => recovery.recover(accessor, resource, options, AuthRequiredReason.Required));
 		await instantiationService.invokeFunction(accessor => recovery.recover(accessor, resource, options, AuthRequiredReason.Required));
-		const afterRefusedSignIn = { commandCalls: commandService.calls.length, authenticateCalls: [...authenticateCalls] };
+		const afterRefusedSignIn = { signInCalls: signInService.calls.length, authenticateCalls: [...authenticateCalls] };
 		await instantiationService.invokeFunction(accessor => recovery.recover(accessor, resource, options, AuthRequiredReason.Expired));
 
 		assert.deepStrictEqual({
 			afterRefusedSignIn,
-			commandCalls: commandService.calls.length,
+			signInCalls: signInService.calls.length,
 			authenticateCalls,
 		}, {
-			afterRefusedSignIn: { commandCalls: 1, authenticateCalls: ['tok-1', 'tok-2'] },
-			commandCalls: 2,
+			afterRefusedSignIn: { signInCalls: 1, authenticateCalls: ['tok-1', 'tok-2'] },
+			signInCalls: 2,
 			authenticateCalls: ['tok-1', 'tok-2', 'tok-3'],
 		});
 	});
@@ -653,8 +661,8 @@ suite('AgentHostAuthenticationRecovery', () => {
 				accessToken: 'tok-1',
 			}] : []),
 		});
-		const commandService = new TestCommandService();
-		const instantiationService = createAuthInstantiationService(disposables, authService, commandService);
+		const signInService = new TestDefaultAccountService();
+		const instantiationService = createAuthInstantiationService(disposables, authService, signInService);
 		const recovery = new AgentHostAuthenticationRecovery(NullTelemetryService);
 		const resource: ProtectedResourceMetadata = {
 			resource: 'https://api.example.com/repos',
@@ -673,7 +681,7 @@ suite('AgentHostAuthenticationRecovery', () => {
 			await instantiationService.invokeFunction(accessor => recovery.recover(accessor, resource, options, reason));
 		}
 
-		assert.deepStrictEqual({ commandCalls: commandService.calls.length, authenticateCalls }, { commandCalls: 0, authenticateCalls: ['tok-1'] });
+		assert.deepStrictEqual({ signInCalls: signInService.calls.length, authenticateCalls }, { signInCalls: 0, authenticateCalls: ['tok-1'] });
 	});
 
 	test('keeps a dismissed sign-in closed until a sign-in replaces the credential', async () => {
@@ -687,9 +695,9 @@ suite('AgentHostAuthenticationRecovery', () => {
 				accessToken: token.value,
 			}] : []),
 		});
-		const commandService = new TestCommandService();
-		commandService.result = { success: undefined, dialogSkipped: false };
-		const instantiationService = createAuthInstantiationService(disposables, authService, commandService);
+		const signInService = new TestDefaultAccountService();
+		signInService.cancelSignIn = true;
+		const instantiationService = createAuthInstantiationService(disposables, authService, signInService);
 		const recovery = new AgentHostAuthenticationRecovery(NullTelemetryService);
 		const resource: ProtectedResourceMetadata = {
 			resource: 'https://api.example.com',
@@ -711,18 +719,18 @@ suite('AgentHostAuthenticationRecovery', () => {
 		recovery.clear();
 		await recover(AuthRequiredReason.Expired);
 		await recover(AuthRequiredReason.Required);
-		const afterDismissal = { commandCalls: commandService.calls.length, authenticateCalls: [...authenticateCalls] };
+		const afterDismissal = { signInCalls: signInService.calls.length, authenticateCalls: [...authenticateCalls] };
 		token.value = 'tok-2';
 		await recover(AuthRequiredReason.Required);
 		await recover(AuthRequiredReason.Required);
 
 		assert.deepStrictEqual({
 			afterDismissal,
-			commandCalls: commandService.calls.length,
+			signInCalls: signInService.calls.length,
 			authenticateCalls,
 		}, {
-			afterDismissal: { commandCalls: 1, authenticateCalls: ['tok-1', 'tok-1'] },
-			commandCalls: 2,
+			afterDismissal: { signInCalls: 1, authenticateCalls: ['tok-1', 'tok-1'] },
+			signInCalls: 2,
 			authenticateCalls: ['tok-1', 'tok-1', 'tok-2'],
 		});
 	});
@@ -735,9 +743,9 @@ suite('AgentHostAuthenticationRecovery', () => {
 			getOrActivateProviderIdForServer: () => Promise.resolve('provider-1'),
 			getSessions: (_providerId, scopes) => Promise.resolve(scopes ? [exactSession] : [exactSession, broaderSession]),
 		});
-		const commandService = new TestCommandService();
-		commandService.result = { success: undefined, dialogSkipped: false };
-		const instantiationService = createAuthInstantiationService(disposables, authService, commandService);
+		const signInService = new TestDefaultAccountService();
+		signInService.cancelSignIn = true;
+		const instantiationService = createAuthInstantiationService(disposables, authService, signInService);
 		const recovery = new AgentHostAuthenticationRecovery(NullTelemetryService);
 		const resource: ProtectedResourceMetadata = {
 			resource: 'https://api.example.com',
@@ -756,18 +764,18 @@ suite('AgentHostAuthenticationRecovery', () => {
 		await recover();
 		await recover();
 		await recover();
-		const afterDismissal = { commandCalls: commandService.calls.length, authenticateCalls: [...authenticateCalls] };
+		const afterDismissal = { signInCalls: signInService.calls.length, authenticateCalls: [...authenticateCalls] };
 		broaderSession.accessToken = 'replacement-token';
 		await recover();
 		await recover();
 
 		assert.deepStrictEqual({
 			afterDismissal,
-			commandCalls: commandService.calls.length,
+			signInCalls: signInService.calls.length,
 			authenticateCalls,
 		}, {
-			afterDismissal: { commandCalls: 1, authenticateCalls: ['stale-token', 'fresh-token'] },
-			commandCalls: 2,
+			afterDismissal: { signInCalls: 1, authenticateCalls: ['stale-token', 'fresh-token'] },
+			signInCalls: 2,
 			authenticateCalls: ['stale-token', 'fresh-token', 'replacement-token'],
 		});
 	});
@@ -780,8 +788,8 @@ suite('AgentHostAuthenticationRecovery', () => {
 			getOrActivateProviderIdForServer: () => Promise.resolve('provider-1'),
 			getSessions: (_providerId, scopes) => Promise.resolve(scopes ? [exactSession] : [exactSession, broaderSession]),
 		});
-		const commandService = new TestCommandService();
-		const instantiationService = createAuthInstantiationService(disposables, authService, commandService);
+		const signInService = new TestDefaultAccountService();
+		const instantiationService = createAuthInstantiationService(disposables, authService, signInService);
 		const recovery = new AgentHostAuthenticationRecovery(NullTelemetryService);
 		const resource: ProtectedResourceMetadata = {
 			resource: 'https://api.example.com',
@@ -797,16 +805,16 @@ suite('AgentHostAuthenticationRecovery', () => {
 
 		await instantiationService.invokeFunction(accessor => recovery.recover(accessor, resource, options));
 		await instantiationService.invokeFunction(accessor => recovery.recover(accessor, resource, options));
-		const afterFallback = { commandCalls: commandService.calls.length, authenticateCalls: [...authenticateCalls] };
+		const afterFallback = { signInCalls: signInService.calls.length, authenticateCalls: [...authenticateCalls] };
 		await instantiationService.invokeFunction(accessor => recovery.recover(accessor, resource, options));
 
 		assert.deepStrictEqual({
 			afterFallback,
-			commandCalls: commandService.calls.length,
+			signInCalls: signInService.calls.length,
 			authenticateCalls,
 		}, {
-			afterFallback: { commandCalls: 0, authenticateCalls: ['stale-token', 'fresh-token'] },
-			commandCalls: 1,
+			afterFallback: { signInCalls: 0, authenticateCalls: ['stale-token', 'fresh-token'] },
+			signInCalls: 1,
 			authenticateCalls: ['stale-token', 'fresh-token', 'fresh-token'],
 		});
 	});
@@ -828,8 +836,8 @@ suite('AgentHostAuthenticationRecovery', () => {
 				return [exactSession, broaderSession];
 			},
 		});
-		const commandService = new TestCommandService();
-		const instantiationService = createAuthInstantiationService(disposables, authService, commandService);
+		const signInService = new TestDefaultAccountService();
+		const instantiationService = createAuthInstantiationService(disposables, authService, signInService);
 		const recovery = new AgentHostAuthenticationRecovery(NullTelemetryService);
 		const resource: ProtectedResourceMetadata = {
 			resource: 'https://api.example.com',
@@ -848,8 +856,8 @@ suite('AgentHostAuthenticationRecovery', () => {
 		providerReady = false;
 		await instantiationService.invokeFunction(accessor => recovery.recover(accessor, resource, options));
 
-		assert.deepStrictEqual({ commandCalls: commandService.calls.length, authenticateCalls }, {
-			commandCalls: 0,
+		assert.deepStrictEqual({ signInCalls: signInService.calls.length, authenticateCalls }, {
+			signInCalls: 0,
 			authenticateCalls: ['stale-token', 'fresh-token'],
 		});
 	});
@@ -863,9 +871,9 @@ suite('AgentHostAuthenticationRecovery', () => {
 			getOrActivateProviderIdForServer: () => Promise.resolve('provider-1'),
 			getSessions: (_providerId, scopes) => Promise.resolve(scopes ? [exactSession] : [exactSession, ...(broaderSessionAvailable ? [broaderSession] : [])]),
 		});
-		const commandService = new TestCommandService();
-		commandService.result = { success: undefined, dialogSkipped: false };
-		const instantiationService = createAuthInstantiationService(disposables, authService, commandService);
+		const signInService = new TestDefaultAccountService();
+		signInService.cancelSignIn = true;
+		const instantiationService = createAuthInstantiationService(disposables, authService, signInService);
 		const recovery = new AgentHostAuthenticationRecovery(NullTelemetryService);
 		const resource: ProtectedResourceMetadata = {
 			resource: 'https://api.example.com',
@@ -885,10 +893,10 @@ suite('AgentHostAuthenticationRecovery', () => {
 		await instantiationService.invokeFunction(accessor => recovery.recover(accessor, resource, options));
 
 		assert.deepStrictEqual({
-			commandCalls: commandService.calls.length,
+			signInCalls: signInService.calls.length,
 			authenticateCalls,
 		}, {
-			commandCalls: 1,
+			signInCalls: 1,
 			authenticateCalls: ['stale-token', 'fresh-token'],
 		});
 	});
@@ -910,9 +918,9 @@ suite('AgentHostAuthenticationRecovery', () => {
 			getOrActivateProviderIdForServer: () => Promise.resolve('provider-1'),
 			getSessions: (_providerId, scopes) => Promise.resolve(scopes ? [exactSession] : [exactSession, otherAccountSession]),
 		});
-		const commandService = new TestCommandService();
-		commandService.result = { success: undefined, dialogSkipped: false };
-		const instantiationService = createAuthInstantiationService(disposables, authService, commandService);
+		const signInService = new TestDefaultAccountService();
+		signInService.cancelSignIn = true;
+		const instantiationService = createAuthInstantiationService(disposables, authService, signInService);
 		const recovery = new AgentHostAuthenticationRecovery(NullTelemetryService);
 		const resource: ProtectedResourceMetadata = {
 			resource: 'https://api.example.com',
@@ -930,10 +938,10 @@ suite('AgentHostAuthenticationRecovery', () => {
 		await instantiationService.invokeFunction(accessor => recovery.recover(accessor, resource, options));
 
 		assert.deepStrictEqual({
-			commandCalls: commandService.calls.length,
+			signInCalls: signInService.calls.length,
 			authenticateCalls,
 		}, {
-			commandCalls: 1,
+			signInCalls: 1,
 			authenticateCalls: ['stale-token'],
 		});
 	});
@@ -944,8 +952,8 @@ suite('AgentHostAuthenticationRecovery', () => {
 			getOrActivateProviderIdForServer: () => Promise.resolve('provider-1'),
 			getSessions: (_providerId, scopes) => Promise.resolve(token.value && scopes ? [{ scopes, accessToken: token.value }] : []),
 		});
-		const commandService = new TestCommandService();
-		const instantiationService = createAuthInstantiationService(disposables, authService, commandService);
+		const signInService = new TestDefaultAccountService();
+		const instantiationService = createAuthInstantiationService(disposables, authService, signInService);
 		const recovery = new AgentHostAuthenticationRecovery(NullTelemetryService);
 		const resource: ProtectedResourceMetadata = {
 			resource: 'https://api.example.com',
@@ -966,10 +974,10 @@ suite('AgentHostAuthenticationRecovery', () => {
 		await instantiationService.invokeFunction(accessor => recovery.recover(accessor, resource, options));
 
 		assert.deepStrictEqual({
-			commandCalls: commandService.calls.length,
+			signInCalls: signInService.calls.length,
 			authenticateCalls,
 		}, {
-			commandCalls: 0,
+			signInCalls: 0,
 			authenticateCalls: ['tok-1', 'tok-1'],
 		});
 	});
@@ -992,9 +1000,9 @@ suite('AgentHost authentication telemetry', () => {
 			getOrActivateProviderIdForServer: async () => 'private-provider-id',
 			getSessions: async (_providerId, scopes) => scopes ? [exactSession] : [exactSession, broaderSession],
 		});
-		const commandService = new TestCommandService();
-		commandService.result = { success: undefined, dialogSkipped: false };
-		const instantiationService = createAuthInstantiationService(disposables, authService, commandService, 'private-provider-id');
+		const signInService = new TestDefaultAccountService();
+		signInService.cancelSignIn = true;
+		const instantiationService = createAuthInstantiationService(disposables, authService, signInService, 'private-provider-id');
 		instantiationService.stub(ITelemetryService, telemetry);
 		const recovery = instantiationService.createInstance(AgentHostAuthenticationRecovery);
 		const options: IAgentHostAuthenticationOptions = {
@@ -1133,9 +1141,9 @@ suite('AgentHost authentication telemetry', () => {
 					return scopes && session.scopes.length !== scopes.length ? [] : [session];
 				},
 			});
-			const commandService = new TestCommandService();
-			commandService.onExecute = () => { signedIn = true; };
-			const instantiationService = createAuthInstantiationService(disposables, authService, commandService, 'private-provider-id');
+			const signInService = new TestDefaultAccountService();
+			signInService.onSignIn = () => { signedIn = true; };
+			const instantiationService = createAuthInstantiationService(disposables, authService, signInService, 'private-provider-id');
 			instantiationService.stub(ITelemetryService, telemetry);
 			const recovery = instantiationService.createInstance(AgentHostAuthenticationRecovery);
 			const options: IAgentHostAuthenticationOptions = { logPrefix: '[AgentHost]', authenticate: async () => { } };
@@ -1159,11 +1167,11 @@ suite('AgentHost authentication telemetry', () => {
 			let signedIn = false;
 			let current = true;
 			const failure = new Error('Private error with private-token');
-			const commandService = new TestCommandService();
+			const signInService = new TestDefaultAccountService();
 			if (outcome === 'setupFailure') {
-				commandService.result = { success: false, error: failure };
+				signInService.signInError = failure;
 			}
-			commandService.onExecute = () => {
+			signInService.onSignIn = () => {
 				signedIn = true;
 				current = outcome !== 'superseded';
 			};
@@ -1176,7 +1184,7 @@ suite('AgentHost authentication telemetry', () => {
 					return signedIn && outcome !== 'noSession' && !scopes ? [broaderSession] : [];
 				},
 			});
-			const instantiationService = createAuthInstantiationService(disposables, authService, commandService);
+			const instantiationService = createAuthInstantiationService(disposables, authService, signInService);
 			instantiationService.stub(ITelemetryService, telemetry);
 			const operation = instantiationService.invokeFunction(resolveAuthenticationInteractively, [resource], {
 				logPrefix: '[AgentHost]',
@@ -2431,8 +2439,8 @@ suite('authenticateProtectedResources', () => {
 					(!scopes || scopes.length === session.scopes.length && scopes.every(scope => session.scopes.includes(scope)))
 					&& (!options?.account || options.account.id === session.account.id)),
 			});
-			const commands = new TestCommandService();
-			const instantiation = createAuthInstantiationService(disposables, authentication, commands);
+			const signInService = new TestDefaultAccountService();
+			const instantiation = createAuthInstantiationService(disposables, authentication, signInService);
 			instantiation.stub(IDefaultAccountService, {
 				currentDefaultAccount: {
 					sessionId: primary.id, accountName: primary.account.label, enterprise: false,
@@ -2452,7 +2460,7 @@ suite('authenticateProtectedResources', () => {
 					resource: request.resource, scopes: request.scopes, token: request.token,
 					accountId: request.accountId,
 				})),
-				prompts: commands.calls.length,
+				prompts: signInService.calls.length,
 			}, {
 				requests: [{ resource: resource.resource, scopes: resource.scopes_supported, token: primary.accessToken, accountId: '["github","selected-account",null]' }],
 				prompts: 0,
@@ -2476,8 +2484,8 @@ suite('authenticateProtectedResources', () => {
 					(!scopes || scopes.length === session.scopes.length && scopes.every(scope => session.scopes.includes(scope)))
 					&& (!options?.account || options.account.id === session.account.id)),
 			});
-			const commands = new TestCommandService();
-			const instantiation = createAuthInstantiationService(disposables, authentication, commands);
+			const signInService = new TestDefaultAccountService();
+			const instantiation = createAuthInstantiationService(disposables, authentication, signInService);
 			instantiation.stub(IDefaultAccountService, {
 				currentDefaultAccount: {
 					sessionId: primary.id, accountName: primary.account.label, enterprise: false,
@@ -2491,7 +2499,7 @@ suite('authenticateProtectedResources', () => {
 				logPrefix: '[test]', authTokenCache: new AgentHostAuthTokenCache(),
 				authenticate: async request => { requests.push(request); },
 			});
-			assert.deepStrictEqual({ requests, prompts: commands.calls.length }, { requests: [], prompts: 0 });
+			assert.deepStrictEqual({ requests, prompts: signInService.calls.length }, { requests: [], prompts: 0 });
 		});
 	}
 
@@ -2698,12 +2706,16 @@ suite('authenticateProtectedResources', () => {
 				? sessions.filter(session => scopes.every(scope => session.scopes.includes(scope)))
 				: sessions,
 		});
-		const commandService = new TestCommandService();
-		commandService.onExecute = () => { sessions = [...sessions, aRead]; };
-		const instantiationService = createAuthInstantiationService(disposables, authentication, commandService);
+		const signInService = new TestDefaultAccountService();
+		signInService.onSignIn = () => { sessions = [...sessions, aRead]; };
+		const instantiationService = createAuthInstantiationService(disposables, authentication, signInService);
 		instantiationService.stub(IDefaultAccountService, new class extends mock<IDefaultAccountService>() {
 			override get currentDefaultAccount(): IDefaultAccount {
 				return { sessionId: aDefault.id, accountName: 'A', enterprise: false, authenticationProvider: { id: defaultProvider, name: 'GitHub', enterprise: false } };
+			}
+
+			override async signIn(options?: Parameters<IDefaultAccountService['signIn']>[0]): Promise<IDefaultAccount | null> {
+				return signInService.signIn(options);
 			}
 		}());
 		const agents = [new class extends mock<AgentInfo>() {
@@ -2733,7 +2745,7 @@ suite('authenticateProtectedResources', () => {
 		sessions = [bRead];
 		await step('sole signed-in account is used when default session is gone', () => instantiationService.invokeFunction(authenticateProtectedResources, agents, options));
 
-		assert.deepStrictEqual({ steps, prompts: commandService.calls.length }, {
+		assert.deepStrictEqual({ steps, prompts: signInService.calls.length }, {
 			steps: {
 				'default account preferred over earlier account': ['a-read-token'],
 				'default account of another provider is ignored': ['b-read-token'],
@@ -2888,8 +2900,8 @@ suite('authenticateProtectedResources', () => {
 					];
 				},
 			});
-			const commandService = new TestCommandService();
-			const instantiationService = createAuthInstantiationService(disposables, authService, commandService);
+			const signInService = new TestDefaultAccountService();
+			const instantiationService = createAuthInstantiationService(disposables, authService, signInService);
 			instantiationService.stub(IConfigurationService, new TestConfigurationService({
 				[CustomizationMarketplaceConfiguration.CopilotConnectorsEnabled]: enabled,
 			}));
@@ -2902,7 +2914,7 @@ suite('authenticateProtectedResources', () => {
 				preferredSessionId: current.id,
 				authenticate: async request => { tokens.push(request.token); },
 			});
-			assert.deepStrictEqual({ tokens, lookups, prompts: commandService.calls }, {
+			assert.deepStrictEqual({ tokens, lookups, prompts: signInService.calls }, {
 				tokens: [enabled ? 'authorized-token' : 'current-token'],
 				lookups: [
 					{ scopes, accountId: undefined, silent: undefined },
@@ -2912,32 +2924,6 @@ suite('authenticateProtectedResources', () => {
 			});
 		});
 	}
-
-	test('Copilot Connector credential stays on the default session until a session grants every Copilot and Connector scope', async () => {
-		const account = { id: 'active-account', label: 'Active' };
-		const current: AuthenticationSession = { id: 'current', accessToken: 'current-token', account, scopes: ['read:user', 'user:email', 'repo', 'workflow'] };
-		const narrow: AuthenticationSession = { id: 'narrow', accessToken: 'narrow-token', account, scopes: ['write:plugin_gateway_connections'] };
-		const partial: AuthenticationSession = { id: 'partial', accessToken: 'partial-token', account, scopes: ['user:email', 'write:plugin_gateway_connections'] };
-		const full: AuthenticationSession = { id: 'full', accessToken: 'full-token', account, scopes: [...current.scopes, 'write:plugin_gateway_connections'] };
-		let sessions: readonly AuthenticationSession[] = [current, narrow, partial];
-		const authService = createMockAuthService({
-			getOrActivateProviderIdForServer: async () => 'github',
-			getSessions: async (_providerId, requested) => requested ? [current] : sessions,
-		});
-		const instantiationService = createAuthInstantiationService(disposables, authService);
-		instantiationService.stub(IConfigurationService, new TestConfigurationService({
-			[CustomizationMarketplaceConfiguration.CopilotConnectorsEnabled]: true,
-		}));
-		const requests: { resource: string; token: string }[] = [];
-		const authenticate = async (request: { resource: string; token: string }) => { requests.push({ resource: request.resource, token: request.token }); };
-		await instantiationService.invokeFunction(authenticateCopilotConnectorCredential, current.id, authenticate);
-		sessions = [current, narrow, partial, full];
-		await instantiationService.invokeFunction(authenticateCopilotConnectorCredential, current.id, authenticate);
-		assert.deepStrictEqual(requests, [
-			{ resource: 'https://api.github.com', token: 'current-token' },
-			{ resource: 'https://api.github.com', token: 'full-token' },
-		]);
-	});
 
 	test('never downgrades the forwarded Copilot credential to a Connector session with fewer scopes', async () => {
 		const account = { id: 'active-account', label: 'Active' };
@@ -3030,31 +3016,6 @@ suite('authenticateProtectedResources', () => {
 		});
 	});
 
-	test('Copilot Connector credential stays on the authorized account when another account is returned first', async () => {
-		const scopes = ['read:user', 'user:email'];
-		const account = { id: 'active-account', label: 'Active' };
-		const other = { id: 'other-account', label: 'Other' };
-		const otherCurrent: AuthenticationSession = { id: 'other-current', accessToken: 'other-current-token', account: other, scopes };
-		const otherFull: AuthenticationSession = { id: 'other-full', accessToken: 'other-full-token', account: other, scopes: [...scopes, 'write:plugin_gateway_connections'] };
-		const current: AuthenticationSession = { id: 'current', accessToken: 'current-token', account, scopes };
-		const full: AuthenticationSession = { id: 'full', accessToken: 'full-token', account, scopes: [...scopes, 'write:plugin_gateway_connections'] };
-		const authService = createMockAuthService({
-			getOrActivateProviderIdForServer: async () => 'github',
-			getSessions: async (_providerId, requested, options: IAuthenticationProviderSessionOptions) => requested
-				? [otherCurrent, current]
-				: [otherCurrent, otherFull, current, full].filter(session => !options.account || session.account.id === options.account.id),
-		});
-		const instantiationService = createAuthInstantiationService(disposables, authService);
-		instantiationService.stub(IConfigurationService, new TestConfigurationService({
-			[CustomizationMarketplaceConfiguration.CopilotConnectorsEnabled]: true,
-		}));
-		const tokens: string[] = [];
-		const authenticate = async (request: { token: string }) => { tokens.push(request.token); };
-		const authorized = await instantiationService.invokeFunction(authenticateCopilotConnectorCredential, full.id, authenticate);
-		const unavailable = await instantiationService.invokeFunction(authenticateCopilotConnectorCredential, 'signed-out-session', authenticate);
-		assert.deepStrictEqual({ authorized, unavailable, tokens }, { authorized: true, unavailable: false, tokens: ['full-token'] });
-	});
-
 	test('a connector authorization upgrade replaces the token forwarded to a running agent host', async () => {
 		const account = { id: 'active-account', label: 'Active' };
 		const scopes = ['read:user', 'user:email'];
@@ -3106,8 +3067,8 @@ suite('authenticateProtectedResources', () => {
 					return requested ? [current] : [current, authorized];
 				},
 			});
-			const commandService = new TestCommandService();
-			const instantiationService = createAuthInstantiationService(disposables, authService, commandService);
+			const signInService = new TestDefaultAccountService();
+			const instantiationService = createAuthInstantiationService(disposables, authService, signInService);
 			instantiationService.stub(IConfigurationService, new TestConfigurationService({
 				[CustomizationMarketplaceConfiguration.CopilotConnectorsEnabled]: true,
 			}));
@@ -3122,7 +3083,7 @@ suite('authenticateProtectedResources', () => {
 				authTokenCache: cache, logPrefix: '[AgentHost]',
 				authenticate: async request => { tokens.push(request.token); },
 			});
-			assert.deepStrictEqual({ tokens, prompts: commandService.calls }, { tokens: ['current-token'], prompts: [] });
+			assert.deepStrictEqual({ tokens, prompts: signInService.calls }, { tokens: ['current-token'], prompts: [] });
 		});
 	}
 
@@ -3175,8 +3136,8 @@ suite('authenticateProtectedResources', () => {
 				? sessions.filter(session => scopes.length === session.scopes.length && scopes.every(scope => session.scopes.includes(scope)))
 				: sessions,
 		});
-		const commandService = new TestCommandService();
-		const instantiationService = createAuthInstantiationService(disposables, authService, commandService);
+		const signInService = new TestDefaultAccountService();
+		const instantiationService = createAuthInstantiationService(disposables, authService, signInService);
 		const authTokenCache = new AgentHostAuthTokenCache();
 		const recovery = new AgentHostAuthenticationRecovery(NullTelemetryService);
 		const agents: AgentInfo[] = [{ provider: 'copilotcli', displayName: 'Copilot', description: '', models: [], protectedResources: [protectedResource] }];
@@ -3196,7 +3157,7 @@ suite('authenticateProtectedResources', () => {
 		assert.deepStrictEqual({
 			success,
 			tokens,
-			prompts: commandService.calls.length,
+			prompts: signInService.calls.length,
 			quarantine: authTokenCache.getRejectedSession(protectedResource.resource, protectedResource.scopes_supported),
 		}, {
 			success: true,
@@ -3547,13 +3508,13 @@ suite('resolveAuthenticationInteractively', () => {
 	for (const signedIn of [false, true]) {
 		test(`explicit recovery opens product sign-in ${signedIn ? 'even with a refused existing session' : 'without an existing session'}`, async () => {
 			let hasSession = signedIn;
-			const commands = new TestCommandService();
-			commands.onExecute = () => { hasSession = true; };
+			const signInService = new TestDefaultAccountService();
+			signInService.onSignIn = () => { hasSession = true; };
 			const authentication = createMockAuthService({
 				getOrActivateProviderIdForServer: async () => 'provider-1',
 				getSessions: async () => hasSession ? [{ scopes: ['read'], accessToken: 'same-token' }] : [],
 			});
-			const instantiation = createAuthInstantiationService(disposables, authentication, commands);
+			const instantiation = createAuthInstantiationService(disposables, authentication, signInService);
 			const interactive = instantiation.createInstance(AgentHostInteractiveAuthentication);
 			const forwarded: { resource: string; token: string; scopes?: readonly string[] }[] = [];
 			await interactive.request(protectedResource, {
@@ -3561,9 +3522,9 @@ suite('resolveAuthenticationInteractively', () => {
 				authenticate: async request => { forwarded.push(request); },
 			});
 			assert.deepStrictEqual({
-				commands: commands.calls.map(call => call.commandId), forwarded,
+				signInScopes: signInService.calls, forwarded,
 			}, {
-				commands: [CHAT_SETUP_ACTION_ID],
+				signInScopes: [['read']],
 				forwarded: [{ resource: protectedResource.resource, scopes: ['read'], token: 'same-token' }],
 			});
 		});
@@ -3572,16 +3533,20 @@ suite('resolveAuthenticationInteractively', () => {
 	test('explicit recovery forwards the replacement when sign-in replaces the default session', async () => {
 		const account = { id: 'account-1', label: 'Account 1' };
 		let session: AuthenticationSession = { id: 'old-session', scopes: ['read'], accessToken: 'old-token', account };
-		const commands = new TestCommandService();
-		commands.onExecute = () => { session = { ...session, id: 'new-session', accessToken: 'new-token' }; };
+		const signInService = new TestDefaultAccountService();
+		signInService.onSignIn = () => { session = { ...session, id: 'new-session', accessToken: 'new-token' }; };
 		const authentication = createMockAuthService({
 			getOrActivateProviderIdForServer: async () => 'provider-1',
 			getSessions: async () => [session],
 		});
-		const instantiation = createAuthInstantiationService(disposables, authentication, commands);
+		const instantiation = createAuthInstantiationService(disposables, authentication, signInService);
 		instantiation.stub(IDefaultAccountService, new class extends mock<IDefaultAccountService>() {
 			override get currentDefaultAccount(): IDefaultAccount {
 				return { sessionId: session.id, accountName: account.label, enterprise: false, authenticationProvider: { id: 'provider-1', name: 'Provider', enterprise: false } };
+			}
+
+			override async signIn(options?: Parameters<IDefaultAccountService['signIn']>[0]): Promise<IDefaultAccount | null> {
+				return signInService.signIn(options);
 			}
 		}());
 		const tokens: string[] = [];
@@ -3589,13 +3554,13 @@ suite('resolveAuthenticationInteractively', () => {
 			logPrefix: '[Test]', isCurrent: () => true,
 			authenticate: async request => { tokens.push(request.token); },
 		});
-		assert.deepStrictEqual({ prompts: commands.calls.length, tokens }, { prompts: 1, tokens: ['new-token'] });
+		assert.deepStrictEqual({ prompts: signInService.calls.length, tokens }, { prompts: 1, tokens: ['new-token'] });
 	});
 
 	test('explicit recovery can be retried after cancellation without forwarding a credential', async () => {
-		const commands = new TestCommandService();
-		commands.result = undefined;
-		const instantiation = createAuthInstantiationService(disposables, createMockAuthService({}), commands);
+		const signInService = new TestDefaultAccountService();
+		signInService.cancelSignIn = true;
+		const instantiation = createAuthInstantiationService(disposables, createMockAuthService({}), signInService);
 		const interactive = instantiation.createInstance(AgentHostInteractiveAuthentication);
 		const forwarded: string[] = [];
 		const options: IAgentHostAuthenticationOptions = {
@@ -3604,14 +3569,14 @@ suite('resolveAuthenticationInteractively', () => {
 		};
 		await interactive.request(protectedResource, options);
 		await interactive.request(protectedResource, options);
-		assert.deepStrictEqual({ prompts: commands.calls.length, forwarded }, { prompts: 2, forwarded: [] });
+		assert.deepStrictEqual({ prompts: signInService.calls.length, forwarded }, { prompts: 2, forwarded: [] });
 	});
 
 	test('explicit recovery cannot forward credentials after its connection becomes stale', async () => {
 		let current = true;
-		const commands = new TestCommandService();
-		commands.onExecute = () => { current = false; };
-		const instantiation = createAuthInstantiationService(disposables, createMockAuthService({}), commands);
+		const signInService = new TestDefaultAccountService();
+		signInService.onSignIn = () => { current = false; };
+		const instantiation = createAuthInstantiationService(disposables, createMockAuthService({}), signInService);
 		const interactive = instantiation.createInstance(AgentHostInteractiveAuthentication);
 		const forwarded: string[] = [];
 		await assert.rejects(interactive.request(protectedResource, {
@@ -3668,8 +3633,8 @@ suite('resolveAuthenticationInteractively', () => {
 			getOrActivateProviderIdForServer: () => Promise.resolve('provider-1'),
 			getSessions: (_providerId, scopes) => Promise.resolve(scopes ? [exactSession] : [exactSession, broaderSession]),
 		});
-		const commandService = new TestCommandService();
-		const instantiationService = createAuthInstantiationService(disposables, authService, commandService);
+		const signInService = new TestDefaultAccountService();
+		const instantiationService = createAuthInstantiationService(disposables, authService, signInService);
 		const authTokenCache = new AgentHostAuthTokenCache();
 		authTokenCache.rejectSession(protectedResource.resource, protectedResource.scopes_supported, exactSession);
 		const requests: { resource: string; scopes?: readonly string[]; token: string }[] = [];
@@ -3682,9 +3647,9 @@ suite('resolveAuthenticationInteractively', () => {
 			},
 		});
 
-		assert.deepStrictEqual({ success, commandCalls: commandService.calls.length, requests }, {
+		assert.deepStrictEqual({ success, signInCalls: signInService.calls.length, requests }, {
 			success: true,
-			commandCalls: 0,
+			signInCalls: 0,
 			requests: [{
 				resource: protectedResource.resource, scopes: ['read'], token: 'fresh-token',
 				accountId: '["provider-1","account-1",null]',
@@ -3694,14 +3659,14 @@ suite('resolveAuthenticationInteractively', () => {
 
 	test('uses the product sign-in flow and forwards its token', async () => {
 		let signedIn = false;
-		const commandService = new TestCommandService();
-		commandService.onExecute = () => { signedIn = true; };
+		const signInService = new TestDefaultAccountService();
+		signInService.onSignIn = () => { signedIn = true; };
 		const authService = createMockAuthService({
 			getOrActivateProviderIdForServer: () => Promise.resolve('provider-1'),
 			getSessions: () => Promise.resolve(signedIn ? [{ scopes: ['read'], accessToken: 'signed-in-token' }] : []),
 		});
 		const requests: { resource: string; scopes?: readonly string[]; token: string }[] = [];
-		const instantiationService = createAuthInstantiationService(disposables, authService, commandService);
+		const instantiationService = createAuthInstantiationService(disposables, authService, signInService);
 
 		const success = await instantiationService.invokeFunction(resolveAuthenticationInteractively, [protectedResource], {
 			authTokenCache: new AgentHostAuthTokenCache(),
@@ -3711,26 +3676,16 @@ suite('resolveAuthenticationInteractively', () => {
 			},
 		});
 
-		assert.deepStrictEqual({ success, commandCalls: commandService.calls, requests }, {
+		assert.deepStrictEqual({ success, signInCalls: signInService.calls, requests }, {
 			success: true,
-			commandCalls: [{
-				commandId: CHAT_SETUP_ACTION_ID,
-				args: [undefined, {
-					telemetrySource: 'agentHost',
-					forceSignInDialog: true,
-					additionalScopes: ['read'],
-					dialogTitle: 'Sign in to use GitHub Copilot',
-					disableChatViewReveal: true,
-					returnResult: true,
-				}],
-			}],
+			signInCalls: [['read']],
 			requests: [{ resource: protectedResource.resource, scopes: ['read'], token: 'signed-in-token' }],
 		});
 	});
 
 	test('does not fall back to direct provider login when product sign-in is canceled', async () => {
-		const commandService = new TestCommandService();
-		commandService.result = { success: undefined, dialogSkipped: false };
+		const signInService = new TestDefaultAccountService();
+		signInService.cancelSignIn = true;
 		let createSessionCalls = 0;
 		const authService = createMockAuthService({
 			getOrActivateProviderIdForServer: () => Promise.resolve('provider-1'),
@@ -3740,7 +3695,7 @@ suite('resolveAuthenticationInteractively', () => {
 				return { accessToken: 'unexpected-token' };
 			},
 		});
-		const instantiationService = createAuthInstantiationService(disposables, authService, commandService);
+		const instantiationService = createAuthInstantiationService(disposables, authService, signInService);
 
 		const success = await instantiationService.invokeFunction(resolveAuthenticationInteractively, [protectedResource], {
 			logPrefix: '[AgentHost]',
@@ -3751,13 +3706,13 @@ suite('resolveAuthenticationInteractively', () => {
 	});
 
 	test('propagates product sign-in failures', async () => {
-		const commandService = new TestCommandService();
-		commandService.result = { success: false, dialogSkipped: false, error: new Error('Bad credentials') };
+		const signInService = new TestDefaultAccountService();
+		signInService.signInError = new Error('Bad credentials');
 		const authService = createMockAuthService({
 			getOrActivateProviderIdForServer: () => Promise.resolve('provider-1'),
 			getSessions: () => Promise.resolve([]),
 		});
-		const instantiationService = createAuthInstantiationService(disposables, authService, commandService);
+		const instantiationService = createAuthInstantiationService(disposables, authService, signInService);
 
 		await assert.rejects(instantiationService.invokeFunction(resolveAuthenticationInteractively, [protectedResource], {
 			logPrefix: '[AgentHost]',

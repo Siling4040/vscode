@@ -49,7 +49,7 @@ import { normalizeModelPickerOptions } from '../../../../../../workbench/contrib
 import { ISessionsProvider } from '../../../../../../workbench/contrib/sessions/common/sessionsProvider.js';
 import { createChatPhoneInputSessionContext, createChatPhoneInputTarget, IChatPhoneInputTarget, matchesChatPhoneInputTarget } from '../../../../../../workbench/contrib/sessions/browser/chatPhoneInputContext.js';
 import { MobileChatInputActionViewItem } from './mobileChatInputActionViewItem.js';
-import { PermissionPicker } from '../../../../../../workbench/contrib/sessions/providers/copilotChatSessions/browser/permissionPicker.js';
+import { PermissionPicker } from '../../../../../../workbench/contrib/sessions/providers/agentHost/browser/permissionPicker.js';
 import { IChat, ISession, ISessionAgentRef } from '../../../../../../workbench/services/sessions/common/session.js';
 import { ISessionHostService } from '../../../../../../workbench/services/sessions/browser/sessionHost.js';
 import { getAgentHostAgentPickerState, setAgentHostAgent } from '../../../../../../workbench/contrib/sessions/providers/agentHost/browser/agentHostAgentSelection.js';

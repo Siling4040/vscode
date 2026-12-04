@@ -28,7 +28,6 @@ import { ITextEditorSelection } from '../../../../../platform/editor/common/edit
 import { findHookCommandSelection, listHookFiles } from './hookUtils.js';
 import { findRepositoryRoot } from '../../common/promptSyntax/utils/repositoryRoot.js';
 import { IPathService } from '../../../../services/path/common/pathService.js';
-import { ICopilotHomeService } from '../../../../services/environment/common/copilotHomeService.js';
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { ContextKeyExpr } from '../../../../../platform/contextkey/common/contextkey.js';
@@ -40,7 +39,7 @@ import { isPromptTypeBlocked, StrictPluginOnlyCustomization } from '../../common
 import { ITextModelService } from '../../../../../editor/common/services/resolverService.js';
 import { ITextFileService } from '../../../../services/textfile/common/textfiles.js';
 import { ILabelService } from '../../../../../platform/label/common/label.js';
-import { HOOKS_SOURCE_FOLDER } from '../../common/promptSyntax/config/promptFileLocations.js';
+import { COPILOT_CONFIG_FOLDER, HOOKS_SOURCE_FOLDER } from '../../common/promptSyntax/config/promptFileLocations.js';
 
 /**
  * Action ID for the `Configure Hooks` action.
@@ -48,7 +47,7 @@ import { HOOKS_SOURCE_FOLDER } from '../../common/promptSyntax/config/promptFile
 const CONFIGURE_HOOKS_ACTION_ID = 'workbench.action.chat.configure.hooks';
 
 /**
- * Folder under the Copilot home (`COPILOT_HOME`, or `~/.copilot` by default) that the Copilot runtime loads user hooks from.
+ * Folder under `~/.copilot` that user hooks are loaded from.
  */
 const USER_HOOKS_FOLDER = 'hooks';
 
@@ -77,11 +76,11 @@ export function getHookFilesPolicyBlock(configurationService: Pick<IConfiguratio
 /**
  * The folder the Copilot runtime loads hooks from for the given storage: `.github/hooks` at the
  * root of the git repository that contains `projectRoot` (or `projectRoot` itself when it isn't in
- * one, as found by {@link findRepositoryRoot}), or the `hooks` folder of the Copilot home for user hooks.
+ * one, as found by {@link findRepositoryRoot}), or `~/.copilot/hooks` for user hooks.
  */
-export async function getCopilotHooksFolder(fileService: Pick<IFileService, 'stat'>, userHome: URI, copilotHome: URI, storage: PromptsStorage.local | PromptsStorage.user, projectRoot: URI | undefined): Promise<URI | undefined> {
+export async function getCopilotHooksFolder(fileService: Pick<IFileService, 'stat'>, userHome: URI, storage: PromptsStorage.local | PromptsStorage.user, projectRoot: URI | undefined): Promise<URI | undefined> {
 	if (storage === PromptsStorage.user) {
-		return joinPath(copilotHome, USER_HOOKS_FOLDER);
+		return joinPath(userHome, COPILOT_CONFIG_FOLDER, USER_HOOKS_FOLDER);
 	}
 	if (!projectRoot) {
 		return undefined;
@@ -178,7 +177,6 @@ export async function createCopilotHook(accessor: ServicesAccessor, options: ICr
 	const quickInputService = accessor.get(IQuickInputService);
 	const fileService = accessor.get(IFileService);
 	const pathService = accessor.get(IPathService);
-	const copilotHomeService = accessor.get(ICopilotHomeService);
 	const textModelService = accessor.get(ITextModelService);
 	const textFileService = accessor.get(ITextFileService);
 	const labelService = accessor.get(ILabelService);
@@ -192,7 +190,7 @@ export async function createCopilotHook(accessor: ServicesAccessor, options: ICr
 		return;
 	}
 
-	const folder = await getCopilotHooksFolder(fileService, await pathService.userHome(), copilotHomeService.home, options.storage, options.projectRoot);
+	const folder = await getCopilotHooksFolder(fileService, await pathService.userHome(), options.storage, options.projectRoot);
 	if (!folder) {
 		notificationService.info(localize('newHook.noFolder', "Open a folder to create a workspace hook."));
 		return;

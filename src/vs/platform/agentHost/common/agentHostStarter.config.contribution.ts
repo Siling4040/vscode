@@ -45,7 +45,6 @@ import {
 	AgentHostMcpSkillsEnabledSettingId,
 } from './agentService.js';
 import {
-	AgentHostAhpJsonlLoggingEnabledConfigKey,
 	AgentHostAgentOrchestrationLimitsConfigKey,
 	AgentHostSessionModelOptionsConfigKey,
 	agentHostSessionModelOptionsValues,
@@ -158,10 +157,9 @@ configurationRegistry.registerConfiguration({
 	properties: {
 		[AgentHostAhpJsonlLoggingSettingId]: {
 			type: 'boolean',
-			description: nls.localize('chat.agentHost.ahpJsonlLogging', "When enabled, captures AHP transport messages once: in the window for local and remote connections, or on the host for Mission Control connections. Enabled by default only in Insiders. Each logging process stops capture after writing 500 MiB across all connections, including reconnects. Existing per-connection rotation still applies. Restart the window or host process to reset its budget. Mission Control host capture follows the host's owning window setting, including live changes."),
+			description: nls.localize('chat.agentHost.ahpJsonlLogging', "When enabled, captures AHP transport messages in the window for local and remote connections. Enabled by default only in Insiders. Each logging process stops capture after writing 500 MiB across all connections, including reconnects. Existing per-connection rotation still applies. Restart the window or host process to reset its budget."),
 			default: isAhpJsonlLoggingEnabled(product.quality),
 			tags: ['experimental', 'advanced'],
-			agentHost: { key: AgentHostAhpJsonlLoggingEnabledConfigKey, scope: AgentHostConfigurationSyncScope.Local },
 		},
 		[AgentMergeSettingId.Enabled]: {
 			type: 'boolean',

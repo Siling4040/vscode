@@ -26,7 +26,6 @@ import { CustomizationMigrationType, getMcpServerCustomizationMigrationCandidate
 import { ChatConfiguration } from '../../../common/constants.js';
 import { isMcpServerMigrationDeliverable, McpServerCustomizationMigrator } from '../../aiCustomization/mcpServerCustomizationMigration.js';
 import { IMcpService, WORKSPACE_DOT_MCP_COLLECTION_ID_PREFIX } from '../../../../mcp/common/mcpTypes.js';
-import { IMcpCopilotGlobalConfigurationService } from '../../../../mcp/common/mcpCopilotGlobalConfigurationService.js';
 import { IAgentHostActiveClientService } from './agentHostActiveClientService.js';
 import { IAgentHostCustomizationService } from './agentHostCustomizationService.js';
 import { AgentHostMcpServerApplicability, AgentHostMcpServerDelivery, AgentHostMcpServerEnablementState, AgentHostMcpServerSourceKind, IAgentHostMcpServerSupport, IAgentHostMcpServerSupportSnapshot } from './agentHostMcpServerSupport.js';
@@ -46,7 +45,6 @@ export class AgentHostMcpServerMigrationProvider extends Disposable implements I
 		@IConfigurationService private readonly configurationService: IConfigurationService,
 		@IConfigurationResolverService configurationResolverService: IConfigurationResolverService,
 		@IMcpService private readonly mcpService: IMcpService,
-		@IMcpCopilotGlobalConfigurationService private readonly copilotGlobalConfigurationService: IMcpCopilotGlobalConfigurationService,
 		@IWorkspaceContextService private readonly workspaceContextService: IWorkspaceContextService,
 		@ISecretStorageService secretStorageService: ISecretStorageService,
 	) {
@@ -236,7 +234,7 @@ export class AgentHostMcpServerMigrationProvider extends Disposable implements I
 			|| !snapshot.servers.some(server => server.source.kind === AgentHostMcpServerSourceKind.UserProfile || server.source.kind === AgentHostMcpServerSourceKind.RemoteUser)) {
 			return Promise.resolve(undefined);
 		}
-		return this.copilotGlobalConfigurationService.getConfigurationResource();
+		return Promise.resolve(undefined);
 	}
 
 	private emptyMigration(): McpServerCustomizationMigration {

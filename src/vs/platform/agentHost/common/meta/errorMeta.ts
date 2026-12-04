@@ -4,7 +4,6 @@
  *--------------------------------------------------------------------------------------------*/
 
 import type { ErrorInfo } from '../state/protocol/common/state.js';
-import { readCopilotErrorDetail } from './copilotd/copilotdMetadataReader.js';
 import { readAgentErrorTelemetryMeta as readVSCodeErrorTelemetryMeta, readForwardedChatError } from './vscode/agentErrorMeta.js';
 
 export { isPolicyResolutionErrorData, readForwardedChatErrorFetchType, toPolicyResolutionErrorData } from './vscode/agentErrorMeta.js';
@@ -31,15 +30,9 @@ export function readErrorDetail(error: Pick<ErrorInfo, '_meta'>): ErrorDetail | 
 	if (value) {
 		return { kind: 'fetch', value };
 	}
-	const detail = readCopilotErrorDetail(error);
-	return detail ? { kind: 'diagnostic', ...detail } : undefined;
+	return undefined;
 }
 
 export function readAgentErrorTelemetryMeta(error: ErrorInfo): IAgentErrorTelemetryMeta {
-	const value = readVSCodeErrorTelemetryMeta(error);
-	if (value) {
-		return value;
-	}
-	const detail = readCopilotErrorDetail(error);
-	return error._meta ? { providerCallId: detail?.providerCallId || undefined, serviceRequestId: detail?.serviceRequestId || undefined } : {};
+	return readVSCodeErrorTelemetryMeta(error) ?? {};
 }

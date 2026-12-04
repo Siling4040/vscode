@@ -390,7 +390,7 @@ suite('EmbeddedMcpServerDetail', () => {
 		let config = original;
 		const { detail, input } = createDetail(() => ({
 			config,
-			format: McpResourceFormat.CopilotGlobal,
+			format: McpResourceFormat.Vscode,
 			save: async (previous, next) => { saves.push({ previous, config: next }); },
 		}));
 		mainWindow.document.body.appendChild(detail.element);
@@ -433,7 +433,7 @@ suite('EmbeddedMcpServerDetail', () => {
 	test('the configuration form has accessibility help that returns focus to the form', async () => {
 		const { detail, input, instantiationService } = createDetail(() => ({
 			config: { type: McpServerType.LOCAL, command: 'memory-server' },
-			format: McpResourceFormat.CopilotGlobal,
+			format: McpResourceFormat.Vscode,
 			save: async () => { },
 		}));
 		mainWindow.document.body.appendChild(detail.element);
@@ -485,7 +485,7 @@ suite('EmbeddedMcpServerDetail', () => {
 		let config: IMcpServerConfiguration = { type: McpServerType.LOCAL, command: 'memory-server', env: { TOKEN: 'old' } };
 		const { detail, input, instantiationService } = createDetail(() => ({
 			config,
-			format: McpResourceFormat.CopilotGlobal,
+			format: McpResourceFormat.Vscode,
 			save: async () => { },
 		}));
 		mainWindow.document.body.appendChild(detail.element);
@@ -519,7 +519,6 @@ suite('EmbeddedMcpServerDetail', () => {
 	});
 
 	for (const { format, types, envFile, workingDirectory } of [
-		{ format: McpResourceFormat.CopilotGlobal, types: ['stdio', 'http', 'sse'], envFile: false, workingDirectory: true },
 		{ format: McpResourceFormat.WorkspaceRoot, types: ['stdio', 'http'], envFile: false, workingDirectory: false },
 	]) {
 		test(`edits a server from a shared ${format} configuration through the configuration form`, async () => {

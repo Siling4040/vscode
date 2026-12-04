@@ -3,13 +3,10 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import type Anthropic from '@anthropic-ai/sdk';
 import type { AccountInfo, AgentInfo, ForkSessionOptions, ForkSessionResult, GetSessionMessagesOptions, McpSdkServerConfigWithInstance, McpServerStatus, ModelInfo, Options, PermissionMode, Query, SDKControlInterruptResponse, SDKMessage, SDKSessionInfo, SDKUserMessage, SdkMcpToolDefinition, SessionMessage, SessionMutationOptions, Settings, SlashCommand, WarmQuery } from '@anthropic-ai/claude-agent-sdk';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import type { CCAModel } from '@vscode/copilot-api';
 
 import assert from 'assert';
-import { NullTelemetryService } from '../../../telemetry/common/telemetryUtils.js';
 import { mock } from '../../../../base/test/common/mock.js';
 import { isCustomizationEnabled } from '../../common/customizationEnablement.js';
 import * as fs from 'fs/promises';
@@ -49,11 +46,10 @@ import { IFileService } from '../../../files/common/files.js';
 import { createInMemoryFileService } from '../../../files/test/common/inMemoryFileService.js';
 import { Schemas } from '../../../../base/common/network.js';
 import { INativeEnvironmentService } from '../../../environment/common/environment.js';
-import { AgentPermissionKind, AgentChatMigrationDeferred, IActiveClient, IAgent, IAgentChatContext, IAgentChatDataChange, IAgentChatMetadata, IAgentCreateChatOptions, IAgentCreateChatResult, IAgentCreateSessionConfig, IAgentCreateSessionResult, IAgentMaterializeChatEvent, IAgentSpawnChatEvent, AgentSession, AgentSignal, GITHUB_COPILOT_PROTECTED_RESOURCE, fixedChatOwnerRef } from '../../common/agent.js';
+import { AgentPermissionKind, AgentChatMigrationDeferred, IActiveClient, IAgentChatContext, IAgentChatDataChange, IAgentChatMetadata, IAgentCreateChatOptions, IAgentCreateChatResult, IAgentCreateSessionConfig, IAgentCreateSessionResult, IAgentMaterializeChatEvent, IAgentSpawnChatEvent, AgentSession, AgentSignal, GITHUB_COPILOT_PROTECTED_RESOURCE, GITHUB_REPO_PROTECTED_RESOURCE, fixedChatOwnerRef } from '../../common/agent.js';
 import { subagentChatUri } from '../../common/agentHostChatMinting.js';
 import { AgentHostAutoApprovePolicyRestrictedConfigKey, AgentHostGitHubMcpServerEnabledConfigKey } from '../../common/agentHostSchema.js';
 import { agentModelCatalogStatusKey } from '../../common/agentModelCatalogStatus.js';
-import { AgentHostConfigKey } from '../../common/agentHostCustomizationConfig.js';
 import { SessionConfigKey } from '../../common/sessionConfigKeys.js';
 import { AgentFeedbackAttachmentDisplayKind } from '../../common/meta/agentFeedbackAttachments.js';
 import { ChatInputRequestPurpose, readChatInputRequestPurpose } from '../../common/meta/agentChatInputRequestMeta.js';
@@ -63,8 +59,7 @@ import { CustomizationLoadStatus, CustomizationType, MessageAttachmentKind, Mess
 import { McpServerStatus as McpCustomizationServerStatus, type ChildCustomization, type CustomizationEnablement, type McpServerCustomization } from '../../common/state/protocol/channels-session/state.js';
 import { buildNonPtyShellTerminalUri } from '../../common/nonPtyShellTerminalUri.js';
 import { ISessionDataService } from '../../common/sessionDataService.js';
-import { AHP_AUTH_REQUIRED, ProtocolError } from '../../common/state/sessionProtocol.js';
-import { ChatOriginKind, CustomizationEnablementKind, ProtectedResourceMetadata, ChatInputAnswerState, ChatInputAnswerValueKind, ToolCallStatus, type SessionConfigState, type ChatInputRequest, type ToolDefinition } from '../../common/state/protocol/state.js';
+import { ChatOriginKind, CustomizationEnablementKind, ChatInputAnswerState, ChatInputAnswerValueKind, ToolCallStatus, type SessionConfigState, type ChatInputRequest, type ToolDefinition } from '../../common/state/protocol/state.js';
 import { SessionServerToolName } from '../../common/serverToolNames.js';
 import { serverToolAllowList } from '../../node/claude/claudeServerToolMcpServer.js';
 import { moveSessionToolDefinition } from '../../node/shared/sessionMoveTools.js';
@@ -77,7 +72,7 @@ import { AgentConfigurationService, IAgentConfigurationService } from '../../nod
 import { AgentHostStateManager, IAgentHostStateManager, creationTimeChatStorageResource } from '../../node/agentHostStateManager.js';
 import { IAgentHostCustomizationEnablementService, type IAgentHostCustomizationEnablementService as ICustomizationEnablementService } from '../../node/agentHostCustomizationEnablementService.js';
 import { AgentHostSessionTitleSignal, IAgentHostSessionTitleSignal } from '../../node/agentHostSessionTitleSignal.js';
-import { AgentHostGitHubEndpointService, IAgentHostGitHubEndpointService } from '../../node/agentHostGitHubEndpointService.js';
+import { IAgentHostGitHubEndpointService } from '../../node/agentHostGitHubEndpointService.js';
 import { IAgentHostAuthenticationService, type IAgentHostAuthTokenChangeEvent } from '../../node/agentHostAuthenticationService.js';
 import { createTestGitHubEndpointService } from './testGitHubEndpointService.js';
 import { createTestAgentService, getTestAgentStateManager, registerTestAgentProvider } from './agentServiceTestUtils.js';
@@ -99,9 +94,7 @@ import { AGENT_SDK_SETUP_DOWNLOAD_REQUEST_KEY, AGENT_SDK_SETUP_RELOAD_REQUEST_KE
 import { IAgentSdkDownloader } from '../../node/agentSdkDownloader.js';
 import { RecordingAgentSdkDownloader } from './testAgentSdkDownloader.js';
 import { PendingRequestRegistry } from '../../common/pendingRequestRegistry.js';
-import { ClaudeProxyService, IClaudeProxyCreditsReport, IClaudeProxyHandle, IClaudeProxyService } from '../../node/claude/claudeProxyService.js';
 import { resolvePromptToContentBlocks } from '../../node/claude/claudePromptResolver.js';
-import { CopilotApiService, ICopilotApiService, type ICopilotApiServiceRequestOptions } from '../../node/shared/copilotApiService.js';
 import { AGENT_MERGE_GITHUB_TOOL_RESTRICTION } from '../../node/shared/agentMergeToolRestrictions.js';
 import { createAgentChatContext } from '../../node/agentChatContext.js';
 import { createNoopGitService, createNullSessionDataService, createSessionDataService, RecordingCheckpointService, TestSessionDatabase } from '../common/sessionTestHelpers.js';
@@ -112,10 +105,6 @@ import { IAgentHostChatOwnershipService } from '../../node/agentHostChatOwnershi
 import { RecordingOTelService } from '../common/recordingOTelService.js';
 
 // #region Test fakes
-
-interface IStartCall {
-	readonly token: string;
-}
 
 function reducerBackedEnablementChangeEvent(stateManager: AgentHostStateManager): Event<{ sessions: readonly string[] }> {
 	return Event.map(
@@ -352,39 +341,6 @@ class FakeAgentPluginManager implements IAgentPluginManager {
 	}
 }
 
-class FakeClaudeProxyService implements IClaudeProxyService {
-	declare readonly _serviceBrand: undefined;
-
-	readonly startCalls: IStartCall[] = [];
-	disposeCount = 0;
-
-	/**
-	 * When set, {@link start} rejects with this error instead of returning a
-	 * handle — models a transient proxy-startup failure. The token is still
-	 * recorded in {@link startCalls} before the throw so tests can assert the
-	 * attempt was made.
-	 */
-	startError: Error | undefined;
-
-	/** Tests fire this to simulate a per-request CAPI credits report. */
-	readonly onDidReportCreditsEmitter = new Emitter<IClaudeProxyCreditsReport>();
-	readonly onDidReportCredits: Event<IClaudeProxyCreditsReport> = this.onDidReportCreditsEmitter.event;
-
-	async start(token: string): Promise<IClaudeProxyHandle> {
-		this.startCalls.push({ token });
-		if (this.startError) {
-			throw this.startError;
-		}
-		return {
-			baseUrl: 'http://127.0.0.1:0',
-			nonce: `nonce-for-${token}`,
-			dispose: () => { this.disposeCount++; },
-		};
-	}
-
-	dispose(): void { this.onDidReportCreditsEmitter.dispose(); }
-}
-
 class FakeAgentHostAuthenticationService extends mock<IAgentHostAuthenticationService>() {
 	private readonly _tokens = new Map<string, string>();
 	private readonly _onDidChangeAuthToken = new Emitter<IAgentHostAuthTokenChangeEvent>();
@@ -421,24 +377,10 @@ function connectAuthentication(agent: ClaudeAgent, authenticationService: FakeAg
 	agent.authenticate = async (resource, token) => {
 		const authenticated = await authenticate(resource, token);
 		if (authenticated) {
-			authenticationService.setToken(resource, token);
+			authenticationService.setToken(resource, token ?? '');
 		}
 		return authenticated;
 	};
-}
-
-class FakeCopilotApiService implements ICopilotApiService {
-	declare readonly _serviceBrand: undefined;
-
-	models: (token: string, options?: ICopilotApiServiceRequestOptions) => Promise<CCAModel[]> =
-		async () => [];
-
-	messages(): never { throw new Error('not used in ClaudeAgent tests'); }
-	countTokens(): Promise<Anthropic.MessageTokensCount> { throw new Error('not used in ClaudeAgent tests'); }
-	responses(): Promise<Response> { throw new Error('not used in ClaudeAgent tests'); }
-	utilityChatCompletion(): Promise<never> { throw new Error('not used in ClaudeAgent tests'); }
-	resolveRestrictedTelemetryContext() { return Promise.resolve({ restrictedTelemetryEnabled: false, trackingId: undefined, telemetryEndpoint: undefined }); }
-	resolveApiEndpoint() { return Promise.resolve('https://api.githubcopilot.com'); }
 }
 
 const FakeProductService: IProductService = {
@@ -1047,75 +989,10 @@ class RecordingSessionDataService implements ISessionDataService {
 
 // #endregion
 
-// #region Fixture models
-
-/** Build a {@link CCAModel} with sensible defaults; override per test. */
-function makeModel(overrides: Partial<CCAModel> & { readonly id: string; readonly name: string; readonly vendor: string }): CCAModel {
-	return {
-		billing: { is_premium: false, multiplier: 1, restricted_to: [] },
-		capabilities: {
-			family: 'test',
-			limits: { max_context_window_tokens: 200_000, max_output_tokens: 8192, max_prompt_tokens: 200_000 },
-			object: 'model_capabilities',
-			supports: { parallel_tool_calls: true, streaming: true, tool_calls: true, vision: false },
-			tokenizer: 'o200k_base',
-			type: 'chat',
-		},
-		is_chat_default: false,
-		is_chat_fallback: false,
-		model_picker_category: 'Anthropic',
-		model_picker_enabled: true,
-		object: 'model',
-		policy: { state: 'enabled', terms: '' },
-		preview: false,
-		supported_endpoints: ['/v1/messages'],
-		version: '1',
-		...overrides,
-	};
-}
-
-/**
- * Build a `CCAModelSupports` with `reasoning_effort` / `adaptive_thinking`
- * augmentations the SDK type doesn't yet declare (tracked at
- * microsoft/vscode-capi#85). Mirrors the runtime shape `claudeAgent.ts`
- * narrows at the read boundary.
- */
-function makeSupports(extras: { adaptive_thinking?: boolean; reasoning_effort?: readonly string[] } = {}): CCAModel['capabilities']['supports'] {
-	return { parallel_tool_calls: true, streaming: true, tool_calls: true, vision: false, ...extras } as CCAModel['capabilities']['supports'];
-}
-
-const CLAUDE_OPUS = makeModel({ id: 'claude-opus-4.6', name: 'Claude Opus 4.6', vendor: 'Anthropic' });
-const CLAUDE_SONNET = makeModel({ id: 'claude-sonnet-4.6', name: 'Claude Sonnet 4.6', vendor: 'Anthropic' });
-const NON_ANTHROPIC = makeModel({ id: 'gpt-5', name: 'GPT-5', vendor: 'OpenAI' });
-const ANTHROPIC_NO_MESSAGES_ENDPOINT = makeModel({ id: 'claude-haiku-3.5', name: 'Claude Haiku 3.5', vendor: 'Anthropic', supported_endpoints: ['/chat/completions'] });
-const ANTHROPIC_PICKER_DISABLED = makeModel({ id: 'claude-opus-4.5', name: 'Claude Opus 4.5', vendor: 'Anthropic', model_picker_enabled: false });
-const ANTHROPIC_NO_TOOL_CALLS = makeModel({
-	id: 'claude-sonnet-3.5', name: 'Claude Sonnet 3.5', vendor: 'Anthropic',
-	capabilities: {
-		family: 'test',
-		limits: { max_context_window_tokens: 200_000, max_output_tokens: 8192, max_prompt_tokens: 200_000 },
-		object: 'model_capabilities',
-		supports: { parallel_tool_calls: false, streaming: true, tool_calls: false, vision: false },
-		tokenizer: 'o200k_base',
-		type: 'chat',
-	},
-});
-const SYNTHETIC_AUTO = makeModel({ id: 'auto', name: 'Auto', vendor: 'copilot' });
-
-const ALL_MODELS: readonly CCAModel[] = [
-	CLAUDE_OPUS, CLAUDE_SONNET, NON_ANTHROPIC,
-	ANTHROPIC_NO_MESSAGES_ENDPOINT, ANTHROPIC_PICKER_DISABLED,
-	ANTHROPIC_NO_TOOL_CALLS, SYNTHETIC_AUTO,
-];
-
-// #endregion
-
 // #region Test harness
 
 interface ITestContext {
 	readonly agent: ClaudeAgent;
-	readonly proxy: FakeClaudeProxyService;
-	readonly api: FakeCopilotApiService;
 	readonly sdk: FakeClaudeAgentSdkService;
 	readonly sessionData: RecordingSessionDataService;
 	readonly stateManager: AgentHostStateManager;
@@ -1148,11 +1025,8 @@ class CapturingLogService extends NullLogService {
 
 function createTestContext(
 	disposables: Pick<DisposableStore, 'add'>,
-	overrides?: { logService?: ILogService; database?: TestSessionDatabase; sessionDataService?: ISessionDataService; userHome?: URI; gitHubEndpointService?: IAgentHostGitHubEndpointService; copilotApiService?: ICopilotApiService; claudeProxyService?: IClaudeProxyService; checkpointService?: IAgentHostCheckpointService; nativeAccount?: AccountInfo; startupPerformance?: IAgentHostStartupPerformance },
+	overrides?: { logService?: ILogService; database?: TestSessionDatabase; sessionDataService?: ISessionDataService; userHome?: URI; gitHubEndpointService?: IAgentHostGitHubEndpointService; checkpointService?: IAgentHostCheckpointService; nativeAccount?: AccountInfo; startupPerformance?: IAgentHostStartupPerformance },
 ): ITestContext {
-	const proxy = new FakeClaudeProxyService();
-	const api = new FakeCopilotApiService();
-	api.models = async () => [...ALL_MODELS];
 	const sdk = new FakeClaudeAgentSdkService();
 	// Staged before the agent is constructed: its ctor queues the first model
 	// refresh, which is what asks for the account.
@@ -1181,8 +1055,6 @@ function createTestContext(
 		[INativeEnvironmentService, { userHome: overrides?.userHome ?? URI.file('/mock-home') } as INativeEnvironmentService],
 		[ILogService, logService],
 		[IAgentHostStartupPerformance, overrides?.startupPerformance ?? NullAgentHostStartupPerformance],
-		[ICopilotApiService, overrides?.copilotApiService ?? api],
-		[IClaudeProxyService, overrides?.claudeProxyService ?? proxy],
 		[ISessionDataService, sessionData],
 		[IClaudeAgentSdkService, sdk],
 		[IAgentSdkDownloader, sdkDownloader],
@@ -1235,7 +1107,7 @@ function createTestContext(
 	chats.changeAgent = (chat, nextAgent, context) => changeAgent(chat, nextAgent, toChatContext(chat, context));
 	const getMessages = chats.getMessages.bind(agent.chats);
 	chats.getMessages = (chat, context) => getMessages(chat, toChatContext(chat, context));
-	return { agent, proxy, api, sdk, sessionData, stateManager, configService, otelService, instantiationService, fileService, sdkDownloader };
+	return { agent, sdk, sessionData, stateManager, configService, otelService, instantiationService, fileService, sdkDownloader };
 }
 
 /** Drains the microtask queue so awaited refresh writes settle. */
@@ -1272,39 +1144,6 @@ function forkSourceMessages(sourceId: string): SessionMessage[] {
 		{ type: 'assistant', uuid: 'a1', session_id: sourceId, parent_tool_use_id: null, parent_agent_id: null, message: { id: 'msg_a1', role: 'assistant', content: [{ type: 'text', text: 'apple!' }] } },
 		{ type: 'user', uuid: 'u2', session_id: sourceId, parent_tool_use_id: null, parent_agent_id: null, message: { role: 'user', content: [{ type: 'text', text: 'banana' }] } },
 		{ type: 'assistant', uuid: 'a2', session_id: sourceId, parent_tool_use_id: null, parent_agent_id: null, message: { id: 'msg_a2', role: 'assistant', content: [{ type: 'text', text: 'banana!' }] } },
-	];
-}
-
-/**
- * Foundational services every {@link ClaudeAgentSession} requires for its
- * customization disk scan: an in-memory {@link IFileService} (nothing is
- * seeded under the mock home, so the scan is deterministically empty in
- * tests) and a mock {@link INativeEnvironmentService} supplying `userHome`.
- * Spread into each test {@link ServiceCollection}.
- */
-function claudeFileEnvServices(disposables: Pick<DisposableStore, 'add'>): [typeof IFileService | typeof INativeEnvironmentService, IFileService | INativeEnvironmentService][] {
-	const fileService = createInMemoryFileService(disposables, Schemas.file);
-	return [
-		[IFileService, fileService],
-		[INativeEnvironmentService, { userHome: URI.file('/mock-home') } as INativeEnvironmentService],
-	];
-}
-
-function createTestAgentStateServices(disposables: Pick<DisposableStore, 'add'>): ConstructorParameters<typeof ServiceCollection> {
-	const logService = new NullLogService();
-	const stateManager = disposables.add(new AgentHostStateManager(logService));
-	return [
-		[IAgentConfigurationService, disposables.add(new AgentConfigurationService(stateManager, logService))],
-		[IAgentHostStartupPerformance, NullAgentHostStartupPerformance],
-		[IAgentHostStateManager, stateManager],
-		[IAgentHostChatOwnershipService, createTestChatOwnershipService(stateManager)],
-		[IAgentHostSessionTitleSignal, disposables.add(new AgentHostSessionTitleSignal(stateManager))],
-		[IAgentHostOTelService, new RecordingOTelService()],
-		[IAgentHostCustomizationEnablementService, reducerBackedEnablementService(stateManager)],
-		[IAgentHostCheckpointService, NULL_CHECKPOINT_SERVICE],
-		// Every test ClaudeAgent's always-on merged model refresh reads `userHome`
-		// at construction, so a mock environment service is part of the baseline.
-		[INativeEnvironmentService, { userHome: URI.file('/mock-home') } as INativeEnvironmentService],
 	];
 }
 
@@ -1482,14 +1321,6 @@ suite('ClaudeAgent', () => {
 	test('getProtectedResources returns the GitHub resource', () => {
 		const { agent } = createTestContext(disposables);
 		assert.deepStrictEqual(agent.getProtectedResources(), [{
-			resource: 'https://api.github.com',
-			resource_name: 'GitHub Copilot',
-			authorization_servers: ['https://github.com/login/oauth'],
-			scopes_supported: ['read:user', 'user:email'],
-			// Shape check; the `required` flag itself is the subject of
-			// 'the Copilot resource is unconditionally optional […]'.
-			required: false,
-		}, {
 			resource: 'https://api.github.com/repos',
 			resource_name: 'GitHub Repository',
 			authorization_servers: ['https://github.com/login/oauth'],
@@ -1509,10 +1340,9 @@ suite('ClaudeAgent', () => {
 			rejectsDotCom: await agent.authenticate('https://api.github.com', 'tok'),
 		}, {
 			resources: [
-				{ resource: 'https://ghe.acme.com/api/v3', servers: ['https://ghe.acme.com/login/oauth'] },
 				{ resource: 'https://ghe.acme.com/api/v3/repos', servers: ['https://ghe.acme.com/login/oauth'] },
 			],
-			acceptsEnterpriseCopilot: true,
+			acceptsEnterpriseCopilot: false,
 			rejectsDotCom: false,
 		});
 	});
@@ -1546,198 +1376,11 @@ suite('ClaudeAgent', () => {
 		});
 	});
 
-	test('signed-in probe flips inferred-native to proxy', async () => {
-		// The fix for the startup catch-22: with the SDK
-		// reporting a Claude account, a signed-OUT user resolves to native — which
-		// still advertises the Copilot resource as not-required so the host can
-		// probe. If the host then silently forwards a GitHub token (the user was
-		// signed in all along), the acquired proxy handle re-resolves the default
-		// (rule 2: signed in ⇒ proxy) and flips the transport to proxy, starting
-		// the proxy.
-		const { agent, proxy } = createTestContext(disposables, {
-			nativeAccount: NATIVE_ACCOUNT,
-		});
-		// Signed out at startup ⇒ native, Copilot advertised as not-required.
-		const before = {
-			resources: agent.getProtectedResources().map(r => ({ resource: r.resource, required: r.required })),
-			proxyStarts: proxy.startCalls.length,
-		};
 
-		// Host probe forwards a GitHub token (user was signed in) ⇒ flip to proxy.
-		await agent.authenticate('https://api.github.com', 'gh-token');
-		await tick();
 
-		assert.deepStrictEqual({
-			before,
-			after: {
-				resources: agent.getProtectedResources().map(r => ({ resource: r.resource, required: r.required })),
-				proxyStarts: proxy.startCalls.length,
-			},
-		}, {
-			before: {
-				resources: [
-					{ resource: 'https://api.github.com', required: false },
-					{ resource: 'https://api.github.com/repos', required: false },
-				],
-				proxyStarts: 0,
-			},
-			after: {
-				resources: [
-					{ resource: 'https://api.github.com', required: false },
-					{ resource: 'https://api.github.com/repos', required: false },
-				],
-				proxyStarts: 1,
-			},
-		});
-	});
 
-	test('coalesces concurrent refreshModels calls onto one CAPI models request', async () => {
-		const { agent, api } = createTestContext(disposables);
-		// Block the first request in flight so the second caller has something
-		// to coalesce onto: a periodic scheduler tick landing on top of an
-		// auth-triggered refresh must not double-hit the service.
-		const gate = new DeferredPromise<void>();
-		let modelsCalls = 0;
-		api.models = async () => { modelsCalls++; await gate.p; return [...ALL_MODELS]; };
-		await agent.authenticate('https://api.github.com', 'tok');
-		await tick();
 
-		const first = agent.refreshModels();
-		const second = agent.refreshModels();
-		gate.complete();
-		await Promise.all([first, second]);
 
-		assert.deepStrictEqual({
-			modelsCalls,
-			hasModels: agent.models.get().length > 0,
-		}, {
-			modelsCalls: 1,
-			hasModels: true,
-		});
-	});
-
-	test('keeps the last known-good models only when every attempted source fails', async () => {
-		// Retention is all-or-nothing across the merged catalog: a source that
-		// *answers* is authoritative for its own half. Asking the SDK on every
-		// refresh widened where that bites — a Copilot-only user used to skip the
-		// native half entirely, so a CAPI hiccup held their picker; now the native
-		// half answers "no account" and the merged write drops the stale rows.
-		const { agent, api, sdk } = createTestContext(disposables);
-		api.models = async () => [...ALL_MODELS];
-		await agent.authenticate('https://api.github.com', 'tok');
-		await agent.refreshModels();
-		const populated = agent.models.get().map(model => model.id);
-
-		// Only the proxy fails; the native half answers honestly (no account, so no
-		// models) and that answer is published.
-		api.models = async () => { throw new Error('transient failure'); };
-		await agent.refreshModels();
-		const proxyOnlyFailed = agent.models.get().map(model => model.id);
-
-		// Now nothing can answer: the catalog is held rather than blanked again.
-		api.models = async () => [...ALL_MODELS];
-		await agent.refreshModels();
-		const republished = agent.models.get().map(model => model.id);
-		api.models = async () => { throw new Error('transient failure'); };
-		sdk.supportedModelsRejection = new Error('sdk subprocess died');
-		await agent.refreshModels();
-
-		assert.deepStrictEqual({
-			populated,
-			proxyOnlyFailed,
-			republished,
-			bothFailed: agent.models.get().map(model => model.id),
-		}, {
-			populated: [
-				toClaudeModelSelectionId(CLAUDE_PROVIDER_COPILOT, 'claude-opus-4.6'),
-				toClaudeModelSelectionId(CLAUDE_PROVIDER_COPILOT, 'claude-sonnet-4.6'),
-			],
-			proxyOnlyFailed: [],
-			republished: [
-				toClaudeModelSelectionId(CLAUDE_PROVIDER_COPILOT, 'claude-opus-4.6'),
-				toClaudeModelSelectionId(CLAUDE_PROVIDER_COPILOT, 'claude-sonnet-4.6'),
-			],
-			bothFailed: [
-				toClaudeModelSelectionId(CLAUDE_PROVIDER_COPILOT, 'claude-opus-4.6'),
-				toClaudeModelSelectionId(CLAUDE_PROVIDER_COPILOT, 'claude-sonnet-4.6'),
-			],
-		});
-	});
-
-	test('clears models when enumeration for a replacement token fails', async () => {
-		const { agent, api } = createTestContext(disposables);
-		api.models = async token => {
-			if (token === 'tokB') {
-				throw new Error('token B failure');
-			}
-			return [...ALL_MODELS];
-		};
-		await agent.authenticate('https://api.github.com', 'tokA');
-		await agent.refreshModels();
-
-		await agent.authenticate('https://api.github.com', 'tokB');
-		await agent.refreshModels();
-
-		assert.deepStrictEqual(agent.models.get(), []);
-	});
-
-	test('first sign-in keeps the native catalog published while the proxy catalog enumerates', async () => {
-		// The window gate reads an agent with no models as `Unusable`, so a *first*
-		// First sign-in has no superseded account and must preserve usable native models.
-		const { agent, api, sdk } = createTestContext(disposables, { nativeAccount: NATIVE_ACCOUNT });
-		sdk.supportedModelsResult = [
-			{ value: 'claude-sonnet-4-5-20250929', displayName: 'Claude Sonnet 4.5', description: '', supportedEffortLevels: ['high'] },
-		];
-		// The constructor's bootstrap refresh publishes native-only (no token yet).
-		await waitForState(agent.models, models => models.length > 0);
-		const bootstrap = agent.models.get().map(model => model.name);
-
-		// Hold the CAPI enumeration open so the post-sign-in refresh is still in
-		// flight when we sample the catalog — that pending window is exactly what
-		// the renderer saw as an empty (and therefore `Unusable`) agent.
-		const gate = new DeferredPromise<void>();
-		api.models = async () => { await gate.p; return [...ALL_MODELS]; };
-		await agent.authenticate('https://api.github.com', 'tok');
-		const whileEnumerating = agent.models.get().map(model => model.name);
-
-		gate.complete();
-		await agent.refreshModels();
-
-		assert.deepStrictEqual({
-			bootstrap,
-			whileEnumerating,
-			merged: agent.models.get().map(model => model.name),
-		}, {
-			bootstrap: ['Claude Sonnet 4.5'],
-			whileEnumerating: ['Claude Sonnet 4.5'],
-			merged: ['Claude Opus 4.6', 'Claude Sonnet 4.6', 'Claude Sonnet 4.5'],
-		});
-	});
-
-	test('signed out with an SDK-reported account: models populate from supportedModels() with no proxy start and no CAPI models() call', async () => {
-		// Native enumeration only publishes when the SDK's own account report says
-		// the user is set up, so hand it one. Signed out, so the proxy half of the
-		// merged catalog contributes nothing.
-		const { agent, proxy, api, sdk } = createTestContext(disposables, { nativeAccount: NATIVE_ACCOUNT });
-		let capiModelsCalls = 0;
-		api.models = async () => { capiModelsCalls++; return []; };
-		sdk.supportedModelsResult = [
-			{ value: 'claude-sonnet-4-5-20250929', displayName: 'Claude Sonnet 4.5', description: '', supportedEffortLevels: ['high'] },
-		];
-		// The constructor kicks off an initial native refresh; wait for it to publish.
-		await bootstrapModelRefresh(agent, sdk);
-		assert.deepStrictEqual({
-			models: agent.models.get().map(m => ({ id: m.id, name: m.name })),
-			proxyStarts: proxy.startCalls.length,
-			supportedModelsCalls: sdk.supportedModelsCallCount,
-			capiModelsCalls,
-		}, {
-			models: [{ id: toClaudeModelSelectionId(CLAUDE_PROVIDER_ANTHROPIC, 'claude-sonnet-4-5-20250929'), name: 'Claude Sonnet 4.5' }],
-			proxyStarts: 0,
-			supportedModelsCalls: 1,
-			capiModelsCalls: 0,
-		});
-	});
 
 	test('the SDK default alias row is dropped from the native catalog', async () => {
 		// `supportedModels()` includes a synthetic `default` row ("Default
@@ -1795,491 +1438,7 @@ suite('ClaudeAgent', () => {
 		});
 	});
 
-	test('native-default authenticate still starts the proxy so Copilot-routed models can run', async () => {
-		// With the merged catalog always on, a native default no longer short-
-		// circuits sign-in: `authenticate` falls through to acquire a proxy handle
-		// so a session that later picks a Copilot-routed model has a started proxy
-		// to run against — even though the model-less default
-		// (`_defaultTransportMode`) was native right up to this call.
-		const { agent, proxy } = createTestContext(disposables, {
-			nativeAccount: NATIVE_ACCOUNT,
-		});
-		const accepted = await agent.authenticate('https://api.github.com', 'tok');
-		await tick();
-		assert.deepStrictEqual({ accepted, proxyStarts: proxy.startCalls.length }, { accepted: true, proxyStarts: 1 });
-	});
 
-	test('a host-default transport flip no longer proactively demands auth (sign-in defers to first send)', async () => {
-		// A host-default flip only changes the fallback transport for model-less
-		// sessions; the merged catalog still publishes both providers and
-		// `getProtectedResources()` keeps Copilot optional, so a flip must NOT fire
-		// `auth/required`. Sign-in for a Copilot-routed model defers to the first
-		// send, where `_ensureAuthenticated` throws `AHP_AUTH_REQUIRED`. Signing in
-		// is the surviving runtime flip lever (native default → proxy default).
-		const { agent } = createTestContext(disposables, {
-			nativeAccount: NATIVE_ACCOUNT,
-		});
-		await agent.authenticate('https://api.github.com', 'tok');
-		await tick();
-
-		assert.strictEqual((agent as IAgent).authenticationRequired, undefined);
-	});
-
-	test('construction in proxy mode does not emit auth/required', async () => {
-		const { agent } = createTestContext(disposables);
-
-		await tick();
-
-		assert.strictEqual((agent as IAgent).authenticationRequired, undefined);
-	});
-
-	test('re-authenticating an unchanged token starts the proxy when a prior start left no handle', async () => {
-		// authenticate() always attempts the proxy on sign-in (so the merged
-		// catalog's Copilot models are runnable). A proxy-start failure is soft: it
-		// leaves BOTH the token and the handle unset. Re-authenticating with the
-		// SAME token must therefore retry start() — the uncommitted token reads as
-		// new, not as an "unchanged" short-circuit (which is additionally guarded by
-		// `&& this._proxyHandle`).
-		const { agent, proxy } = createTestContext(disposables);
-		let failNext = true;
-		proxy.start = async (token: string) => {
-			proxy.startCalls.push({ token });
-			if (failNext) {
-				failNext = false;
-				throw new Error('proxy bind failed');
-			}
-			return { baseUrl: 'http://127.0.0.1:0', nonce: `nonce-for-${token}`, dispose: () => { proxy.disposeCount++; } };
-		};
-
-		// First authenticate: start fails softly, leaving token 'T' uncommitted and
-		// no handle.
-		await agent.authenticate('https://api.github.com', 'T');
-		// Re-auth with the SAME token: uncommitted token ⇒ must retry start() (now succeeds).
-		await agent.authenticate('https://api.github.com', 'T');
-		await tick();
-
-		assert.deepStrictEqual({
-			startTokens: proxy.startCalls.map(c => c.token),
-			disposeCount: proxy.disposeCount,
-		}, { startTokens: ['T', 'T'], disposeCount: 0 });
-	});
-
-	test('createChat before authenticate throws ProtocolError(AHP_AUTH_REQUIRED) with protected resources', async () => {
-		const { agent } = createTestContext(disposables);
-
-		await assert.rejects(
-			() => createSession(agent, { workingDirectories: [URI.file('/workspace')] }),
-			(err: Error) =>
-				err instanceof ProtocolError &&
-				err.code === AHP_AUTH_REQUIRED &&
-				Array.isArray(err.data) &&
-				(err.data as ProtectedResourceMetadata[])[0]?.resource === 'https://api.github.com',
-		);
-	});
-
-	for (const duringAuthentication of [false, true]) {
-		test(`enterprise endpoint changes retire Claude proxy credentials (pending authentication: ${duringAuthentication})`, async () => {
-			const logService = new NullLogService();
-			const state = disposables.add(new AgentHostStateManager(logService));
-			const configuration = disposables.add(new AgentConfigurationService(state, logService));
-			const endpoints = disposables.add(new AgentHostGitHubEndpointService(configuration, logService));
-			let retiredCredentialReachedEnterprise = false;
-			const api = disposables.add(new CopilotApiService(async url => {
-				if (String(url).endsWith('/copilot_internal/user')) {
-					retiredCredentialReachedEnterprise ||= !String(url).startsWith('https://api.github.com/');
-					return Response.json({ endpoints: { api: 'https://api.githubcopilot.com' }, access_type_sku: 'sku-a' });
-				}
-				return Response.json({ data: ALL_MODELS });
-			}, logService, FakeProductService, endpoints, NullTelemetryService));
-			const proxy = disposables.add(new ClaudeProxyService(logService, api));
-			const { agent } = createTestContext(disposables, { gitHubEndpointService: endpoints, copilotApiService: api, claudeProxyService: proxy });
-			const authenticating = agent.authenticate(endpoints.getCopilotResource().resource, 'test-token-a');
-			if (!duringAuthentication) {
-				await authenticating;
-				await agent.refreshModels();
-			}
-			configuration.updateRootConfig({ [AgentHostConfigKey.GithubEnterpriseUri]: 'https://acme.ghe.com' });
-			await authenticating;
-			await agent.refreshModels();
-
-			assert.deepStrictEqual({ retiredCredentialReachedEnterprise, models: agent.models.get() }, {
-				retiredCredentialReachedEnterprise: false, models: [],
-			});
-		});
-	}
-
-	test('authenticate populates models filtered to Claude family', async () => {
-		const { agent, proxy } = createTestContext(disposables);
-
-		const accepted = await agent.authenticate('https://api.github.com', 'tok');
-		await tick();
-
-		assert.deepStrictEqual({
-			accepted,
-			startCalls: proxy.startCalls.map(c => c.token),
-			models: agent.models.get(),
-		}, {
-			accepted: true,
-			startCalls: ['tok'],
-			models: [
-				{ provider: 'claude', id: toClaudeModelSelectionId(CLAUDE_PROVIDER_COPILOT, 'claude-opus-4.6'), name: 'Claude Opus 4.6', maxContextWindow: 200_000, maxOutputTokens: 8192, maxPromptTokens: 200_000, supportsVision: false, policyState: 'enabled', _meta: { multiplierNumeric: 1, modelGroupId: CLAUDE_PROVIDER_COPILOT } },
-				{ provider: 'claude', id: toClaudeModelSelectionId(CLAUDE_PROVIDER_COPILOT, 'claude-sonnet-4.6'), name: 'Claude Sonnet 4.6', maxContextWindow: 200_000, maxOutputTokens: 8192, maxPromptTokens: 200_000, supportsVision: false, policyState: 'enabled', _meta: { multiplierNumeric: 1, modelGroupId: CLAUDE_PROVIDER_COPILOT } },
-			],
-		});
-	});
-
-	test('authenticate populates full pricing metadata from billing tokenPrices', async () => {
-		const modelWithPricing = makeModel({
-			id: 'claude-sonnet-4.6', name: 'Claude Sonnet 4.6', vendor: 'Anthropic',
-			billing: {
-				is_premium: false, multiplier: 2, restricted_to: [],
-				// Runtime CAPI fields not yet declared on the SDK type:
-				tokenPrices: { inputPrice: 3, cachePrice: 0.3, cacheWritePrice: 3.75, outputPrice: 15, longContext: { inputPrice: 6, cachePrice: 0.6, cacheWritePrice: 7.5, outputPrice: 30 } },
-				priceCategory: 'medium',
-			} as CCAModel['billing'],
-		});
-
-		const { agent, api } = createTestContext(disposables);
-		api.models = async () => [modelWithPricing];
-		await agent.authenticate('https://api.github.com', 'tok');
-		await tick();
-
-		const models = agent.models.get();
-		assert.strictEqual(models.length, 1);
-		assert.deepStrictEqual(models[0]._meta, {
-			multiplierNumeric: 2,
-			inputCost: 3,
-			cacheCost: 0.3,
-			cacheWriteCost: 3.75,
-			outputCost: 15,
-			longContextInputCost: 6,
-			longContextCacheCost: 0.6,
-			longContextCacheWriteCost: 7.5,
-			longContextOutputCost: 30,
-			priceCategory: 'medium',
-			modelGroupId: CLAUDE_PROVIDER_COPILOT,
-		});
-	});
-
-	test('authenticate surfaces the CAPI chat-default model first; ties preserve insertion order', async () => {
-		// `IAgentModelInfo` carries no explicit `isDefault` bit; the
-		// picker uses `models[0]` as the de facto default at
-		// modelPicker.ts:144. So a stable sort by `is_chat_default`
-		// ensures whichever model CAPI flags as the chat default ends
-		// up at position 0, regardless of the order CAPI returned the
-		// list. Equal-priority entries fall through the comparator
-		// unchanged so insertion order wins on ties.
-		const opus = makeModel({ id: 'claude-opus-4.6', name: 'Claude Opus 4.6', vendor: 'Anthropic' });
-		const sonnetDefault = makeModel({ id: 'claude-sonnet-4.6', name: 'Claude Sonnet 4.6', vendor: 'Anthropic', is_chat_default: true });
-		const haiku = makeModel({ id: 'claude-haiku-4.6', name: 'Claude Haiku 4.6', vendor: 'Anthropic' });
-
-		const { agent, api } = createTestContext(disposables);
-		api.models = async () => [opus, sonnetDefault, haiku];
-		await agent.authenticate('https://api.github.com', 'tok');
-		await tick();
-
-		assert.deepStrictEqual(
-			agent.models.get().map(m => m.id),
-			[
-				toClaudeModelSelectionId(CLAUDE_PROVIDER_COPILOT, 'claude-sonnet-4.6'),
-				toClaudeModelSelectionId(CLAUDE_PROVIDER_COPILOT, 'claude-opus-4.6'),
-				toClaudeModelSelectionId(CLAUDE_PROVIDER_COPILOT, 'claude-haiku-4.6'),
-			],
-		);
-	});
-
-	test('authenticate sources configSchema enum from each model\'s reasoning_effort list (Phase 6.1 / Cycle D3 / I5)', async () => {
-		// Per Phase 6.1 plan D3 + CONTEXT.md M12 (line ~1802): the
-		// `configSchema.properties.thinkingLevel.enum` advertised on each
-		// Claude model must come from that model's own
-		// `capabilities.supports.reasoning_effort` list — different
-		// Claude models support different effort subsets (some
-		// `['low','medium','high']`, some `['high']`, some none at all).
-		// CAPI's `/models` JSON exposes `reasoning_effort: string[]` and
-		// `adaptive_thinking: boolean` on each model's `supports` bag,
-		// but the published `@vscode/copilot-api` types don't yet
-		// surface these fields (tracked at microsoft/vscode-capi#85);
-		// `claudeAgent.ts` narrows the bag locally at the read boundary.
-		const capsBase = {
-			family: 'test',
-			limits: { max_context_window_tokens: 200_000, max_output_tokens: 8192, max_prompt_tokens: 200_000 },
-			object: 'model_capabilities',
-			tokenizer: 'o200k_base',
-			type: 'chat',
-		} as const;
-		const fullEffortModel = makeModel({
-			id: 'claude-opus-4.6', name: 'Claude Opus 4.6', vendor: 'Anthropic',
-			capabilities: { ...capsBase, supports: makeSupports({ adaptive_thinking: true, reasoning_effort: ['low', 'medium', 'high'] }) },
-		});
-		const highOnlyModel = makeModel({
-			id: 'claude-sonnet-4.6', name: 'Claude Sonnet 4.6', vendor: 'Anthropic',
-			capabilities: { ...capsBase, supports: makeSupports({ adaptive_thinking: true, reasoning_effort: ['high'] }) },
-		});
-		const emptyEffortModel = makeModel({
-			id: 'claude-haiku-4.6', name: 'Claude Haiku 4.6', vendor: 'Anthropic',
-			capabilities: { ...capsBase, supports: makeSupports({ adaptive_thinking: false, reasoning_effort: [] }) },
-		});
-		const unknownEffortModel = makeModel({
-			id: 'claude-opus-4.5', name: 'Claude Opus 4.5', vendor: 'Anthropic',
-			capabilities: { ...capsBase, supports: makeSupports({ adaptive_thinking: true, reasoning_effort: ['low', 'bogus', 'high'] }) },
-		});
-		const noEffortFieldModel = makeModel({
-			id: 'claude-sonnet-4.5', name: 'Claude Sonnet 4.5', vendor: 'Anthropic',
-		});
-
-		const { agent, api } = createTestContext(disposables);
-		api.models = async () => [fullEffortModel, highOnlyModel, emptyEffortModel, unknownEffortModel, noEffortFieldModel];
-		await agent.authenticate('https://api.github.com', 'tok');
-		await tick();
-
-		const schemasById = Object.fromEntries(
-			agent.models.get().map(m => [m.id, m.configSchema] as const),
-		);
-		assert.deepStrictEqual(schemasById, {
-			[toClaudeModelSelectionId(CLAUDE_PROVIDER_COPILOT, 'claude-opus-4.6')]: {
-				type: 'object',
-				properties: {
-					thinkingLevel: {
-						type: 'string',
-						title: 'Effort Level',
-						description: 'Controls how much reasoning effort Claude uses.',
-						enum: ['low', 'medium', 'high'],
-						enumLabels: ['Low', 'Medium', 'High'],
-						enumDescriptions: ['Faster responses with less reasoning', 'Balanced reasoning and speed', 'Greater reasoning depth but slower'],
-						default: 'high',
-					},
-				},
-			},
-			[toClaudeModelSelectionId(CLAUDE_PROVIDER_COPILOT, 'claude-sonnet-4.6')]: {
-				type: 'object',
-				properties: {
-					thinkingLevel: {
-						type: 'string',
-						title: 'Effort Level',
-						description: 'Controls how much reasoning effort Claude uses.',
-						enum: ['high'],
-						enumLabels: ['High'],
-						enumDescriptions: ['Greater reasoning depth but slower'],
-						default: 'high',
-					},
-				},
-			},
-			[toClaudeModelSelectionId(CLAUDE_PROVIDER_COPILOT, 'claude-haiku-4.6')]: undefined,
-			[toClaudeModelSelectionId(CLAUDE_PROVIDER_COPILOT, 'claude-opus-4.5')]: {
-				type: 'object',
-				properties: {
-					thinkingLevel: {
-						type: 'string',
-						title: 'Effort Level',
-						description: 'Controls how much reasoning effort Claude uses.',
-						enum: ['low', 'high'],
-						enumLabels: ['Low', 'High'],
-						enumDescriptions: ['Faster responses with less reasoning', 'Greater reasoning depth but slower'],
-						default: 'high',
-					},
-				},
-			},
-			[toClaudeModelSelectionId(CLAUDE_PROVIDER_COPILOT, 'claude-sonnet-4.5')]: undefined,
-		});
-	});
-
-	test('authenticate rejects non-GitHub resources without disturbing state', async () => {
-		const { agent, proxy } = createTestContext(disposables);
-
-		const rejected = await agent.authenticate('https://other.example.com', 'tok');
-		const accepted = await agent.authenticate('https://api.github.com', 'tok');
-		await tick();
-
-		assert.deepStrictEqual({
-			rejected,
-			accepted,
-			startCalls: proxy.startCalls.map(c => c.token),
-			disposeCount: proxy.disposeCount,
-		}, {
-			rejected: false,
-			accepted: true,
-			startCalls: ['tok'],
-			disposeCount: 0,
-		});
-	});
-
-	test('authenticate with the same token does not restart the proxy', async () => {
-		const { agent, proxy } = createTestContext(disposables);
-
-		await agent.authenticate('https://api.github.com', 'tok');
-		await agent.authenticate('https://api.github.com', 'tok');
-		await tick();
-
-		assert.deepStrictEqual({
-			startCalls: proxy.startCalls.length,
-			disposeCount: proxy.disposeCount,
-		}, { startCalls: 1, disposeCount: 0 });
-	});
-
-	test('authenticate with a different token restarts the proxy and disposes the old handle', async () => {
-		const { agent, proxy } = createTestContext(disposables);
-
-		await agent.authenticate('https://api.github.com', 'tokA');
-		await agent.authenticate('https://api.github.com', 'tokB');
-		await tick();
-
-		assert.deepStrictEqual({
-			startTokens: proxy.startCalls.map(c => c.token),
-			disposeCount: proxy.disposeCount,
-		}, {
-			startTokens: ['tokA', 'tokB'],
-			disposeCount: 1,
-		});
-	});
-
-	test('an older proxy startup cannot replace a newer authentication on the same endpoint', async () => {
-		const { agent, proxy } = createTestContext(disposables);
-		const starts = new Map<string, DeferredPromise<IClaudeProxyHandle>>();
-		const disposed: string[] = [];
-		proxy.start = async token => {
-			proxy.startCalls.push({ token });
-			const started = new DeferredPromise<IClaudeProxyHandle>();
-			starts.set(token, started);
-			return started.p;
-		};
-		const handle = (token: string): IClaudeProxyHandle => ({
-			baseUrl: 'http://127.0.0.1:0',
-			nonce: `nonce-for-${token}`,
-			dispose: () => disposed.push(token),
-		});
-
-		const older = agent.authenticate('https://api.github.com', 'tokA');
-		const newer = agent.authenticate('https://api.github.com', 'tokB');
-		starts.get('tokB')?.complete(handle('tokB'));
-		await newer;
-		starts.get('tokA')?.complete(handle('tokA'));
-		await older;
-
-		assert.deepStrictEqual({
-			githubToken: agent['_githubToken'],
-			proxyNonce: agent['_proxyHandle']?.nonce,
-			disposed,
-		}, {
-			githubToken: 'tokB',
-			proxyNonce: 'nonce-for-tokB',
-			disposed: ['tokA'],
-		});
-	});
-
-	test('revoking authentication disposes the Copilot proxy and clears its models', async () => {
-		const { agent, proxy } = createTestContext(disposables);
-		await agent.authenticate('https://api.github.com', 'tok');
-		await tick();
-		assert.ok(agent.models.get().length > 0);
-
-		const accepted = await agent.authenticate('https://api.github.com', '');
-		await tick();
-
-		assert.deepStrictEqual({
-			accepted,
-			githubToken: agent['_githubToken'],
-			proxyHandle: agent['_proxyHandle'],
-			startTokens: proxy.startCalls.map(call => call.token),
-			disposeCount: proxy.disposeCount,
-			models: agent.models.get(),
-		}, {
-			accepted: true,
-			githubToken: undefined,
-			proxyHandle: undefined,
-			startTokens: ['tok'],
-			disposeCount: 1,
-			models: [],
-		});
-	});
-
-	test('authenticate retries proxy startup after a transient failure', async () => {
-		// Regression: a previous implementation set `_githubToken = token`
-		// before awaiting `start()`. If start threw, the token was recorded
-		// but no proxy was running, and the next authenticate() call with
-		// the same token took the "unchanged" path and falsely returned
-		// true. The corrected ordering leaves BOTH `_githubToken` and
-		// `_proxyHandle` unset when start() throws (a soft failure), so a
-		// retry still sees the token as new and re-attempts start().
-		const proxy = new FakeClaudeProxyService();
-		const api = new FakeCopilotApiService();
-		api.models = async () => [...ALL_MODELS];
-
-		// Replace start() with a fake that records every invocation
-		// (whether or not it succeeds) and fails the first attempt only.
-		let failNext = true;
-		proxy.start = async (token: string) => {
-			proxy.startCalls.push({ token });
-			if (failNext) {
-				failNext = false;
-				throw new Error('proxy bind failed');
-			}
-			return {
-				baseUrl: 'http://127.0.0.1:0',
-				nonce: `nonce-for-${token}`,
-				dispose: () => { proxy.disposeCount++; },
-			};
-		};
-
-		const services = new ServiceCollection(
-			[ILogService, new NullLogService()],
-			...createTestAgentStateServices(disposables),
-			[ICopilotApiService, api],
-			[IClaudeProxyService, proxy],
-			[ISessionDataService, createNullSessionDataService()],
-			[IClaudeAgentSdkService, new FakeClaudeAgentSdkService()],
-			[IAgentSdkDownloader, new RecordingAgentSdkDownloader()],
-			[IAgentPluginManager, new FakeAgentPluginManager()],
-			[IAgentHostGitService, createNoopGitService()],
-			[IProductService, FakeProductService],
-			[IAgentHostGitHubEndpointService, createTestGitHubEndpointService()],
-		);
-		const instantiationService: IInstantiationService = disposables.add(new InstantiationService(services));
-		const agent = disposables.add(instantiationService.createInstance(ClaudeAgent));
-
-		// A proxy-start failure is soft: GitHub sign-in still succeeds. The
-		// token and handle stay uncommitted, so the merged refresh that the
-		// soft path kicks off self-gates its proxy source to empty (and this
-		// fixture has no native setup), leaving the catalog empty.
-		const firstAccepted = await agent.authenticate('https://api.github.com', 'tok');
-		await tick();
-		assert.deepStrictEqual(agent.models.get(), []);
-
-		// Retry with the SAME token MUST attempt start() again — the soft
-		// failure left the token uncommitted, so this is seen as a new token
-		// rather than short-circuited as "unchanged".
-		const accepted = await agent.authenticate('https://api.github.com', 'tok');
-		await tick();
-
-		assert.deepStrictEqual({
-			firstAccepted,
-			accepted,
-			startTokens: proxy.startCalls.map(c => c.token),
-			disposeCount: proxy.disposeCount,
-			modelIds: agent.models.get().map(m => m.id),
-		}, {
-			firstAccepted: true,
-			accepted: true,
-			startTokens: ['tok', 'tok'],
-			disposeCount: 0,
-			modelIds: [toClaudeModelSelectionId(CLAUDE_PROVIDER_COPILOT, CLAUDE_OPUS.id), toClaudeModelSelectionId(CLAUDE_PROVIDER_COPILOT, CLAUDE_SONNET.id)],
-		});
-	});
-
-	test('model filter excludes non-Claude entries', async () => {
-		// Same fixture set as the populate test, but assert on ids only —
-		// catches every exclusion criterion in one snapshot.
-		const { agent } = createTestContext(disposables);
-		await agent.authenticate('https://api.github.com', 'tok');
-		await tick();
-
-		assert.deepStrictEqual(
-			agent.models.get().map(m => m.id),
-			[
-				toClaudeModelSelectionId(CLAUDE_PROVIDER_COPILOT, 'claude-opus-4.6'),
-				toClaudeModelSelectionId(CLAUDE_PROVIDER_COPILOT, 'claude-sonnet-4.6'),
-			],
-		);
-	});
 
 	test('AgentSession URI helpers round-trip the claude scheme', () => {
 		const uri = AgentSession.uri('claude', 'abc');
@@ -2290,34 +1449,6 @@ suite('ClaudeAgent', () => {
 		}, { scheme: 'claude', id: 'abc', provider: 'claude' });
 	});
 
-	test('dispose disposes the proxy handle and is idempotent', async () => {
-		const proxy = new FakeClaudeProxyService();
-		const api = new FakeCopilotApiService();
-		api.models = async () => [];
-
-		const services = new ServiceCollection(
-			[ILogService, new NullLogService()],
-			...createTestAgentStateServices(disposables),
-			[ICopilotApiService, api],
-			[IClaudeProxyService, proxy],
-			[ISessionDataService, createNullSessionDataService()],
-			[IClaudeAgentSdkService, new FakeClaudeAgentSdkService()],
-			[IAgentSdkDownloader, new RecordingAgentSdkDownloader()],
-			[IAgentPluginManager, new FakeAgentPluginManager()],
-			[IProductService, FakeProductService],
-			[IAgentHostGitHubEndpointService, createTestGitHubEndpointService()],
-		);
-		const instantiationService: IInstantiationService = disposables.add(new InstantiationService(services));
-		const agent = instantiationService.createInstance(ClaudeAgent);
-
-		await agent.authenticate('https://api.github.com', 'tok');
-		await tick();
-
-		agent.dispose();
-		agent.dispose();
-
-		assert.strictEqual(proxy.disposeCount, 1);
-	});
 
 	test('phase-stub graduation: abortSession + changeModel no longer throw', async () => {
 		// Phase 9 graduation: both methods land in this phase. They are
@@ -2356,45 +1487,6 @@ suite('ClaudeAgent', () => {
 		);
 	});
 
-	test('stale model writes from an old token are dropped', async () => {
-		// Wire a controllable models() so token-A's refresh can hang
-		// while token-B's refresh runs to completion. Phase 4's stale-
-		// write guard MUST drop the late token-A result.
-		const proxy = new FakeClaudeProxyService();
-		const api = new FakeCopilotApiService();
-		const tokAModels = new DeferredPromise<CCAModel[]>();
-		api.models = (token: string) => token === 'tokA'
-			? tokAModels.p
-			: Promise.resolve([CLAUDE_SONNET]);
-
-		const services = new ServiceCollection(
-			[ILogService, new NullLogService()],
-			...createTestAgentStateServices(disposables),
-			[ICopilotApiService, api],
-			[IClaudeProxyService, proxy],
-			[ISessionDataService, createNullSessionDataService()],
-			[IClaudeAgentSdkService, new FakeClaudeAgentSdkService()],
-			[IAgentSdkDownloader, new RecordingAgentSdkDownloader()],
-			[IAgentPluginManager, new FakeAgentPluginManager()],
-			[IProductService, FakeProductService],
-			[IAgentHostGitHubEndpointService, createTestGitHubEndpointService()],
-		);
-		const instantiationService: IInstantiationService = disposables.add(new InstantiationService(services));
-		const agent = disposables.add(instantiationService.createInstance(ClaudeAgent));
-
-		// First authenticate: refresh-A starts and hangs on tokAModels.p.
-		await agent.authenticate('https://api.github.com', 'tokA');
-		// Second authenticate: refresh-B runs to completion, models == [B].
-		await agent.authenticate('https://api.github.com', 'tokB');
-		await tick();
-		assert.deepStrictEqual(agent.models.get().map(m => m.id), [toClaudeModelSelectionId(CLAUDE_PROVIDER_COPILOT, CLAUDE_SONNET.id)]);
-
-		// Now unblock refresh-A: it must observe the rotated token and
-		// drop its write rather than overwrite refresh-B's result.
-		tokAModels.complete([CLAUDE_OPUS]);
-		await tick();
-		assert.deepStrictEqual(agent.models.get().map(m => m.id), [toClaudeModelSelectionId(CLAUDE_PROVIDER_COPILOT, CLAUDE_SONNET.id)]);
-	});
 
 	// #region Phase 5 — session lifecycle
 
@@ -3071,55 +2163,6 @@ suite('ClaudeAgent', () => {
 		});
 	});
 
-	test('first sendMessage on a provisional session materializes it (single startup, single materialize event)', async () => {
-		// Phase 6 §5.1 Test 3 (tracer). Forces the materialize spine into
-		// existence: `_provisionalSessions` map, `_materializeProvisional`,
-		// `IClaudeAgentSdkService.startup()`, `_onDidMaterializeChat`
-		// event, and `entry.send` plumbing in `ClaudeAgentSession`.
-		//
-		// Public-interface assertions only: we never read `_sessions`
-		// or `_provisionalSessions` directly. The behavioral signature
-		// of "first send materializes" is:
-		//   - SDK `startup()` is called exactly once (was 0 after
-		//     createSession; is 1 after sendMessage).
-		//   - The materialize event fires exactly once with the right URI.
-		//   - The startup options carry the working directory the user
-		//     picked at createSession time.
-		const { agent, sdk, proxy } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
-		assert.strictEqual(proxy.startCalls.length, 1, 'proxy started by authenticate');
-
-		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
-		assert.strictEqual(sdk.startupCallCount, 0, 'createSession does not touch the SDK');
-
-		const events: IAgentMaterializeChatEvent[] = [];
-		assert.ok(agent.onDidMaterializeChat, 'agent must expose onDidMaterializeChat');
-		disposables.add(agent.onDidMaterializeChat(e => events.push(e)));
-
-		const sessionId = created.sdkSessionId;
-		sdk.nextQueryMessages = [
-			makeSystemInitMessage(sessionId),
-			makeResultSuccess(sessionId),
-		];
-
-		await agent.chats.sendMessage(defaultChatUri(created.session), 'hi', undefined, undefined, 'turn-1', undefined, undefined, chatContext(defaultChatUri(created.session)));
-
-		assert.deepStrictEqual({
-			startupCallCount: sdk.startupCallCount,
-			materializeEventCount: events.length,
-			eventChat: events[0]?.chat.toString(),
-			eventCwd: events[0]?.workingDirectories?.[0]?.fsPath,
-			startupOptionsCwd: sdk.capturedStartupOptions[0]?.cwd,
-			startupOptionsSessionId: sdk.capturedStartupOptions[0]?.sessionId,
-		}, {
-			startupCallCount: 1,
-			materializeEventCount: 1,
-			eventChat: defaultChatUri(created.session).toString(),
-			eventCwd: URI.file('/work').fsPath,
-			startupOptionsCwd: URI.file('/work').fsPath,
-			startupOptionsSessionId: sessionId,
-		});
-	});
 
 	for (const operation of ['abort', 'dispose'] as const) {
 		test(`${operation} during first SDK startup releases the late runtime without publishing a chat`, async () => {
@@ -3673,39 +2716,6 @@ suite('ClaudeAgent', () => {
 		);
 	});
 
-	test('a forked peer chat inherits its never-materialized parent\'s explicit model', async () => {
-		// The model inheritance in `_resolveParentSession` (`provisionalModel ??
-		// overlay.model`): a peer chat forked from a parent that only ever held
-		// its picked model in `provisionalModel` (never materialized, so the overlay is
-		// empty) must still run that model. Reading the overlay alone would silently
-		// drop it and fall back to the host default. Bare id, proxy default transport.
-		const { agent, sdk, proxy } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
-
-		const created = await createSession(agent, { workingDirectories: [URI.file('/work')], model: { id: 'claude-opus-4.6' } });
-		const parentId = created.sdkSessionId;
-		sdk.forkSessionResult = { sessionId: 'forked-1' };
-		sdk.sessionMessagesById.set(parentId, forkSourceMessages(parentId));
-		sdk.sessionList = [{ sessionId: 'forked-1', summary: 'fork', lastModified: 1, cwd: URI.file('/work').fsPath }];
-
-		const chatUri = URI.parse(buildChatUri(created.session.toString(), 'chat-1'));
-		await agent.chats.createChat(chatUri, created.session, { model: { id: 'claude-opus-4.6' }, ...resolvedChatOptions(), fork: { source: defaultChatUri(created.session), turnId: 'u1' } });
-
-		sdk.nextQueryMessages = [makeSystemInitMessage('forked-1'), makeResultSuccess('forked-1')];
-		await agent.chats.sendMessage(chatUri, 'hi', undefined, undefined, 'turn-1', undefined, undefined, chatContext(chatUri));
-
-		// Materialized over the proxy transport (host default) resuming the fork,
-		// carrying the parent's model normalized to its bare SDK id.
-		assert.deepStrictEqual({
-			model: sdk.capturedStartupOptions[0]?.model,
-			resume: sdk.capturedStartupOptions[0]?.resume,
-			proxyStarts: proxy.startCalls.length,
-		}, {
-			model: 'claude-opus-4-6',
-			resume: 'forked-1',
-			proxyStarts: 1,
-		});
-	});
 
 	test('materializing in a worktree reanchors customization discovery', async () => {
 		const { agent, sdk, fileService, stateManager } = createTestContext(disposables);
@@ -4204,41 +3214,6 @@ suite('ClaudeAgent', () => {
 		});
 	});
 
-	test('proxy credit reports are summed and attached to the turn ChatUsage as copilotUsage', async () => {
-		// CAPI bills real Copilot credits per `/v1/messages` request via
-		// `copilot_usage.total_nano_aiu`, surfaced by the proxy's
-		// `onDidReportCredits` (the SDK strips it from its `result`). The
-		// session accumulates every report for the turn and attaches the
-		// sum to the turn's ChatUsage as `_meta.copilotUsage.totalNanoAiu`.
-		const { agent, proxy, sdk } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
-
-		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
-		const sessionId = created.sdkSessionId;
-		const result = makeResultSuccess(sessionId);
-		sdk.nextQueryMessages = [makeSystemInitMessage(sessionId), result];
-
-		// Two proxy reports (e.g. a main-thread call plus a subagent call)
-		// fired mid-turn, before the result closes the turn. `queryAdvance`
-		// runs just before each message is yielded; index 1 is the result.
-		sdk.queryAdvance = async (idx: number) => {
-			if (idx === 1) {
-				proxy.onDidReportCreditsEmitter.fire({ sessionId, totalNanoAiu: 1_500_000_000 });
-				proxy.onDidReportCreditsEmitter.fire({ sessionId, totalNanoAiu: 500_000_000 });
-			}
-		};
-
-		const signals: AgentSignal[] = [];
-		disposables.add(agent.onDidChatProgress(s => signals.push(s)));
-
-		await agent.chats.sendMessage(defaultChatUri(created.session), 'hi', undefined, undefined, 'turn-1', undefined, undefined, chatContext(defaultChatUri(created.session)));
-
-		const usage = signals
-			.map(s => s.kind === 'action' ? s.action : undefined)
-			.find(a => a?.type === ActionType.ChatUsage);
-		assert.ok(usage && usage.type === ActionType.ChatUsage, 'ChatUsage action present');
-		assert.deepStrictEqual(usage.usage._meta?.copilotUsage, { totalNanoAiu: 2_000_000_000 });
-	});
 
 	test('multiple text blocks each get a distinct partId; deltas route correctly', async () => {
 		// Phase 6 §5.1 Test 9. Anthropic streams interleave text blocks
@@ -4587,112 +3562,6 @@ suite('ClaudeAgent', () => {
 		});
 	});
 
-	test('teardown racing _writeCustomizationDirectory does not orphan the materialized session (C1)', async () => {
-		// Council-review C1 regression. The plan's Q8 belt-and-suspenders
-		// abort guard at `_materializeProvisional` only catches an abort
-		// that lands while `await sdk.startup()` is in flight.
-		// `_writeCustomizationDirectory` is a SECOND async boundary where
-		// a racing teardown (`shutdown`, which drains on `_disposeSequencer` —
-		// a different sequencer from `sendMessage`'s `_sessionSequencer`)
-		// can fire, find the provisional record, abort, remove, and
-		// return. Without the pre-commit abort gate added in this fix,
-		// materialize would still set `_sessions[sessionId]` and fire
-		// `onDidMaterializeChat` — leaking a WarmQuery subprocess.
-		//
-		// Test setup uses a custom session database whose `setMetadata`
-		// blocks on a per-test deferred so we can deterministically
-		// interleave dispose with persist. The fix asserts:
-		//  - the racing `sendMessage` rejects with `CancellationError`
-		//  - the session never lands in `_sessions`
-		//  - `onDidMaterializeChat` never fires
-		//  - the WarmQuery is asyncDisposed (no orphan subprocess)
-		const persistGate = new DeferredPromise<void>();
-		const persistEntered = new DeferredPromise<void>();
-		const blockingDb = new TestSessionDatabase();
-		const originalSetMetadata = blockingDb.setMetadata.bind(blockingDb);
-		blockingDb.setMetadata = async (key, value) => {
-			persistEntered.complete();
-			await persistGate.p;
-			await originalSetMetadata(key, value);
-		};
-
-		const proxy = new FakeClaudeProxyService();
-		const api = new FakeCopilotApiService();
-		api.models = async () => [...ALL_MODELS];
-		const sdk = new FakeClaudeAgentSdkService();
-		const sessionData = createSessionDataService(blockingDb);
-		const logService = new NullLogService();
-		const stateManager = disposables.add(new AgentHostStateManager(logService));
-		const configService = disposables.add(new AgentConfigurationService(stateManager, logService));
-		const services = new ServiceCollection(
-			...claudeFileEnvServices(disposables),
-			[ILogService, logService],
-			[ICopilotApiService, api],
-			[IClaudeProxyService, proxy],
-			[ISessionDataService, sessionData],
-			[IClaudeAgentSdkService, sdk],
-			[IAgentSdkDownloader, new RecordingAgentSdkDownloader()],
-			[IAgentPluginManager, new FakeAgentPluginManager()],
-			[IAgentHostGitService, createNoopGitService()],
-			[IAgentHostCheckpointService, NULL_CHECKPOINT_SERVICE],
-			[IAgentConfigurationService, configService],
-			[IAgentHostStateManager, stateManager],
-			[IAgentHostChatOwnershipService, createTestChatOwnershipService(stateManager)],
-			[IAgentHostCustomizationEnablementService, reducerBackedEnablementService(stateManager)],
-			[IAgentHostSessionTitleSignal, disposables.add(new AgentHostSessionTitleSignal(stateManager))],
-			[IAgentHostStartupPerformance, NullAgentHostStartupPerformance],
-			[IAgentHostOTelService, new RecordingOTelService()],
-			[IProductService, FakeProductService],
-			[IAgentHostGitHubEndpointService, createTestGitHubEndpointService()],
-		);
-		services.set(IAgentHostAuthenticationService, disposables.add(new FakeAgentHostAuthenticationService()));
-		const instantiationService: IInstantiationService = disposables.add(new InstantiationService(services));
-		const agent: ClaudeAgent = disposables.add(instantiationService.createInstance(ClaudeAgent));
-
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
-		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
-		await bindDefaultChat(agent, created.session);
-		const sessionId = created.sdkSessionId;
-		sdk.nextQueryMessages = [makeSystemInitMessage(sessionId), makeResultSuccess(sessionId)];
-
-		const materializeEvents: IAgentMaterializeChatEvent[] = [];
-		disposables.add(agent.onDidMaterializeChat(e => materializeEvents.push(e)));
-
-		// Kick off the materialize. It will pass the post-startup abort
-		// gate, create the wrapper, then park inside `setMetadata`.
-		const send = agent.chats.sendMessage(defaultChatUri(created.session), 'hi', undefined, undefined, 'turn-1', undefined, undefined, chatContext(defaultChatUri(created.session)));
-		const settle: { rejected?: unknown } = {};
-		const sendDone = send.then(() => { settle.rejected = false; }, err => { settle.rejected = err; });
-
-		// Wait until the persist step has actually been entered. This is
-		// the deterministic gate — without it we'd be racing the materialize
-		// progress against our dispose call.
-		await persistEntered.p;
-
-		// Now tear down while persist is parked. The dispose-sequencer is
-		// independent of the send-sequencer, so this runs immediately:
-		// finds the provisional, aborts the controller, drops the live
-		// entry, returns.
-		await agent.shutdown();
-
-		// Release the persist gate. Materialize resumes after the
-		// `await setMetadata`, hits the pre-commit abort gate (signal is
-		// aborted), disposes the wrapper, and throws CancellationError.
-		persistGate.complete();
-		await sendDone;
-
-		assert.deepStrictEqual({
-			rejectedIsCancellation: isCancellationError(settle.rejected),
-			sessionNotInMap: agent.getSessionForTesting(created.session) === undefined,
-			materializeNeverFired: materializeEvents.length === 0,
-			warmQueryDisposed: sdk.warmQueries[0]?.asyncDisposeCount === 1,
-		}, {
-			rejectedIsCancellation: true,
-			sessionNotInMap: true,
-			materializeNeverFired: true,
-			warmQueryDisposed: true,
-		});
-	});
 
 	test('disposing a provisional session never calls SDK startup and removes the record', async () => {
 		// Phase 6 §5.1 Test 12. Symmetric with createSession's
@@ -5484,93 +4353,6 @@ suite('ClaudeAgent', () => {
 		assert.deepStrictEqual({ a, b, distinct: a !== b }, { a: [], b: [], distinct: true });
 	});
 
-	test('native catalog returns every SDK entry while migration returns known sessions', async () => {
-		// Plan section 3.3.2: the SDK is the source of truth; the per-session DB
-		// is a pure overlay/cache. We seed two SDK entries and a single
-		// DB carrying `claude.customizationDirectory` for entry 'a'. The
-		// result must include both entries; the overlay value must
-		// surface only on the entry that has a DB.
-		const dbA = new TestSessionDatabase();
-		const dbB = new TestSessionDatabase();
-		const dbC = new TestSessionDatabase();
-		await dbA.setMetadata('claude.customizationDirectory', URI.file('/foo').toString());
-		await dbA.setMetadata('agentHost.workspaceless', 'false');
-
-		const sessionData: ISessionDataService = {
-			...createNullSessionDataService(),
-			openDatabase: session => ({
-				object: AgentSession.id(session) === 'a' ? dbA : AgentSession.id(session) === 'b' ? dbB : dbC,
-				dispose: () => { /* no-op */ },
-			}),
-			tryOpenDatabase: async session => {
-				if (AgentSession.id(session) === 'a') {
-					return { object: dbA, dispose: () => { /* no-op */ } };
-				}
-				if (AgentSession.id(session) === 'b') {
-					return { object: dbB, dispose: () => { /* no-op */ } };
-				}
-				if (AgentSession.id(session) === 'c') {
-					return { object: dbC, dispose: () => { /* no-op */ } };
-				}
-				return undefined;
-			},
-		};
-		const sdk = new FakeClaudeAgentSdkService();
-		sdk.sessionList = [
-			{ sessionId: 'a', summary: 'Session A', lastModified: 1000, createdAt: 900 },
-			{ sessionId: 'b', summary: 'Session B', lastModified: 2000, createdAt: 1900 },
-			{ sessionId: 'c', summary: 'Session C', lastModified: 3000, createdAt: 2900 },
-		];
-
-		const services = new ServiceCollection(
-			[ILogService, new NullLogService()],
-			...createTestAgentStateServices(disposables),
-			[ICopilotApiService, new FakeCopilotApiService()],
-			[IClaudeProxyService, new FakeClaudeProxyService()],
-			[ISessionDataService, sessionData],
-			[IClaudeAgentSdkService, sdk],
-			[IAgentSdkDownloader, new RecordingAgentSdkDownloader()],
-			[IAgentPluginManager, new FakeAgentPluginManager()],
-			[IProductService, FakeProductService],
-			[IAgentHostGitHubEndpointService, createTestGitHubEndpointService()],
-		);
-		const instantiationService = disposables.add(new InstantiationService(services));
-		const agent = disposables.add(instantiationService.createInstance(ClaudeAgent));
-		await agent.materializeChat(defaultChatUri(AgentSession.uri('claude', 'b')), chatContext(defaultChatUri(AgentSession.uri('claude', 'b'))), undefined);
-
-		const result = await discoverClaudeCodeChats(agent);
-		const chatsToMigrate = await agent.listChatsToMigrate();
-		assert.ok(result);
-		assert.ok(chatsToMigrate);
-		const a = result.find(r => sessionIdOfChat(r.chat) === 'a');
-		const b = result.find(r => sessionIdOfChat(r.chat) === 'b');
-		assert.deepStrictEqual({
-			count: result.length,
-			ids: result.map(r => sessionIdOfChat(r.chat)).sort(),
-			summaryA: a?.summary,
-			summaryB: b?.summary,
-			modifiedA: a?.modifiedTime,
-			modifiedB: b?.modifiedTime,
-			sdkCalls: sdk.listSessionsCallCount,
-			availabilityRequests: sdk.ensureAvailableCalls,
-			migrationChats: chatsToMigrate === AgentChatMigrationDeferred ? undefined : chatsToMigrate?.map(r => sessionIdOfChat(r.chat)),
-		}, {
-			count: 3,
-			ids: ['a', 'b', 'c'],
-			summaryA: 'Session A',
-			summaryB: 'Session B',
-			modifiedA: 1000,
-			modifiedB: 2000,
-			sdkCalls: 2,
-			availabilityRequests: 0,
-			migrationChats: ['a'],
-		});
-
-		sdk.sessionList = [];
-		assert.deepStrictEqual(await agent.listChatsToMigrate(), []);
-		sdk.listSessionsRejection = new Error('catalog unavailable');
-		assert.strictEqual(await agent.listChatsToMigrate(), undefined);
-	});
 
 	test('native discovery emits only unknown Claude Code chats as external', async () => {
 		const knownInternal = AgentSession.uri('claude', 'known-internal');
@@ -5603,194 +4385,8 @@ suite('ClaudeAgent', () => {
 		assert.deepStrictEqual(emitted, [{ ...chats[2], external: true }]);
 	});
 
-	test('external chat discovery tolerates a corrupt DB without poisoning the rest of the listing', async () => {
-		// Plan section 3.3.2 risk: a single corrupt per-session DB MUST NOT
-		// drop the other entries from the listing. CopilotAgent's
-		// `Promise.all`-with-throwing-mapper pattern at copilotAgent.ts:519
-		// has this latent bug; we follow AgentService.listSessions's
-		// inner-try/catch pattern instead. We simulate the failure by
-		// rejecting `tryOpenDatabase` for one specific sessionId; the
-		// other two must still surface, and the corrupt one must fall
-		// back to the bare SDK-derived entry (NOT undefined / NOT
-		// dropped).
-		const dbOk = new TestSessionDatabase();
-		await dbOk.setMetadata('claude.customizationDirectory', URI.file('/ok').toString());
 
-		const sessionData: ISessionDataService = {
-			...createNullSessionDataService(),
-			tryOpenDatabase: async session => {
-				const id = AgentSession.id(session);
-				if (id === 'corrupt') {
-					throw new Error('simulated DB open failure');
-				}
-				if (id === 'ok') {
-					return { object: dbOk, dispose: () => { /* no-op */ } };
-				}
-				return undefined;
-			},
-		};
-		const sdk = new FakeClaudeAgentSdkService();
-		sdk.sessionList = [
-			{ sessionId: 'ok', summary: 'OK', lastModified: 100 },
-			{ sessionId: 'corrupt', summary: 'Corrupt', lastModified: 200 },
-			{ sessionId: 'external', summary: 'External', lastModified: 300 },
-		];
 
-		const services = new ServiceCollection(
-			[ILogService, new NullLogService()],
-			...createTestAgentStateServices(disposables),
-			[ICopilotApiService, new FakeCopilotApiService()],
-			[IClaudeProxyService, new FakeClaudeProxyService()],
-			[ISessionDataService, sessionData],
-			[IClaudeAgentSdkService, sdk],
-			[IAgentSdkDownloader, new RecordingAgentSdkDownloader()],
-			[IAgentPluginManager, new FakeAgentPluginManager()],
-			[IProductService, FakeProductService],
-			[IAgentHostGitHubEndpointService, createTestGitHubEndpointService()],
-		);
-		const instantiationService = disposables.add(new InstantiationService(services));
-		const agent = disposables.add(instantiationService.createInstance(ClaudeAgent));
-
-		const result = await discoverClaudeCodeChats(agent);
-		assert.ok(result);
-		const find = (id: string) => result.find(r => sessionIdOfChat(r.chat) === id);
-		assert.deepStrictEqual({
-			count: result.length,
-			ids: result.map(r => sessionIdOfChat(r.chat)).sort(),
-			corruptSummary: find('corrupt')?.summary,
-		}, {
-			count: 3,
-			ids: ['corrupt', 'external', 'ok'],
-			corruptSummary: 'Corrupt',
-		});
-	});
-
-	test('external chat discovery returns undefined (cannot enumerate yet) when the SDK fails to load', async () => {
-		// Copilot-reviewer comment: `AgentService.listSessions` fans out
-		// across providers via `Promise.all` (agentService.ts:202-204).
-		// If our SDK dynamic import rejects (corrupt install, missing
-		// optional dep) and we let it propagate, every other provider's
-		// session list disappears too \u2014 the sibling Copilot provider
-		// goes blank. Catching here keeps Claude's row from poisoning the
-		// fan-out; `undefined` (not `[]`) signals "can't enumerate yet"
-		// rather than falsely claiming there are no external chats, so the
-		// caller retries on the next external discovery pass instead of
-		// permanently dropping this provider's chats from migration.
-		const sdk = new FakeClaudeAgentSdkService();
-		sdk.listSessionsRejection = new Error('simulated SDK load failure');
-
-		const services = new ServiceCollection(
-			[ILogService, new NullLogService()],
-			...createTestAgentStateServices(disposables),
-			[ICopilotApiService, new FakeCopilotApiService()],
-			[IClaudeProxyService, new FakeClaudeProxyService()],
-			[ISessionDataService, createNullSessionDataService()],
-			[IClaudeAgentSdkService, sdk],
-			[IAgentSdkDownloader, new RecordingAgentSdkDownloader()],
-			[IAgentPluginManager, new FakeAgentPluginManager()],
-			[IProductService, FakeProductService],
-			[IAgentHostGitHubEndpointService, createTestGitHubEndpointService()],
-		);
-		const instantiationService = disposables.add(new InstantiationService(services));
-		const agent = disposables.add(instantiationService.createInstance(ClaudeAgent));
-
-		const result = await discoverClaudeCodeChats(agent);
-		assert.deepStrictEqual(result, undefined);
-	});
-
-	test('getChatMetadata joins SDK info with sidecar overlay, returns SDK-only fields for external sessions, and undefined for unknown ids (Phase 6.1 / Cycle D4 / I7)', async () => {
-		// Phase 6.1 plan / Cycle D4 + drift I7. CONTEXT.md M11 / agents.md
-		// section "Lazy session metadata" (~line 2125) require Claude to
-		// expose a per-chat lookup that mirrors the
-		// `IAgent.getChatMetadata` shape so AgentService can hydrate
-		// stale session URIs without enumerating the full provider
-		// catalog. The Claude shape MUST surface external CLI sessions
-		// (no sidecar) — otherwise `claude:/<id>` URIs from raw Anthropic
-		// CLI runs become un-hydrate-able once enumerated. Composes:
-		//   sdkService.getSessionInfo(id)   -> summary, cwd, timestamps
-		//   _readSessionMetadata(uri)       -> model, customizationDirectory
-		// SDK miss => undefined (caller treats as deleted/not-yet-created).
-		const dbSidecar = new TestSessionDatabase();
-		await dbSidecar.setMetadata('claude.customizationDirectory', URI.file('/cust').toString());
-		await dbSidecar.setMetadata('claude.model', JSON.stringify({ id: 'claude-opus-4.6', config: { thinkingLevel: 'high' } }));
-
-		const sessionData: ISessionDataService = {
-			...createNullSessionDataService(),
-			tryOpenDatabase: async session => {
-				if (AgentSession.id(session) === 'sidecar') {
-					return { object: dbSidecar, dispose: () => { /* no-op */ } };
-				}
-				return undefined;
-			},
-		};
-		const sdk = new FakeClaudeAgentSdkService();
-		sdk.sessionList = [
-			{ sessionId: 'sidecar', summary: 'With Sidecar', lastModified: 5000, createdAt: 4900, cwd: '/work' },
-			{ sessionId: 'external', summary: 'External', lastModified: 6000, createdAt: 5900, cwd: '/raw-cli' },
-		];
-
-		const services = new ServiceCollection(
-			[ILogService, new NullLogService()],
-			...createTestAgentStateServices(disposables),
-			[ICopilotApiService, new FakeCopilotApiService()],
-			[IClaudeProxyService, new FakeClaudeProxyService()],
-			[ISessionDataService, sessionData],
-			[IClaudeAgentSdkService, sdk],
-			[IAgentSdkDownloader, new RecordingAgentSdkDownloader()],
-			[IAgentPluginManager, new FakeAgentPluginManager()],
-			[IProductService, FakeProductService],
-			[IAgentHostGitHubEndpointService, createTestGitHubEndpointService()],
-		);
-		const instantiationService = disposables.add(new InstantiationService(services));
-		const agent = disposables.add(instantiationService.createInstance(ClaudeAgent));
-
-		const sidecarUri = AgentSession.uri('claude', 'sidecar');
-		const externalUri = AgentSession.uri('claude', 'external');
-		const unknownUri = AgentSession.uri('claude', 'unknown');
-		const sidecarChat = defaultChatUri(sidecarUri);
-		const externalChat = defaultChatUri(externalUri);
-		const unknownChat = defaultChatUri(unknownUri);
-
-		const sidecar = await agent.getChatMetadata(sidecarChat, chatContext(sidecarChat));
-		const external = await agent.getChatMetadata(externalChat, chatContext(externalChat));
-		const unknown = await agent.getChatMetadata(unknownChat, chatContext(unknownChat));
-
-		assert.deepStrictEqual({
-			sidecar: {
-				chat: sidecar?.chat.toString(),
-				summary: sidecar?.summary,
-				startTime: sidecar?.startTime,
-				modifiedTime: sidecar?.modifiedTime,
-				workingDirectory: sidecar?.workingDirectories?.[0]?.toString(),
-			},
-			external: {
-				chat: external?.chat.toString(),
-				summary: external?.summary,
-				startTime: external?.startTime,
-				modifiedTime: external?.modifiedTime,
-				workingDirectory: external?.workingDirectories?.[0]?.toString(),
-			},
-			unknown,
-			sdkLookups: sdk.getSessionInfoCalls.slice().sort(),
-		}, {
-			sidecar: {
-				chat: sidecarChat.toString(),
-				summary: 'With Sidecar',
-				startTime: 4900,
-				modifiedTime: 5000,
-				workingDirectory: URI.file('/work').toString(),
-			},
-			external: {
-				chat: externalChat.toString(),
-				summary: 'External',
-				startTime: 5900,
-				modifiedTime: 6000,
-				workingDirectory: URI.file('/raw-cli').toString(),
-			},
-			unknown: undefined,
-			sdkLookups: ['external', 'sidecar', 'unknown'],
-		});
-	});
 
 	test('getChatMetadata resolves a registered AH session through its exact default-chat backing', async () => {
 		const { agent, sdk } = createTestContext(disposables);
@@ -5811,59 +4407,6 @@ suite('ClaudeAgent', () => {
 		});
 	});
 
-	test('restoring chat history downloads a cold SDK while passive metadata and discovery stay cold', async () => {
-		const sdk = new FakeClaudeAgentSdkService();
-		sdk.canLoadWithoutDownloadResult = false;
-		sdk.ensureAvailableGate = Promise.resolve().then(() => { sdk.canLoadWithoutDownloadResult = true; });
-		sdk.sessionList = [
-			{ sessionId: 'materialized', summary: 'Materialized Session', lastModified: 5000, createdAt: 4900, cwd: '/work' },
-		];
-		sdk.sessionMessagesById.set('materialized', forkSourceMessages('materialized'));
-
-		const services = new ServiceCollection(
-			[ILogService, new NullLogService()],
-			...createTestAgentStateServices(disposables),
-			[IAgentHostGitHubEndpointService, createTestGitHubEndpointService()],
-			[ICopilotApiService, new FakeCopilotApiService()],
-			[IClaudeProxyService, new FakeClaudeProxyService()],
-			[ISessionDataService, createNullSessionDataService()],
-			[IClaudeAgentSdkService, sdk],
-			[IAgentSdkDownloader, new RecordingAgentSdkDownloader()],
-			[IAgentPluginManager, new FakeAgentPluginManager()],
-			[IProductService, FakeProductService],
-		);
-		const instantiationService = disposables.add(new InstantiationService(services));
-		const agent = disposables.add(instantiationService.createInstance(ClaudeAgent));
-		const discoveredChats: number[] = [];
-		disposables.add(agent.onDidDiscoverChats(chats => discoveredChats.push(chats.length)));
-		void agent.startChatDiscovery();
-
-		const sessionUri = AgentSession.uri('claude', 'materialized');
-		const chat = defaultChatUri(sessionUri);
-		const passiveMetadata = await agent.getChatMetadata(chat, chatContext(chat));
-		const restoredMetadata = await agent.getChatMetadata(chat, chatContext(chat), undefined, { activation: 'restore' });
-		await bindDefaultChat(agent, sessionUri);
-		const messages = await agent.chats.getMessages(defaultChatUri(sessionUri), chatContext(defaultChatUri(sessionUri)));
-		await timeout(0);
-
-		assert.deepStrictEqual({
-			passiveMetadata,
-			restoredSummary: restoredMetadata?.summary,
-			messageCount: messages.length,
-			getSessionInfoCalls: sdk.getSessionInfoCalls,
-			getSessionMessagesCalls: sdk.getSessionMessagesCalls,
-			availabilityRequests: sdk.ensureAvailableCalls,
-			discoveredChats,
-		}, {
-			passiveMetadata: undefined,
-			restoredSummary: 'Materialized Session',
-			messageCount: 2,
-			getSessionInfoCalls: ['materialized'],
-			getSessionMessagesCalls: [{ sessionId: 'materialized', options: { includeSystemMessages: true } }],
-			availabilityRequests: 1,
-			discoveredChats: [],
-		});
-	});
 
 	test('shutdown is idempotent and returns the same memoized promise on concurrent calls', async () => {
 		// Phase 6+ INVARIANT: the SDK Query subprocess for each live
@@ -6103,140 +4646,7 @@ suite('ClaudeAgent', () => {
 		assert.deepStrictEqual(result, { items: [] });
 	});
 
-	test('dispose releases the proxy handle even with no materialized sessions', async () => {
-		// Phase-6 update: the wrapper-before-proxy ordering invariant
-		// only applies once a session has been materialized — provisional
-		// sessions hold no SDK subprocess that talks to the proxy. The
-		// wrapper-before-proxy ordering test moves to Cycle 11 (§5.1
-		// Test 11 — dispose materialized aborts controller). What this
-		// test still pins for Phase 6: dispose releases the proxy handle
-		// even if no session was ever materialized, so authenticated-but-
-		// unused agents don't leak the proxy refcount.
-		let proxyDisposed = false;
 
-		class RecordingProxyService implements IClaudeProxyService {
-			declare readonly _serviceBrand: undefined;
-			readonly onDidReportCredits: Event<IClaudeProxyCreditsReport> = Event.None;
-			async start(_token: string): Promise<IClaudeProxyHandle> {
-				return {
-					baseUrl: 'http://127.0.0.1:0',
-					nonce: 'n',
-					dispose: () => { proxyDisposed = true; },
-				};
-			}
-			dispose(): void { /* no-op */ }
-		}
-
-		const services = new ServiceCollection(
-			...claudeFileEnvServices(disposables),
-			[ILogService, new NullLogService()],
-			...createTestAgentStateServices(disposables),
-			[ICopilotApiService, new FakeCopilotApiService()],
-			[IClaudeProxyService, new RecordingProxyService()],
-			[ISessionDataService, createNullSessionDataService()],
-			[IClaudeAgentSdkService, new FakeClaudeAgentSdkService()],
-			[IAgentSdkDownloader, new RecordingAgentSdkDownloader()],
-			[IAgentPluginManager, new FakeAgentPluginManager()],
-			[IAgentHostGitService, createNoopGitService()],
-			[IProductService, FakeProductService],
-			[IAgentHostGitHubEndpointService, createTestGitHubEndpointService()],
-			[IAgentHostAuthenticationService, disposables.add(new FakeAgentHostAuthenticationService())],
-		);
-		const instantiationService = disposables.add(new InstantiationService(services));
-		const agent = instantiationService.createInstance(ClaudeAgent);
-
-		await agent.authenticate('https://api.github.com', 'tok');
-		await createSession(agent, { workingDirectories: [URI.file('/work')] });
-		agent.dispose();
-
-		assert.strictEqual(proxyDisposed, true);
-	});
-
-	test('agent.dispose() during a racing first sendMessage aborts the provisional and disposes the WarmQuery', async () => {
-		// Copilot reviewer: `dispose()` did not abort provisional
-		// AbortControllers. If a `sendMessage` was racing materialize
-		// (parked inside `_writeCustomizationDirectory`), `dispose()`
-		// would synchronously dispose `_sessions` and remove provisional
-		// records via teardown — but the materialize sequencer
-		// continuation, having already passed the post-startup abort
-		// gate, would resume past the persist step and call
-		// `_sessions.set(...)` on an already-disposed DisposableMap,
-		// orphaning the WarmQuery subprocess. The fix adds a
-		// `provisional.abortController.abort()` step before
-		// `super.dispose()` so the post-customization-write abort gate
-		// catches the race and asyncDisposes the WarmQuery.
-		const persistGate = new DeferredPromise<void>();
-		const persistEntered = new DeferredPromise<void>();
-		const blockingDb = new TestSessionDatabase();
-		const originalSetMetadata = blockingDb.setMetadata.bind(blockingDb);
-		blockingDb.setMetadata = async (key, value) => {
-			persistEntered.complete();
-			await persistGate.p;
-			await originalSetMetadata(key, value);
-		};
-
-		const proxy = new FakeClaudeProxyService();
-		const api = new FakeCopilotApiService();
-		api.models = async () => [...ALL_MODELS];
-		const sdk = new FakeClaudeAgentSdkService();
-		const sessionData = createSessionDataService(blockingDb);
-		const logService = new NullLogService();
-		const stateManager = disposables.add(new AgentHostStateManager(logService));
-		const configService = disposables.add(new AgentConfigurationService(stateManager, logService));
-
-		const services = new ServiceCollection(
-			...claudeFileEnvServices(disposables),
-			[ILogService, logService],
-			[ICopilotApiService, api],
-			[IClaudeProxyService, proxy],
-			[ISessionDataService, sessionData],
-			[IClaudeAgentSdkService, sdk],
-			[IAgentSdkDownloader, new RecordingAgentSdkDownloader()],
-			[IAgentPluginManager, new FakeAgentPluginManager()],
-			[IAgentHostGitService, createNoopGitService()],
-			[IAgentHostCheckpointService, NULL_CHECKPOINT_SERVICE],
-			[IAgentConfigurationService, configService],
-			[IAgentHostStateManager, stateManager],
-			[IAgentHostChatOwnershipService, createTestChatOwnershipService(stateManager)],
-			[IAgentHostCustomizationEnablementService, reducerBackedEnablementService(stateManager)],
-			[IAgentHostSessionTitleSignal, disposables.add(new AgentHostSessionTitleSignal(stateManager))],
-			[IAgentHostOTelService, new RecordingOTelService()],
-			[IProductService, FakeProductService],
-			[IAgentHostGitHubEndpointService, createTestGitHubEndpointService()],
-		);
-		services.set(IAgentHostAuthenticationService, disposables.add(new FakeAgentHostAuthenticationService()));
-		services.set(IAgentHostStartupPerformance, NullAgentHostStartupPerformance);
-		const instantiationService: IInstantiationService = disposables.add(new InstantiationService(services));
-		const agent: ClaudeAgent = instantiationService.createInstance(ClaudeAgent);
-
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
-		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
-		await bindDefaultChat(agent, created.session);
-		const sessionId = created.sdkSessionId;
-		sdk.nextQueryMessages = [makeSystemInitMessage(sessionId), makeResultSuccess(sessionId)];
-
-		const send = agent.chats.sendMessage(defaultChatUri(created.session), 'hi', undefined, undefined, 'turn-1', undefined, undefined, chatContext(defaultChatUri(created.session)));
-		const settle: { rejected?: unknown } = {};
-		const sendDone = send.then(() => { settle.rejected = false; }, err => { settle.rejected = err; });
-
-		await persistEntered.p;
-
-		// Now dispose the WHOLE AGENT while persist is parked. This is
-		// the path the reviewer flagged: provisional AbortController
-		// must be aborted so the post-customization-write gate catches.
-		agent.dispose();
-
-		persistGate.complete();
-		await sendDone;
-
-		assert.deepStrictEqual({
-			rejectedIsCancellation: isCancellationError(settle.rejected),
-			warmQueryDisposed: sdk.warmQueries[0]?.asyncDisposeCount === 1,
-		}, {
-			rejectedIsCancellation: true,
-			warmQueryDisposed: true,
-		});
-	});
 
 	test('onClientToolCallComplete is a benign no-op for an unknown toolCallId (Phase 10)', () => {
 		// `AgentSideEffects` fires `onClientToolCallComplete` for every
@@ -6278,7 +4688,7 @@ suite('ClaudeAgent', () => {
 
 	test('setClientTools after materialize triggers yield-restart on next sendMessage with the new tool set', async () => {
 		const { agent, sdk } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const sessionId = created.sdkSessionId;
 
@@ -6950,67 +5360,6 @@ suite('ClaudeAgent — per-session provider', () => {
 		return { sessionUri: created.session, sessionId, advance };
 	}
 
-	test('a cross-transport model switch defers, then rebuilds on the new (native) transport at the next send (US 11)', async () => {
-		const ctx = createTestContext(disposables);
-		const { sessionUri, sessionId } = await materializeSession(ctx);
-		const nativeModel = { id: toClaudeModelSelectionId(CLAUDE_PROVIDER_ANTHROPIC, 'claude-sonnet-4-5-20250929') };
-
-		// Switching to a native-qualified model on a live proxy session defers:
-		// no hot-swap on the old transport, and no rebuild until the next send.
-		await ctx.agent.chats.changeModel(defaultChatUri(sessionUri), nativeModel, chatContext(defaultChatUri(sessionUri)));
-		const atSwitch = {
-			startups: ctx.sdk.startupCallCount,
-			hotSwaps: ctx.sdk.warmQueries[0]?.produced?.recordedModels ?? [],
-		};
-
-		// The next send consumes the pending switch: a fresh subprocess is
-		// materialized on the native transport, resuming the same session id.
-		ctx.sdk.nextQueryMessages = [makeSystemInitMessage(sessionId), makeResultSuccess(sessionId)];
-		await ctx.agent.chats.sendMessage(defaultChatUri(sessionUri), 'again', undefined, undefined, 'turn-2', undefined, undefined, chatContext(defaultChatUri(sessionUri)));
-		const rebuild = ctx.sdk.capturedStartupOptions[1];
-
-		assert.deepStrictEqual({
-			atSwitch,
-			afterSendStartups: ctx.sdk.startupCallCount,
-			initialWasProxy: proxyAuthTokenOf(ctx.sdk.capturedStartupOptions[0]) !== undefined,
-			rebuild: { model: rebuild?.model, resume: rebuild?.resume, isProxy: proxyAuthTokenOf(rebuild) !== undefined },
-			// The rebuild resumes the transcript, which replays the pre-switch
-			// `/model`; the pipeline must re-assert the SWITCHED model onto the fresh
-			// query, not the stale pre-switch one — else the new transport runs the
-			// old model and 400s (`model_not_supported`).
-			replayedOnRebuild: ctx.sdk.warmQueries[1]?.produced?.recordedModels ?? [],
-		}, {
-			atSwitch: { startups: 1, hotSwaps: [] },
-			afterSendStartups: 2,
-			initialWasProxy: true,
-			rebuild: { model: 'claude-sonnet-4-5', resume: sessionId, isProxy: false },
-			replayedOnRebuild: ['claude-sonnet-4-5'],
-		});
-	});
-
-	test('a same-transport model change still hot-swaps the live query (no rebuild)', async () => {
-		const ctx = createTestContext(disposables);
-		const { sessionUri, advance } = await materializeSession(ctx, { block: true });
-
-		// Another Copilot-qualified model is the same transport → the change is
-		// pushed onto the live query in place, never rebuilding the subprocess.
-		await ctx.agent.chats.changeModel(defaultChatUri(sessionUri), { id: toClaudeModelSelectionId(CLAUDE_PROVIDER_COPILOT, 'claude-sonnet-4-5-20250929') }, chatContext(defaultChatUri(sessionUri)));
-
-		// Drive one more turn on the same (parked) query so it drains cleanly.
-		const p2 = ctx.agent.chats.sendMessage(defaultChatUri(sessionUri), 'again', undefined, undefined, 'turn-2', undefined, undefined, chatContext(defaultChatUri(sessionUri)));
-		await tick();
-		advance.complete();
-		await p2;
-
-		assert.deepStrictEqual({
-			startups: ctx.sdk.startupCallCount,
-			hotSwaps: ctx.sdk.warmQueries[0]?.produced?.recordedModels ?? [],
-		}, {
-			startups: 1,
-			hotSwaps: ['claude-sonnet-4-5'],
-		});
-	});
-
 	test('a switch during an in-flight turn leaves it untouched; the rebuild fires only on the next send (US 12)', async () => {
 		const ctx = createTestContext(disposables);
 		const { sessionUri, sessionId, advance } = await materializeSession(ctx, { block: true });
@@ -7047,241 +5396,7 @@ suite('ClaudeAgent — per-session provider', () => {
 		});
 	});
 
-	test('a native→Copilot switch while signed out surfaces AHP_AUTH_REQUIRED on the next send, then rebuilds once signed in (US 27)', async () => {
-		const ctx = createTestContext(disposables);
-		const nativeModel = { id: toClaudeModelSelectionId(CLAUDE_PROVIDER_ANTHROPIC, 'claude-sonnet-4-5-20250929') };
-		const copilotModel = { id: toClaudeModelSelectionId(CLAUDE_PROVIDER_COPILOT, 'claude-opus-4.6') };
 
-		// Materialize native while signed out (native needs no proxy handle).
-		const created = await createSession(ctx.agent, { workingDirectories: [URI.file('/workspace')], model: nativeModel });
-		const sessionId = created.sdkSessionId;
-		ctx.sdk.nextQueryMessages = [makeSystemInitMessage(sessionId), makeResultSuccess(sessionId)];
-		await ctx.agent.chats.sendMessage(defaultChatUri(created.session), 'hi', undefined, undefined, 'turn-1', undefined, undefined, chatContext(defaultChatUri(created.session)));
-
-		// Switch to a Copilot model → deferred. The next send's rebuild resolves the
-		// proxy transport, which requires a GitHub sign-in that is absent.
-		await ctx.agent.chats.changeModel(defaultChatUri(created.session), copilotModel, chatContext(defaultChatUri(created.session)));
-		const first = await ctx.agent.chats.sendMessage(defaultChatUri(created.session), 'turn 2', undefined, undefined, 'turn-2', undefined, undefined, chatContext(defaultChatUri(created.session)))
-			.then(() => 'sent', (err: unknown) => (err instanceof ProtocolError && err.code === AHP_AUTH_REQUIRED) ? 'auth-required' : `unexpected:${err}`);
-		const startupsAfterFailure = ctx.sdk.startupCallCount;
-
-		// Signing in provides the proxy handle; the still-pending switch rebuilds
-		// on the Copilot proxy at the next send (US 27: Copilot required again).
-		await ctx.agent.authenticate('https://api.github.com', 'tok');
-		await tick();
-		ctx.sdk.nextQueryMessages = [makeSystemInitMessage(sessionId), makeResultSuccess(sessionId)];
-		await ctx.agent.chats.sendMessage(defaultChatUri(created.session), 'turn 3', undefined, undefined, 'turn-3', undefined, undefined, chatContext(defaultChatUri(created.session)));
-		const rebuild = ctx.sdk.capturedStartupOptions.at(-1);
-
-		assert.deepStrictEqual({
-			first,
-			startupsAfterFailure,
-			startupsAfterAuth: ctx.sdk.startupCallCount,
-			rebuiltProxy: proxyAuthTokenOf(rebuild) !== undefined,
-			rebuildModel: rebuild?.model,
-		}, {
-			first: 'auth-required',
-			startupsAfterFailure: 1,
-			startupsAfterAuth: 2,
-			rebuiltProxy: true,
-			rebuildModel: 'claude-opus-4-6',
-		});
-	});
-
-	test('with a runtime host-default transport flip, a live session is not rerouted on an ordinary (non-switch) rebuild', async () => {
-		// Byte-identity guard for the live-switch machinery. Pre-feature the
-		// transport was fixed at materialize and every warm rebuild reused it. An
-		// ordinary rebuild — here a crash-recovery resume, NOT a provider switch —
-		// must still reuse the transport the session materialized under even after
-		// the host-global default flips underneath it. Otherwise signing into
-		// Copilot mid-conversation would silently drag a running native
-		// (BYO-Anthropic) session onto the proxy on its next rebind.
-		const ctx = createTestContext(disposables, {
-			nativeAccount: NATIVE_ACCOUNT,
-		});
-		// The host default only becomes native once the SDK has been *asked* about
-		// the account — that answer is what `_defaultTransportMode` reads. Await a
-		// full refresh, or this materializes on the proxy default and throws
-		// `AHP_AUTH_REQUIRED` while signed out.
-		await ctx.agent.refreshModels();
-
-		// Materialize a native session while signed out: turn-1 starts the
-		// subprocess (system_init) then crashes mid-stream, leaving it needing a
-		// warm rebind on the next send.
-		const created = await createSession(ctx.agent, { workingDirectories: [URI.file('/workspace')], model: { id: 'claude-sonnet-4-5-20250929' } });
-		const sid = created.sdkSessionId;
-		ctx.sdk.nextQueryMessages = [makeSystemInitMessage(sid)];
-		ctx.sdk.queryAdvance = async (i: number) => { if (i === 1) { throw new Error('subprocess crashed'); } };
-		await assert.rejects(
-			ctx.agent.chats.sendMessage(defaultChatUri(created.session), 'hi', undefined, undefined, 'turn-1', undefined, undefined, chatContext(defaultChatUri(created.session))),
-			(err: Error) => err.message.includes('subprocess crashed'),
-		);
-		ctx.sdk.queryAdvance = undefined;
-
-		// Sign into Copilot: this flips the host default native→proxy and
-		// acquires a proxy handle.
-		await ctx.agent.authenticate('https://api.github.com', 'tok');
-		await tick();
-
-		// Positive control that the flip is live: a brand-new session now
-		// materializes on the proxy (carrying the per-session bearer token).
-		const fresh = await createSession(ctx.agent, { workingDirectories: [URI.file('/fresh')], model: { id: 'claude-opus-4.6' } });
-		const freshSid = fresh.sdkSessionId;
-		ctx.sdk.nextQueryMessages = [makeSystemInitMessage(freshSid), makeResultSuccess(freshSid)];
-		await ctx.agent.chats.sendMessage(defaultChatUri(fresh.session), 'hi', undefined, undefined, 'fresh-1', undefined, undefined, chatContext(defaultChatUri(fresh.session)));
-
-		// Recover the ORIGINAL session: the next send warm-rebuilds it (resume),
-		// and that rebuild must stay native despite the flipped host default.
-		ctx.sdk.nextQueryMessages = [makeSystemInitMessage(sid), makeResultSuccess(sid)];
-		await ctx.agent.chats.sendMessage(defaultChatUri(created.session), 'recover', undefined, undefined, 'turn-2', undefined, undefined, chatContext(defaultChatUri(created.session)));
-
-		assert.deepStrictEqual({
-			originalMaterializeNative: proxyAuthTokenOf(ctx.sdk.capturedStartupOptions[0]) === undefined,
-			freshSessionProxy: proxyAuthTokenOf(ctx.sdk.capturedStartupOptions[1]) !== undefined,
-			rebuild: {
-				resume: ctx.sdk.capturedStartupOptions[2]?.resume,
-				stayedNative: proxyAuthTokenOf(ctx.sdk.capturedStartupOptions[2]) === undefined,
-			},
-			totalStartups: ctx.sdk.startupCallCount,
-		}, {
-			originalMaterializeNative: true,
-			freshSessionProxy: true,
-			rebuild: { resume: sid, stayedNative: true },
-			totalStartups: 3,
-		});
-	});
-
-	test('a Copilot→native switch survives a cold resume: the reload rematerializes on native', async () => {
-		const ctx = createTestContext(disposables);
-		const { sessionUri, sessionId } = await materializeSession(ctx);
-		const nativeModel = { id: toClaudeModelSelectionId(CLAUDE_PROVIDER_ANTHROPIC, 'claude-sonnet-4-5-20250929') };
-
-		// Switch persists the native model to the overlay, then tear the session
-		// down so the next send has to cold-resume from that overlay.
-		await ctx.agent.chats.changeModel(defaultChatUri(sessionUri), nativeModel, chatContext(defaultChatUri(sessionUri)));
-		await releaseDefaultChat(ctx.agent, sessionUri);
-
-		ctx.sdk.sessionList = [{ sessionId, cwd: URI.file('/workspace').fsPath, summary: '', lastModified: Date.now() }];
-		ctx.sdk.nextQueryMessages = [makeSystemInitMessage(sessionId), makeResultSuccess(sessionId)];
-		await ctx.agent.chats.sendMessage(defaultChatUri(sessionUri), 'turn 2', undefined, undefined, 'turn-2', undefined, undefined, chatContext(defaultChatUri(sessionUri)));
-		const resumed = ctx.sdk.capturedStartupOptions.at(-1);
-
-		// Resume derives transport from the persisted model, not the stale
-		// `transport` overlay field — so the reload lands on native.
-		assert.deepStrictEqual({
-			model: resumed?.model,
-			resume: resumed?.resume,
-			isNative: proxyAuthTokenOf(resumed) === undefined,
-		}, {
-			model: 'claude-sonnet-4-5',
-			resume: sessionId,
-			isNative: true,
-		});
-	});
-
-	test('the Copilot resource is optional regardless of the SDK account report', async () => {
-		const advertisedRequirement = async (account: boolean) => {
-			const { agent } = createTestContext(disposables, {
-				...(account ? { nativeAccount: NATIVE_ACCOUNT } : {}),
-			});
-			await agent.refreshModels();
-			return agent.getProtectedResources().find(r => r.resource === 'https://api.github.com')?.required;
-		};
-
-		assert.deepStrictEqual({
-			withAccount: await advertisedRequirement(true),
-			withoutAccount: await advertisedRequirement(false),
-		}, {
-			withAccount: false,
-			withoutAccount: false,
-		});
-	});
-
-	test('the Copilot resource is advertised, never dropped, so the silent token probe survives', async () => {
-		// `authenticateProtectedResources` matches on `resource` and ignores
-		// `required`, so dropping it would break sign-in forwarding.
-		const optional = createTestContext(disposables, {
-			nativeAccount: NATIVE_ACCOUNT,
-		}).agent.getProtectedResources();
-		assert.deepStrictEqual(optional.map(r => ({ resource: r.resource, required: r.required })), [
-			{ resource: 'https://api.github.com', required: false },
-			{ resource: 'https://api.github.com/repos', required: false },
-		]);
-	});
-
-	test('merged catalog lists both providers, each id provider-qualified', async () => {
-		const { agent, api, sdk } = createTestContext(disposables, { nativeAccount: NATIVE_ACCOUNT });
-		api.models = async () => [CLAUDE_OPUS];
-		sdk.supportedModelsResult = [
-			{ value: 'claude-sonnet-4-5-20250929', displayName: 'Claude Sonnet 4.5', description: '' },
-		];
-		await agent.authenticate('https://api.github.com', 'tok');
-		await agent.refreshModels();
-		await tick();
-
-		// Proxy first (preserves `models[0]`-is-default), then native; each id is
-		// rewritten to its provider-qualified form so the picked row carries its
-		// transport.
-		assert.deepStrictEqual(agent.models.get().map(m => ({ id: m.id, name: m.name })), [
-			{ id: toClaudeModelSelectionId(CLAUDE_PROVIDER_COPILOT, 'claude-opus-4.6'), name: 'Claude Opus 4.6' },
-			{ id: toClaudeModelSelectionId(CLAUDE_PROVIDER_ANTHROPIC, 'claude-sonnet-4-5-20250929'), name: 'Claude Sonnet 4.5' },
-		]);
-	});
-
-	test('per-session transport gates on the picked model, not a global mode', async () => {
-		// Signed out (no proxy handle). The transport is derived per session from
-		// the picked model: a native-qualified model resolves without GitHub, while
-		// a Copilot-qualified one still throws AHP_AUTH_REQUIRED.
-		const { agent } = createTestContext(disposables);
-		const nativeModel = { id: toClaudeModelSelectionId(CLAUDE_PROVIDER_ANTHROPIC, 'claude-sonnet-4-5-20250929') };
-		const copilotModel = { id: toClaudeModelSelectionId(CLAUDE_PROVIDER_COPILOT, 'claude-opus-4.6') };
-
-		const native = await createSession(agent, { workingDirectories: [URI.file('/ws-native')], model: nativeModel });
-		const copilotOutcome = await createSession(agent, { workingDirectories: [URI.file('/ws-copilot')], model: copilotModel })
-			.then(() => 'created', err => (err instanceof ProtocolError && err.code === AHP_AUTH_REQUIRED) ? 'auth-required' : `unexpected:${err}`);
-
-		assert.deepStrictEqual(
-			{ nativeProvisional: native.provisional, copilotOutcome },
-			{ nativeProvisional: true, copilotOutcome: 'auth-required' },
-		);
-	});
-
-	test('a forked peer chat inherits its never-materialized parent\'s native model and runs native with a bare id, signed out', async () => {
-		// Regression (Findings B + E): forking a peer chat from a parent that only
-		// ever held its model in `provisionalModel` (never materialized, so nothing
-		// in the overlay yet) must inherit that native model — routing the peer
-		// chat's transport native so it runs with NO GitHub sign-in — and the
-		// provider-qualified selection id must be stripped to the bare, SDK-
-		// normalized id before it reaches the subprocess (a `@provider=…` id is
-		// unparseable and would 400). The prior weaker form only asserted the chat
-		// was created; it never materialized, so it masked both bugs.
-		const { agent, sdk, proxy } = createTestContext(disposables);
-		const nativeModel = { id: toClaudeModelSelectionId(CLAUDE_PROVIDER_ANTHROPIC, 'claude-sonnet-4-5-20250929') };
-		// Signed out (no `authenticate`) — only the native transport can run here.
-		const created = await createSession(agent, { workingDirectories: [URI.file('/work')], model: nativeModel });
-		const parentId = created.sdkSessionId;
-		sdk.forkSessionResult = { sessionId: 'forked-1' };
-		sdk.sessionMessagesById.set(parentId, forkSourceMessages(parentId));
-		sdk.sessionList = [{ sessionId: 'forked-1', summary: 'fork', lastModified: 1, cwd: URI.file('/work').fsPath }];
-
-		const chatUri = URI.parse(buildChatUri(created.session.toString(), 'chat-1'));
-		await agent.chats.createChat(chatUri, created.session, { ...resolvedChatOptions(), fork: { source: defaultChatUri(created.session), turnId: 'u1' } });
-
-		sdk.nextQueryMessages = [makeSystemInitMessage('forked-1'), makeResultSuccess('forked-1')];
-		await agent.chats.sendMessage(chatUri, 'hi', undefined, undefined, 'turn-1', undefined, undefined, chatContext(chatUri));
-
-		// Materialized native (resumed `forked-1`) with the bare model id and
-		// without ever starting the proxy.
-		assert.deepStrictEqual({
-			model: sdk.capturedStartupOptions[0]?.model,
-			resume: sdk.capturedStartupOptions[0]?.resume,
-			proxyStarts: proxy.startCalls.length,
-		}, {
-			model: 'claude-sonnet-4-5',
-			resume: 'forked-1',
-			proxyStarts: 0,
-		});
-	});
 
 	test('signed out, the native catalog bootstraps with no manual refresh', async () => {
 		// Regression (Finding A): the constructor must bootstrap the merged catalog
@@ -7302,154 +5417,9 @@ suite('ClaudeAgent — per-session provider', () => {
 		]);
 	});
 
-	test('a failing proxy start does not fail sign-in', async () => {
-		// Regression (Finding D): `authenticate` always tries to start the proxy so
-		// the merged catalog's Copilot models can run, but a `start()` failure is
-		// always soft — GitHub sign-in itself succeeded and a Copilot-routed model
-		// simply re-drives sign-in on its first send. So a transient failure must
-		// resolve sign-in as success, not reject. (Shown here on a first sign-in,
-		// where there is no prior handle to tear down.)
-		const { agent, proxy } = createTestContext(disposables);
-		proxy.startError = new Error('proxy boom');
 
-		const ok = await agent.authenticate('https://api.github.com', 'tok');
-
-		assert.deepStrictEqual({ ok, proxyStartAttempts: proxy.startCalls.length }, { ok: true, proxyStartAttempts: 1 });
-	});
-
-	test('a replacement token whose proxy start fails tears down the prior account instead of silently serving it', async () => {
-		// Regression (#5): sign-in commits account A (handle + token + models). A
-		// replacement token B then arrives whose `start()` fails. Keeping A's live
-		// handle would silently run every Copilot-routed session under A behind a
-		// "successful" B sign-in. So the stale handle is disposed and the token
-		// cleared together (upholding the `_githubToken` ↔ `_proxyHandle` invariant):
-		// A's models drop to empty and a Copilot-routed session now demands fresh
-		// sign-in (`AHP_AUTH_REQUIRED`) rather than reusing A. Contrast the soft
-		// first-sign-in failures above, which have no prior handle to tear down.
-		const { agent, proxy } = createTestContext(disposables);
-		let failNext = false;
-		proxy.start = async (token: string) => {
-			proxy.startCalls.push({ token });
-			if (failNext) {
-				throw new Error('proxy bind failed');
-			}
-			return { baseUrl: 'http://127.0.0.1:0', nonce: `nonce-for-${token}`, dispose: () => { proxy.disposeCount++; } };
-		};
-
-		// Account A signs in cleanly: start() succeeds and the merged catalog populates.
-		await agent.authenticate('https://api.github.com', 'tokA');
-		await tick();
-		const modelsUnderA = agent.models.get().length;
-
-		// Account B replaces A but its start() fails.
-		failNext = true;
-		await agent.authenticate('https://api.github.com', 'tokB');
-		await tick();
-
-		// A Copilot-routed (model-less ⇒ proxy default) session must now demand
-		// sign-in rather than run under the superseded account A.
-		let createError: unknown;
-		try {
-			await createSession(agent, { workingDirectories: [URI.file('/workspace')] });
-		} catch (err) {
-			createError = err;
-		}
-
-		assert.deepStrictEqual({
-			hadModelsUnderA: modelsUnderA > 0,
-			startTokens: proxy.startCalls.map(c => c.token),
-			staleHandleDisposed: proxy.disposeCount,
-			modelsAfterFailedReplacement: agent.models.get(),
-			copilotSessionDemandsSignIn: createError instanceof ProtocolError && createError.code === AHP_AUTH_REQUIRED,
-		}, {
-			hadModelsUnderA: true,
-			startTokens: ['tokA', 'tokB'],
-			staleHandleDisposed: 1,
-			modelsAfterFailedReplacement: [],
-			copilotSessionDemandsSignIn: true,
-		});
-	});
 });
 
-suite('ClaudeAgentSession (Phase 7 §3.2)', () => {
-	const disposables = ensureNoDisposablesAreLeakedInTestSuite();
-
-	test('dispose with parked permission unblocks SDK (Test 17)', async () => {
-		// Phase 7 plan Step 1 / §3.2 / Test 17: the SDK parks inside its
-		// `canUseTool` callback on the deferred returned from
-		// `requestPermission`. If the session is disposed mid-park, the
-		// deferred MUST resolve with `false` so the SDK's `for await`
-		// loop unwinds and the subprocess shuts down cleanly.
-		const sdk = new FakeClaudeAgentSdkService();
-		const workingDirectoryPendingChange = disposables.add(new Emitter<string>());
-		const fakeConfigService: IAgentConfigurationService = {
-			onDidRootConfigChange: Event.None,
-			getRootValue: () => undefined,
-			onDidSessionConfigChange: Event.None,
-			onDidChatConfigChange: Event.None,
-			getSessionConfigValues: () => undefined,
-			getChatConfigValues: () => undefined,
-			onDidChangeWorkingDirectoryPending: workingDirectoryPendingChange.event,
-		} as unknown as IAgentConfigurationService;
-		const stateManager = disposables.add(new AgentHostStateManager(new NullLogService()));
-		const sessionData = new RecordingSessionDataService(createSessionDataService());
-		const services = new ServiceCollection(
-			...claudeFileEnvServices(disposables),
-			[ILogService, new NullLogService()],
-			[IAgentConfigurationService, fakeConfigService],
-			[IAgentHostStateManager, stateManager],
-			[IAgentHostChatOwnershipService, createTestChatOwnershipService(stateManager)],
-			[IAgentHostCustomizationEnablementService, reducerBackedEnablementService(stateManager)],
-			[IAgentHostOTelService, new RecordingOTelService()],
-			[IClaudeAgentSdkService, sdk],
-			[ICopilotApiService, new FakeCopilotApiService()],
-			[IAgentHostAuthenticationService, disposables.add(new FakeAgentHostAuthenticationService())],
-			[IAgentHostGitHubEndpointService, createTestGitHubEndpointService()],
-			[IAgentSdkDownloader, new RecordingAgentSdkDownloader()],
-			[IAgentPluginManager, new FakeAgentPluginManager()],
-			[ISessionDataService, sessionData],
-		);
-		const instantiationService: IInstantiationService = disposables.add(new InstantiationService(services));
-		const session = disposables.add(ClaudeAgentSession.createProvisional(
-			'session-id',
-			URI.parse(buildDefaultChatUri('claude:/session-id')),
-			fixedChatOwnerRef(URI.parse('claude:/session-id')),
-			URI.file('/workspace'),
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			new PendingRequestRegistry<CallToolResult>(),
-			'default',
-			instantiationService,
-		));
-		await session.materialize({
-			transport: { kind: 'proxy', handle: { baseUrl: 'http://127.0.0.1:0', nonce: 'n', dispose: () => { } } },
-			canUseTool: async () => ({ behavior: 'deny', message: 'unused' }),
-			onElicitation: async () => ({ action: 'cancel' }),
-			isResume: false,
-			resource: URI.parse('claude:/session-id'),
-			owner: fixedChatOwnerRef(URI.parse('claude:/session-id')),
-		});
-
-		const permission = session.requestPermission({
-			toolUseID: 'tu_1',
-			state: {
-				status: ToolCallStatus.PendingConfirmation,
-				toolCallId: 'tu_1',
-				toolName: 'Read',
-				displayName: 'Read file',
-				invocationMessage: 'Read file',
-				toolInput: '{}',
-				confirmationTitle: 'Read file?',
-			},
-			permissionKind: AgentPermissionKind.Read,
-		});
-		session.dispose();
-
-		assert.strictEqual(await permission, false);
-	});
-});
 
 suite('ClaudeAgent (Phase 7 §3.4 — _handleCanUseTool)', () => {
 
@@ -9200,9 +7170,6 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 	}
 
 	function buildCtxWith(pluginManager: FakeAgentPluginManager): ITestContext {
-		const proxy = new FakeClaudeProxyService();
-		const api = new FakeCopilotApiService();
-		api.models = async () => [...ALL_MODELS];
 		const sdk = new FakeClaudeAgentSdkService();
 		const sessionData = new RecordingSessionDataService(createSessionDataService());
 		const logService = new NullLogService();
@@ -9242,8 +7209,6 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 			[IFileService, fileService],
 			[INativeEnvironmentService, { userHome: URI.file('/mock-home') } as INativeEnvironmentService],
 			[ILogService, logService],
-			[ICopilotApiService, api],
-			[IClaudeProxyService, proxy],
 			[ISessionDataService, sessionData],
 			[IClaudeAgentSdkService, sdk],
 			[IAgentSdkDownloader, sdkDownloader],
@@ -9295,7 +7260,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 				?? (chat.scheme === 'ahp-chat' ? URI.parse(requireMintedTestChatOwner(chat.toString())) : chat);
 			return sendMessage(chat, prompt, workingDirectoriesOrDirectory, attachments, turnId, senderClientId, clientType, { ...createAgentChatContext(stateManager, authenticationService, session, chat, stateManager.resolveChatStorageResource(session.toString(), chat.toString()), undefined), ...explicit });
 		};
-		return { agent, proxy, api, sdk, sessionData, stateManager, configService, otelService, instantiationService, fileService, sdkDownloader };
+		return { agent, sdk, sessionData, stateManager, configService, otelService, instantiationService, fileService, sdkDownloader };
 	}
 
 	function publishReducerCustomizations(stateManager: AgentHostStateManager, session: URI, customizations: readonly Customization[]): void {
@@ -9426,7 +7391,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 	test('GitHub MCP is enabled by default and respects customization disablement', async () => {
 		const pm = new FakeAgentPluginManager();
 		const { agent, sdk, stateManager } = buildCtxWith(pm);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const enabled = await createSession(agent, { workingDirectories: [URI.file('/enabled')] });
 		sdk.supportedAgentsResult = [];
 		sdk.mcpServerStatusResult = [];
@@ -9475,7 +7440,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 		const pm = new FakeAgentPluginManager();
 		const { agent, sdk, configService } = buildCtxWith(pm);
 		configService.updateRootConfig({ [AgentHostGitHubMcpServerEnabledConfigKey]: false });
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		sdk.supportedAgentsResult = [];
 		sdk.mcpServerStatusResult = [];
@@ -9488,7 +7453,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 	test('GitHub MCP injection deduplicates an existing server by endpoint URI', async () => {
 		const pm = new FakeAgentPluginManager();
 		const { agent, sdk, fileService } = buildCtxWith(pm);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const workspace = URI.file('/work');
 		await fileService.createFolder(workspace);
 		await fileService.writeFile(
@@ -9509,7 +7474,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 	test('disabled bundled MCP children are excluded from initial SDK startup', async () => {
 		const pm = new FakeAgentPluginManager();
 		const { agent, sdk, fileService, stateManager } = buildCtxWith(pm);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const pluginUri = 'https://bundle';
 		const pluginDir = URI.file('/p/bundle');
 		const workspace = URI.file('/work');
@@ -9577,7 +7542,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 	test('workspace MCP enablement gates SDK startup and rebuilds after re-enable', async () => {
 		const pm = new FakeAgentPluginManager();
 		const { agent, sdk, fileService, stateManager } = buildCtxWith(pm);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const primary = URI.file('/primary');
 		const additional = URI.file('/additional');
 		await Promise.all([
@@ -9654,7 +7619,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 	test('Agent Merge turns deny only MCP tools of enabled GitHub servers', async () => {
 		const pm = new FakeAgentPluginManager();
 		const { agent, sdk, fileService, stateManager } = buildCtxWith(pm);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const workspace = URI.file('/work');
 		const pluginUri = 'https://bundle';
 		const pluginDir = URI.file('/p/bundle');
@@ -9745,7 +7710,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 	test('session MCP enablement persists across materialization and customization refreshes', async () => {
 		const pm = new FakeAgentPluginManager();
 		const { agent, sdk, fileService, stateManager } = buildCtxWith(pm);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const workspace = URI.file('/work');
 		await fileService.createFolder(workspace);
 		await fileService.writeFile(
@@ -9820,7 +7785,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 	test('reconciles newly-disabled MCP servers when customizations are republished', async () => {
 		const pm = new FakeAgentPluginManager();
 		const { agent, sdk, fileService, stateManager } = buildCtxWith(pm);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const workspace = URI.file('/work');
 		await fileService.createFolder(workspace);
 		await fileService.writeFile(
@@ -9860,7 +7825,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 	test('serializes customization and send-triggered MCP reconciliation', async () => {
 		const pm = new FakeAgentPluginManager();
 		const { agent, sdk, fileService, stateManager } = buildCtxWith(pm);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const workspace = URI.file('/work');
 		await fileService.createFolder(workspace);
 		await fileService.writeFile(
@@ -9904,7 +7869,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 	test('createChat re-seeds the eager activeClient when the host re-creates an existing chat', async () => {
 		const pm = new FakeAgentPluginManager();
 		const { agent } = buildCtxWith(pm);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 		const customizations = [makeClientCustomization('https://bundle', 'Synced')];
 		const cfg = {
@@ -9927,7 +7892,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 		const pm = new FakeAgentPluginManager();
 		pm.syncResult = [makeSyncedRef('https://bundle', '/p/bundle')];
 		const { agent } = buildCtxWith(pm);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 		const updates: string[] = [];
 		disposables.add(agent.onDidChatProgress(s => {
@@ -9952,7 +7917,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 		pm.syncResult = [makeSyncedRef('https://a', '/p/a'), makeSyncedRef('https://b', '/p/b')];
 		const { agent, stateManager } = buildCtxWith(pm);
 
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 
 		const updates: { uri: string }[] = [];
@@ -9975,7 +7940,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 	test('reducer-backed customization enablement stays isolated per session', async () => {
 		const pm = new FakeAgentPluginManager();
 		const { agent, stateManager } = buildCtxWith(pm);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 		const s1 = await createSession(agent, { session: AgentSession.uri('claude', 'a'), workingDirectories: [URI.file('/work')] });
 		const s2 = await createSession(agent, { session: AgentSession.uri('claude', 'b'), workingDirectories: [URI.file('/work')] });
@@ -10018,7 +7983,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 	test('getCustomizations returns [] — provider-level catalogue, not a cross-session aggregator', async () => {
 		const pm = new FakeAgentPluginManager();
 		const { agent, stateManager } = buildCtxWith(pm);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 		const s1 = await createSession(agent, { session: AgentSession.uri('claude', 'one'), workingDirectories: [URI.file('/work')] });
 		const s2 = await createSession(agent, { session: AgentSession.uri('claude', 'two'), workingDirectories: [URI.file('/work')] });
@@ -10039,7 +8004,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 		const pm = new FakeAgentPluginManager();
 		pm.syncResult = [makeSyncedRef('https://a', '/p/a')];
 		const { agent, stateManager } = buildCtxWith(pm);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		assert.strictEqual(created.provisional, true);
 
@@ -10066,7 +8031,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 		const pm = new FakeAgentPluginManager();
 		pm.syncResult = [makeSyncedRef('https://a', '/p/a')];
 		const { agent, stateManager } = buildCtxWith(pm);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 
 		await syncClientCustomizations(agent, stateManager, created.session, 'c', [makeClientCustomization('https://a', 'A')]);
@@ -10086,7 +8051,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 	test('replacing client customizations removes stale plugin and bundled MCP enablement', async () => {
 		const pm = new FakeAgentPluginManager();
 		const { agent, sdk, stateManager } = buildCtxWith(pm);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const pluginUri = 'https://bundle';
 		const serverName = 'bundled';
@@ -10131,7 +8096,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 	test('removing a client removes its plugin and bundled MCP enablement', async () => {
 		const pm = new FakeAgentPluginManager();
 		const { agent, sdk, stateManager } = buildCtxWith(pm);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const pluginUri = 'https://bundle';
 		const serverName = 'bundled';
@@ -10176,7 +8141,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 		const pm = new FakeAgentPluginManager();
 		const ctx = buildCtxWith(pm);
 		const { agent, sdk, stateManager } = ctx;
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const sessionId = created.sdkSessionId;
 
@@ -10214,7 +8179,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 		const pm = new FakeAgentPluginManager();
 		const ctx = buildCtxWith(pm);
 		const { agent, sdk, stateManager } = ctx;
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const sessionId = created.sdkSessionId;
 
@@ -10276,7 +8241,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 		const pm = new FakeAgentPluginManager();
 		pm.syncResult = [makeSyncedRef('https://a', '/p/a')];
 		const { agent, sdk, stateManager } = buildCtxWith(pm);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const sessionId = created.sdkSessionId;
 		sdk.nextQueryMessages = [makeSystemInitMessage(sessionId), makeResultSuccess(sessionId)];
@@ -10307,7 +8272,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 		// SDK's own descriptions, replacing the curated pre-materialize seed.
 		const pm = new FakeAgentPluginManager();
 		const { agent, sdk, stateManager } = buildCtxWith(pm);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const sessionId = created.sdkSessionId;
 
@@ -10344,7 +8309,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 		// pipeline captures `message.plugins` and the discovery filter consumes it.
 		const pm = new FakeAgentPluginManager();
 		const { agent, sdk, fileService, stateManager } = buildCtxWith(pm);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const sessionId = created.sdkSessionId;
 
@@ -10374,7 +8339,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 		const pm = new FakeAgentPluginManager();
 		const ctx = buildCtxWith(pm);
 		const { agent, sdk } = ctx;
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const sessionId = created.sdkSessionId;
 
@@ -10391,7 +8356,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 		const pm = new FakeAgentPluginManager();
 		const ctx = buildCtxWith(pm);
 		const { agent, sdk } = ctx;
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const sessionId = created.sdkSessionId;
 
@@ -10415,7 +8380,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 		const pm = new FakeAgentPluginManager();
 		const ctx = buildCtxWith(pm);
 		const { agent, sdk } = ctx;
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(agent, {
 			workingDirectories: [URI.file('/work')],
 			agent: { uri: 'file:///foo/agents/planner.md' },
@@ -10440,7 +8405,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('createChat persists an additional chat; getChats lists it; disposeChat removes it', async () => {
 		const { agent } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const chatUri = URI.parse(buildChatUri(created.session.toString(), 'chat-1'));
@@ -10469,7 +8434,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 		// exact opaque backing plus its own separately-enumerable SDK
 		// conversation. The provider classifies neither.
 		const { agent } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 		const workDir = URI.file('/work');
 		const created = await createSession(agent, { workingDirectories: [workDir] });
@@ -10507,7 +8472,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 		const userHome = URI.file(await fs.mkdtemp(`${os.tmpdir()}/claude-peer-qc-home-`));
 		const { agent, sdk } = createTestContext(disposables, { userHome });
 		try {
-			await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+			await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 			const created = await createSession(agent, {});
 			const additionalChat = URI.parse(buildChatUri(created.session.toString(), 'chat-1'));
@@ -10535,7 +8500,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 		const { agent, sdk } = createTestContext(disposables, { userHome });
 		const nestedFolder = URI.joinPath(userHome, '.copilot', 'chats', 'nested-chat-folder');
 		try {
-			await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+			await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 			const created = await createSession(agent, {});
 			const additionalChat = URI.parse(buildChatUri(created.session.toString(), 'chat-1'));
@@ -10578,7 +8543,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 		const { agent, sdk } = createTestContext(disposables, { userHome });
 		const nestedFolder = URI.joinPath(userHome, '.copilot', 'chats', 'moved-chat-folder');
 		try {
-			await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+			await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 			const created = await createSession(agent, {});
 			const chat = URI.parse(buildChatUri(created.session.toString(), 'chat-1'));
@@ -10603,7 +8568,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('createChat / disposeChat on the default chat URI are no-ops', async () => {
 		const { agent } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const defaultChat = URI.parse(buildChatUri(created.session.toString(), 'default'));
@@ -10616,7 +8581,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('chat backings retain only provider chat data', async () => {
 		const { agent } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const defaultChat = defaultChatUri(created.session);
@@ -10635,7 +8600,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('createChat keeps the AH session id independent from the Claude SDK id', async () => {
 		const { agent, sdk } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const session = AgentSession.uri('claude', 'ah-session');
 		const chat = defaultChatUri(session);
 		const context = { sessionSettings: undefined, launchWorkingDirectories: undefined, workspaceless: false, owner: fixedChatOwnerRef(session), resource: session };
@@ -10661,7 +8626,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('createChat({ fork }) binds the exact target chat directly, with no bindSessionChat call, decoupling the new AH session id from the forked SDK id', async () => {
 		const { agent, sdk } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 		const sourceId = 'src-uuid';
 		const sourceUri = AgentSession.uri('claude', sourceId);
@@ -10705,7 +8670,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('createChat({ fork }) forks from a source whose own AH session id differs from its SDK backing', async () => {
 		const { agent, sdk } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 		// The source was itself provisioned via `createChat`, so its AH
 		// session id ('ah-source') is independent of the SDK id Claude assigned.
@@ -10744,7 +8709,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('createChat({ fork }) inherits the source permissionMode overlay onto the exact target chat', async () => {
 		const { agent, sdk, instantiationService } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 		const sourceId = 'src-uuid';
 		const sourceUri = AgentSession.uri('claude', sourceId);
@@ -10777,7 +8742,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('createChat({ importConversation }) binds the exact target chat directly and its model takes precedence over a create-config model', async () => {
 		const { agent, sdk } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 		const session = AgentSession.uri('claude', 'ah-import');
 		const chat = defaultChatUri(session);
@@ -10813,7 +8778,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('active-client tools are addressed to the exact chats Agent Host calls out, independently', async () => {
 		const { agent, sdk } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const session = AgentSession.uri('claude', 'ah-session');
 		const defaultChat = defaultChatUri(session);
 		const created = await createProviderSession(agent, defaultChat, { sessionSettings: undefined, launchWorkingDirectories: undefined, workspaceless: false, owner: fixedChatOwnerRef(session), resource: session }, { session, workingDirectories: [URI.file('/work')] });
@@ -10851,7 +8816,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('createChat({ fork }) forks the source chat; the additional chat resumes its own forked SDK session', async () => {
 		const { agent, sdk } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 		// Parent session with a two-turn transcript; fork the additional chat at u1.
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
@@ -10882,7 +8847,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('createChat({ fork }) keeps provider history intact', async () => {
 		const { agent, sdk } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const parentId = created.sdkSessionId;
 		sdk.sessionMessagesById.set(parentId, forkSourceMessages(parentId));
@@ -10944,7 +8909,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('createChat({ fork }) creates a fresh provider chat when the source transcript is unavailable', async () => {
 		const { agent, sdk } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const chatUri = URI.parse(buildChatUri(created.session.toString(), 'chat-side-live'));
 		const result = await agent.chats.createChat(chatUri, created.session, { fork: { source: defaultChatUri(created.session), turnId: 'turn-source' }, ...resolvedChatOptions() });
@@ -10962,7 +8927,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 		// The fork is created without provider inheritance rather than failing
 		// outright when the requested turn is unavailable to the SDK.
 		const { agent, sdk } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 
 		const chatUri = URI.parse(buildChatUri(created.session.toString(), 'chat-side-orphan'));
@@ -10979,7 +8944,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('createChat({ fork }) creates a fresh provider chat when a source fork is rejected', async () => {
 		const { agent, sdk } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const parentId = created.sdkSessionId;
 		const sourceChat = defaultChatUri(created.session);
@@ -11012,7 +8977,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('createChat({ fork }) uses the supplied provider anchor', async () => {
 		const { agent, sdk } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const parentId = created.sdkSessionId;
 		sdk.sessionMessagesById.set(parentId, forkSourceMessages(parentId));
@@ -11058,7 +9023,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('createChat({ fork }) with an unknown turn falls back to a fresh chat', async () => {
 		const { agent, sdk } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const parentId = created.sdkSessionId;
@@ -11078,7 +9043,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('sendMessage to an additional chat targets a chat distinct from the parent session', async () => {
 		const { agent, sdk } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const parentId = created.sdkSessionId;
@@ -11105,35 +9070,11 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 		});
 	});
 
-	test('SDK callbacks route to an additional chat through the reverse SDK id index', async () => {
-		const { agent, proxy, sdk } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
-		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
-		const chatUri = URI.parse(buildChatUri(created.session, 'chat-1'));
-		const result = await agent.chats.createChat(chatUri, created.session, { ...resolvedChatOptions() });
-		const additionalId = AgentSession.id(result!.backingSession!);
-		sdk.nextQueryMessages = [makeSystemInitMessage(additionalId), makeResultSuccess(additionalId)];
-		sdk.queryAdvance = async index => {
-			if (index === 1) {
-				proxy.onDidReportCreditsEmitter.fire({ sessionId: additionalId, totalNanoAiu: 42 });
-			}
-		};
-		const signals: AgentSignal[] = [];
-		disposables.add(agent.onDidChatProgress(signal => signals.push(signal)));
-
-		await agent.chats.sendMessage(chatUri, 'additional', undefined, undefined, 'turn-1', undefined, undefined, chatContext(chatUri));
-
-		const usage = signals
-			.filter(signal => signal.kind === 'action' && signal.resource.toString() === chatUri.toString())
-			.map(signal => signal.kind === 'action' ? signal.action : undefined)
-			.find(action => action?.type === ActionType.ChatUsage);
-		assert.deepStrictEqual(usage?.type === ActionType.ChatUsage ? usage.usage._meta?.copilotUsage : undefined, { totalNanoAiu: 42 });
-	});
 
 	test('truncateChat targets the addressed SDK session', async () => {
 		const database = new TestSessionDatabase();
 		const { agent, sdk } = createTestContext(disposables, { database });
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const chat = URI.parse(buildChatUri(created.session, 'chat-1'));
 		const result = await agent.chats.createChat(chat, created.session, { ...resolvedChatOptions() });
@@ -11157,7 +9098,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('configuration events keep the inherited additional mode on the next send', async () => {
 		const { agent, sdk, stateManager } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')], config: { permissionMode: 'default' } });
 		stateManager.createSession({
 			resource: created.session.toString(),
@@ -11193,7 +9134,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('lazy chat materialization applies the latest persisted permission mode', async () => {
 		const { agent, configService, sdk, stateManager } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')], config: { permissionMode: 'default' } });
 		const state = stateManager.createSession({
 			resource: created.session.toString(),
@@ -11225,7 +9166,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('onClientToolCallComplete targets the addressed additional chat', async () => {
 		const { agent, sdk } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const chat = URI.parse(buildChatUri(created.session, 'chat-1'));
 		const result = await agent.chats.createChat(chat, created.session, { ...resolvedChatOptions() });
@@ -11245,7 +9186,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('changeModel on an additional chat persists in the catalog so a later resume picks it up', async () => {
 		const { agent, sdk } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const parentId = created.sdkSessionId;
@@ -11268,7 +9209,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('disposing the default SDK session does not dispose its additional chats', async () => {
 		const { agent, sdk } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const chatUri = URI.parse(buildChatUri(created.session.toString(), 'chat-1'));
@@ -11295,7 +9236,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('disposeChat removes a host-bound default-chat provisional', async () => {
 		const { agent } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const session = AgentSession.uri('claude', 'unbound-default');
 		await createSession(agent, { session, workingDirectories: [URI.file('/work')] });
 		await bindDefaultChat(agent, session);
@@ -11308,7 +9249,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('releaseChat releases only the addressed live chat', async () => {
 		const { agent, sdk } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const session = AgentSession.uri('claude', 'release-session');
 		const defaultChat = defaultChatUri(session);
 		await createSession(agent, { session, workingDirectories: [URI.file('/work')] });
@@ -11347,7 +9288,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 	test('setPendingMessages routes steering to a materialized additional chat, warns for an unknown one', async () => {
 		const logService = new CapturingLogService();
 		const { agent, sdk } = createTestContext(disposables, { logService });
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const parentId = created.sdkSessionId;
@@ -11375,7 +9316,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('changeAgent on an additional chat persists to its overlay so a later resume picks it up', async () => {
 		const { agent, sdk } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const parentId = created.sdkSessionId;
@@ -11399,7 +9340,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('sendMessage routes each additional chat to its own forked chat', async () => {
 		const { agent, sdk } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const parentId = created.sdkSessionId;
@@ -11447,7 +9388,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 		// `createChat` hands the orchestrator an opaque `providerData` blob to
 		// persist. ---
 		const ctxA = createTestContext(disposables, { database });
-		await ctxA.agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await ctxA.agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(ctxA.agent, { workingDirectories: [URI.file('/work')] });
 		const parentId = created.sdkSessionId;
 		ctxA.sdk.sessionMessagesById.set(parentId, forkSourceMessages(parentId));
@@ -11468,7 +9409,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 		// orchestrator hands the persisted `providerData` back via
 		// `materializeChat` to re-attach the chat's backing. ---
 		const ctxB = createTestContext(disposables, { database });
-		await ctxB.agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await ctxB.agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		ctxB.sdk.sessionList = [
 			{ sessionId: parentId, summary: 'parent', lastModified: 1, cwd: URI.file('/work').fsPath },
 			{ sessionId: 'forked-1', summary: 'fork', lastModified: 1, cwd: URI.file('/work').fsPath },
@@ -11561,7 +9502,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 		const databases = new Map<string, TestSessionDatabase>();
 
 		const ctxA = createTestContext(disposables, { sessionDataService: createPerResourceSessionDataService(databases) });
-		await ctxA.agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await ctxA.agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(ctxA.agent, { workingDirectories: [URI.file('/work')] });
 
 		const metaStore = ctxA.instantiationService.createInstance(ClaudeSessionMetadataStore);
@@ -11593,7 +9534,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 		// Nothing carries over in memory; the peer chat's backing must be
 		// re-attached via `materializeChat` before it can be forked from. ---
 		const ctxB = createTestContext(disposables, { sessionDataService: createPerResourceSessionDataService(databases) });
-		await ctxB.agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await ctxB.agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		await ctxB.agent.materializeChat!(peerChatUri, created.session, peerProviderData);
 
 		ctxB.sdk.sessionMessagesById.set(peerSdkId, forkSourceMessages(peerSdkId));
@@ -11629,7 +9570,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 		const database = new TestSessionDatabase();
 
 		const ctxA = createTestContext(disposables, { database });
-		await ctxA.agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await ctxA.agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(ctxA.agent, { workingDirectories: [URI.file('/work')] });
 
 		const peerChatUri = URI.parse(buildChatUri(created.session.toString(), 'peer-chat'));
@@ -11643,7 +9584,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 		// so `_metadataStore.read` on its resource returns `{}`.
 
 		const ctxB = createTestContext(disposables, { database });
-		await ctxB.agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await ctxB.agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		await ctxB.agent.materializeChat!(peerChatUri, created.session, peerProviderData);
 
 		ctxB.sdk.sessionMessagesById.set(peerSdkId, forkSourceMessages(peerSdkId));
@@ -11662,7 +9603,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('changeModel on an additional chat fires onDidChangeChatData with the refreshed providerData', async () => {
 		const { agent } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const chatUri = URI.parse(buildChatUri(created.session.toString(), 'chat-1'));
@@ -11685,7 +9626,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('createChat mints a provisional session and chat teardown tears it down', async () => {
 		const { agent } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		// Tearing the session down must not throw and must be idempotent.
@@ -11703,7 +9644,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('chats.createChat persists an additional chat; getChats lists it; chats.disposeChat removes it', async () => {
 		const { agent } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const chatUri = URI.parse(buildChatUri(created.session.toString(), 'chat-1'));
@@ -11722,7 +9663,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('chats.createChat({ fork }) forks the source chat; chats.sendMessage resumes the additional chat\'s own forked SDK session', async () => {
 		const { agent, sdk } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const parentId = created.sdkSessionId;
@@ -11751,7 +9692,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('chats addresses the default chat by the default chat URI (sendMessage and getMessages both route to its exact backing)', async () => {
 		const { agent, sdk } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const sessionId = created.sdkSessionId;
@@ -11776,7 +9717,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('chats.changeModel on an additional fires onDidChangeChatData with the refreshed providerData (parity with legacy changeModel)', async () => {
 		const { agent } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const chatUri = URI.parse(buildChatUri(created.session.toString(), 'chat-1'));
@@ -11795,7 +9736,7 @@ suite('ClaudeAgent — Phase 11 customizations', () => {
 
 	test('chats.changeAgent on an additional persists to its overlay so a later resume picks it up (parity with legacy changeAgent)', async () => {
 		const { agent, sdk } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const parentId = created.sdkSessionId;
@@ -11869,7 +9810,7 @@ suite('ClaudeAgent — materializeChat legacy default-chat recovery', () => {
 
 	test('materializeChat recovers the historical implicit default-chat identity from an old persisted session when providerData is absent', async () => {
 		const { agent, sdk } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 		// An "old" persisted Claude session predating the peer-chat catalog:
 		// before exact-chat backings existed, its default chat was never
@@ -11909,7 +9850,7 @@ suite('ClaudeAgent — materializeChat legacy default-chat recovery', () => {
 
 	test('materializeChat legacy default-chat recovery is idempotent across repeated calls', async () => {
 		const { agent, sdk } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 
 		const sessionUri = AgentSession.uri('claude', 'ah-legacy-repeat');
 		const sessionId = AgentSession.id(sessionUri);
@@ -12008,7 +9949,7 @@ suite('ClaudeAgent — host seams', () => {
 				return 'done';
 			},
 		});
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const peerChat = URI.parse(buildChatUri(created.session.toString(), 'peer-server-tool'));
 		const peerCreated = await agent.chats.createChat(peerChat, { sessionSettings: undefined, launchWorkingDirectories: undefined, workspaceless: false, owner: fixedChatOwnerRef(created.session), resource: peerChat }, { ...resolvedChatOptions() });
@@ -12045,7 +9986,7 @@ suite('ClaudeAgent — host seams', () => {
 			getConfirmationDisplay: () => undefined,
 			executeTool: () => 'done',
 		});
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const peerChat = URI.parse(buildChatUri(created.session.toString(), 'peer-owner-tools'));
 		const peerContext = { sessionSettings: undefined, launchWorkingDirectories: undefined, workspaceless: false, owner: fixedChatOwnerRef(created.session), resource: peerChat };
@@ -12084,7 +10025,7 @@ suite('ClaudeAgent — host seams', () => {
 			getConfirmationDisplay: () => undefined,
 			executeTool: () => 'done',
 		});
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		owner.set(created.session);
 		const peerChat = URI.parse(buildChatUri(created.session.toString(), 'peer-launch-owner'));
@@ -12119,7 +10060,7 @@ suite('ClaudeAgent — host seams', () => {
 
 	test('a subagent chat resolves its spawn edge only from the host-supplied origin', async () => {
 		const { agent, sdk, stateManager } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const session = AgentSession.uri('claude', 'ah-spawn');
 		const subagentChat = URI.parse(buildSubagentChatUri(session.toString(), 'tool-call-1'));
 		// Host state deliberately carries the subagent's tool origin: the
@@ -12153,7 +10094,7 @@ suite('ClaudeAgent — host seams', () => {
 
 	test('a client tool completion addressed to a subagent resolves the spawning chat from the context origin', async () => {
 		const { agent, sdk } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const sessionId = created.sdkSessionId;
 		const spawningChat = defaultChatUri(created.session);
@@ -12184,7 +10125,7 @@ suite('ClaudeAgent — host seams', () => {
 
 	test('a client active on one chat is not implicitly extended to a newly created peer chat', async () => {
 		const { agent, sdk } = createTestContext(disposables);
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		const created = await createSession(agent, { workingDirectories: [URI.file('/work')] });
 		const defaultChat = defaultChatUri(created.session);
 		const peerChat = URI.parse(buildChatUri(created.session.toString(), 'peer-1'));
@@ -12230,7 +10171,7 @@ suite('ClaudeAgent — host seams', () => {
 	test('remove-all truncation works on a legacy default chat recovered by materializeChat', async () => {
 		const database = new TestSessionDatabase();
 		const { agent, sdk } = createTestContext(disposables, { database });
-		await agent.authenticate(GITHUB_COPILOT_PROTECTED_RESOURCE.resource, 'tok');
+		await agent.authenticate(GITHUB_REPO_PROTECTED_RESOURCE.resource, 'tok');
 		// An old persisted session: no `providerData`, so restore recovers the
 		// canonical backing (SDK id === session id) and everything afterwards —
 		// including remove-all — runs the single exact-chat path.

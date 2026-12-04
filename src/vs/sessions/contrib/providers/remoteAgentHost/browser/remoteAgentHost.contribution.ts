@@ -14,7 +14,6 @@ import { Registry } from '../../../../../platform/registry/common/platform.js';
 import { OpenAgentHostStateFileAction } from '../../../../../workbench/contrib/sessions/providers/agentHost/browser/openAgentHostStateFileAction.js';
 import '../../../../../workbench/contrib/chat/browser/remoteAgentHost/remoteAgentHost.contribution.js';
 import './remoteAgentHostActions.js';
-import './missionControlAgentHost.contribution.js';
 import '../../agentHost/browser/agentHostAgentPicker.contribution.js';
 
 registerAction2(OpenAgentHostStateFileAction);

@@ -649,13 +649,12 @@ suite('CodexAgent', () => {
 	});
 
 	test('clears GitHub MCP credentials when the GitHub endpoint changes', () => {
-		const proxyTokens: string[] = [];
 		let modelRefreshes = 0;
 		let reconciliations = 0;
 		const harness = Object.assign(Object.create(CodexAgent.prototype), {
 			_githubToken: 'token',
 			_gitHubMcpServerConfiguration: createGitHubMcpServerConfiguration('https://api.enterprise.githubcopilot.com'),
-			_connection: { kind: 'ready', proxyHandle: { setToken: (token: string) => proxyTokens.push(token) } },
+			_connection: { kind: 'ready' },
 			_queueModelRefresh: () => { modelRefreshes++; },
 			_sessions: new Map([['session', {}]]),
 			_reconcileMaterializedCustomizations: async () => { reconciliations++; },
@@ -666,21 +665,18 @@ suite('CodexAgent', () => {
 		assert.deepStrictEqual({
 			token: harness._githubToken,
 			configuration: harness._gitHubMcpServerConfiguration,
-			proxyTokens,
 			modelRefreshes,
 			reconciliations,
 		}, {
 			token: undefined,
 			configuration: undefined,
-			proxyTokens: [''],
-			modelRefreshes: 1,
+			modelRefreshes: 0,
 			reconciliations: 1,
 		});
 	});
 
 	test('does not commit stale GitHub authentication after an endpoint change', async () => {
 		const resolution = new DeferredPromise<ReturnType<typeof createGitHubMcpServerConfiguration>>();
-		const proxyTokens: string[] = [];
 		let reconciliations = 0;
 		const copilotResource = { resource: 'https://api.github.com/copilot_internal/user' };
 		const harness = Object.assign(Object.create(CodexAgent.prototype), {
@@ -689,7 +685,7 @@ suite('CodexAgent', () => {
 			_githubToken: undefined,
 			_gitHubMcpServerConfiguration: undefined,
 			_resolveGitHubMcpServerConfiguration: async () => resolution.p,
-			_connection: { kind: 'ready', proxyHandle: { setToken: (token: string) => proxyTokens.push(token) } },
+			_connection: { kind: 'ready' },
 			_queueModelRefresh: () => { },
 			_sessions: new Map([['session', {}]]),
 			_reconcileMaterializedCustomizations: async () => { reconciliations++; },
@@ -705,12 +701,10 @@ suite('CodexAgent', () => {
 		assert.deepStrictEqual({
 			token: harness._githubToken,
 			configuration: harness._gitHubMcpServerConfiguration,
-			proxyTokens,
 			reconciliations,
 		}, {
 			token: undefined,
 			configuration: undefined,
-			proxyTokens: [''],
 			reconciliations: 1,
 		});
 	});

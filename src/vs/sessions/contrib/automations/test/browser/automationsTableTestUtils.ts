@@ -16,7 +16,6 @@ import { TestConfigurationService } from '../../../../../platform/configuration/
 import { createDecorator } from '../../../../../platform/instantiation/common/instantiation.js';
 import { TestInstantiationService } from '../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
 import { IUriIdentityService } from '../../../../../platform/uriIdentity/common/uriIdentity.js';
-import { IMissionControlEnvironmentService } from '../../../../../platform/agentHost/common/missionControlEnvironment.js';
 import { IRemoteAgentHostService } from '../../../../../platform/agentHost/common/remoteAgentHostService.js';
 import { IAutomationDescriptor, IAutomationRun } from '../../../../../workbench/contrib/chat/common/automations/automation.js';
 import { AutomationCatalogueState, IAutomationProviderDescriptor, IAutomationService } from '../../../../../workbench/contrib/chat/common/automations/automationService.js';
@@ -120,8 +119,4 @@ export class TableRemoteService extends mock<IRemoteAgentHostService>() {
 	override readonly onDidChangeConnections = Event.None;
 	override readonly configuredEntries = [];
 	override readonly connections = [];
-}
-
-export class TableEnvironmentService extends mock<IMissionControlEnvironmentService>() {
-	override readonly hosts = constObservable([]);
 }

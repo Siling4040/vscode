@@ -16,7 +16,7 @@ import { AgentHostClientType } from '../../../../common/agentHostClientInfo.js';
 import { createUnknownAgentHostClientTelemetryContext } from '../../../../common/agentHostTelemetry.js';
 import { SessionInputRequestKind } from '../../../../common/state/protocol/state.js';
 import { ActionType } from '../../../../common/state/sessionActions.js';
-import { buildChatUri, buildDefaultChatUri, buildSubagentChatUri, MessageKind, SessionStatus, withFolderGitHubState, type ErrorInfo } from '../../../../common/state/sessionState.js';
+import { buildChatUri, buildDefaultChatUri, MessageKind, SessionStatus, withFolderGitHubState, type ErrorInfo } from '../../../../common/state/sessionState.js';
 import { SessionArtifactType, withSessionArtifacts, type ISessionArtifact } from '../../../../common/sessionArtifacts.js';
 import { AgentHostChatContributions } from '../../../../node/agentHostChatContributionsService.js';
 import { AgentHostClientConnectionService } from '../../../../node/agentHostClientConnectionService.js';
@@ -24,7 +24,6 @@ import { AgentHostStateManager, IAgentHostStateManager } from '../../../../node/
 import { AgentHostTelemetryReporter, IAgentHostTelemetryReporter, type AgentHostMessageOriginTelemetryKind, type AgentHostTurnResult, type IAgentHostEventTelemetry, type IAgentHostSessionSummaryClassification, type IAgentHostSessionSummaryEvent } from '../../../../node/agentHostTelemetryReporter.js';
 import { AgentHostTurnTracker, IAgentHostTurnTracker, TURN_HANG_THRESHOLD_MS } from '../../../../node/agentHostTurnTracker.js';
 import { SESSION_SUMMARY_IDLE_TIMEOUT_MS, SessionSummaryTelemetryContribution } from '../../../../node/chatContributions/sessionSummaryTelemetry/sessionSummaryTelemetryContribution.js';
-import { buildChatErrorInfoFromCopilotSdkFields } from '../../../../node/copilot/copilotSdkChatError.js';
 import { chatTurnComplete } from '../../../common/chatActionBuilders.js';
 import { CapturingTelemetryService } from '../../../common/capturingTelemetryService.js';
 import { MockAgent } from '../../mockAgent.js';
@@ -121,127 +120,6 @@ suite('SessionSummaryTelemetryContribution', () => {
 		return { agent, contributions, stateManager, tracker, start, complete, dispatch, createStateSession, events, summaries };
 	}
 
-	test('sums root and subagent turns once each, matching the per-turn events', () => runWithFakedTimers({}, async () => {
-		const { contributions, start, complete, events, summaries } = createSummaries();
-		const subagent: ITestTurn = { chat: buildSubagentChatUri(session, 'spawning-tool-call'), subagentKind: 'task' };
-		const automation: ITestTurn = { origin: MessageKind.Automation };
-
-		const root = start();
-		const child = start(subagent);
-		await timeout(100);
-		complete(child, { ...subagent, tokens: [50, 20, 5], nanoAiu: 300, modelCalls: 1 });
-		const failedChild = start(subagent);
-		await timeout(50);
-		complete(failedChild, { ...subagent, result: 'error', error: { errorType: 'subagentFailed', message: 'Failed' } });
-		await timeout(850);
-		complete(root, { tokens: [100, 40, 10], nanoAiu: 1000, modelCalls: 2 });
-		const steered = start();
-		await timeout(500);
-		// Cancelled after a model call but before its AI credits were reported.
-		complete(steered, { result: 'cancelled', steered: true, modelCalls: 1 });
-		const quota = start(automation);
-		await timeout(100);
-		complete(quota, { ...automation, result: 'error', error: { errorType: 'quota', message: 'Quota reached' } });
-		const failed = start();
-		await timeout(400);
-		complete(failed, { result: 'error' });
-		// A rate limit reached by a provider request, classified only by its forwarded HTTP status.
-		complete(start(), { result: 'error', error: buildChatErrorInfoFromCopilotSdkFields({ errorType: 'query', message: 'Too many requests', statusCode: 429 }) });
-		contributions.willShutdown();
-
-		const turns = events('agentHost.turnCompleted');
-		const sum = (field: string) => turns.reduce((total, turn) => total + (typeof turn[field] === 'number' ? turn[field] : 0), 0);
-		assert.deepStrictEqual({
-			summaries: summaries(),
-			turnEventTotals: { promptTokenCount: sum('directPromptTokenCount'), totalBilledNanoAiu: sum('directBilledNanoAiu'), modelCallCount: sum('modelCallCount') },
-		}, {
-			summaries: [{
-				initiatorClientType: AgentHostClientType.AgentsWindow,
-				schemaVersion: 1,
-				provider: 'mock',
-				agentSessionId: 'session-1',
-				summaryReason: 'shutdown',
-				summaryIndex: 0,
-				createdInHostProcess: false,
-				multipleClientTypes: false,
-				rootTurnCount: 5,
-				userTurnCount: 4,
-				subagentTurnCount: 2,
-				failedTurnCount: 3,
-				cancelledTurnCount: 1,
-				usageLimitFailedTurnCount: 2,
-				failedSubagentTurnCount: 1,
-				unexpectedHangTurnCount: 0,
-				recoveredHangTurnCount: 0,
-				steeredTurnCount: 1,
-				modelCallCount: 4,
-				promptTokenCount: 150,
-				promptCacheTokenCount: 60,
-				completionTokenCount: 15,
-				rootBilledNanoAiu: 1000,
-				subagentBilledNanoAiu: 300,
-				totalBilledNanoAiu: 1300,
-				missingBilledNanoAiuTurnCount: 1,
-				durationMs: 2000,
-				activeMs: 2000,
-			}],
-			turnEventTotals: { promptTokenCount: 150, totalBilledNanoAiu: 1300, modelCallCount: 4 },
-		});
-	}));
-
-	test('describes the first known client, preferring root turns, and the latest account context of the period', () => runWithFakedTimers({}, async () => {
-		const { agent, contributions, start, complete, dispatch, summaries } = createSummaries();
-		const subagent: ITestTurn = { chat: buildSubagentChatUri(session, 'spawning-tool-call'), subagentKind: 'task', clientType: AgentHostClientType.EditorWindow };
-		agent.account = { copilotSku: 'first_sku', copilotTrackingId: 'first-tracking-id' };
-		complete(start({ clientType: AgentHostClientType.Unknown }));
-		// A subagent turn carries the client of the turn that started it, so it counts as that client.
-		complete(start(subagent), subagent);
-		agent.account = { copilotSku: 'latest_sku', copilotTrackingId: 'latest-tracking-id' };
-		complete(start({ clientType: AgentHostClientType.AgentsWindow }));
-		dispatch({ type: ActionType.SessionIsArchivedChanged, isArchived: true });
-		complete(start({ clientType: AgentHostClientType.Unknown }));
-		complete(start({ clientType: AgentHostClientType.EditorWindow }));
-		complete(start({ clientType: AgentHostClientType.AgentsWindow }));
-		contributions.willShutdown();
-
-		assert.deepStrictEqual(summaries().map(summary => ({
-			initiatorClientType: summary.initiatorClientType,
-			multipleClientTypes: summary.multipleClientTypes,
-			copilotSku: summary.copilotSku,
-			copilotTrackingId: summary['common.copilotTrackingId'],
-		})), [
-			{ initiatorClientType: AgentHostClientType.AgentsWindow, multipleClientTypes: true, copilotSku: 'latest_sku', copilotTrackingId: 'latest-tracking-id' },
-			{ initiatorClientType: AgentHostClientType.EditorWindow, multipleClientTypes: true, copilotSku: 'latest_sku', copilotTrackingId: 'latest-tracking-id' },
-		]);
-	}));
-
-	test('describes the earliest-started of equally ranked turns, whatever order they end in', () => runWithFakedTimers({}, async () => {
-		const { contributions, start, complete, summaries } = createSummaries();
-		const peer: ITestTurn = { chat: buildChatUri(session, 'peer'), clientType: AgentHostClientType.AgentsWindow };
-		const first = start({ clientType: AgentHostClientType.EditorWindow });
-		await timeout(1000);
-		// A turn started later in a peer chat ends first.
-		complete(start(peer), peer);
-		await timeout(1000);
-		complete(first);
-		contributions.willShutdown();
-
-		assert.deepStrictEqual(summaries().map(summary => ({ initiatorClientType: summary.initiatorClientType, multipleClientTypes: summary.multipleClientTypes, rootTurnCount: summary.rootTurnCount })), [
-			{ initiatorClientType: AgentHostClientType.EditorWindow, multipleClientTypes: true, rootTurnCount: 2 },
-		]);
-	}));
-
-	test('attributes a period with only subagent turns to the client of the turn that started them', () => {
-		const { start, complete, dispatch, summaries } = createSummaries();
-		const subagent: ITestTurn = { chat: buildSubagentChatUri(session, 'spawning-tool-call'), subagentKind: 'task', clientType: AgentHostClientType.AgentsWindow };
-		start({ clientType: AgentHostClientType.AgentsWindow });
-		complete(start(subagent), subagent);
-		dispatch({ type: ActionType.SessionIsArchivedChanged, isArchived: true });
-
-		assert.deepStrictEqual(summaries().map(summary => ({ summaryReason: summary.summaryReason, initiatorClientType: summary.initiatorClientType, rootTurnCount: summary.rootTurnCount, subagentTurnCount: summary.subagentTurnCount })), [
-			{ summaryReason: 'archived', initiatorClientType: AgentHostClientType.AgentsWindow, rootTurnCount: 0, subagentTurnCount: 1 },
-		]);
-	});
 
 	test('sends an idle summary only after the session has had no active turn for the timeout', () => runWithFakedTimers({}, async () => {
 		const { stateManager, tracker, start, complete, createStateSession, summaries } = createSummaries();

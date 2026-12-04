@@ -3,14 +3,12 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import type { CCAModel } from '@vscode/copilot-api';
 import assert from 'assert';
 import { IAgentHostStartupPerformance, NullAgentHostStartupPerformance } from '../../../node/agentHostStartupPerformance.js';
 import { DeferredPromise, timeout } from '../../../../../base/common/async.js';
 import { CancellationToken } from '../../../../../base/common/cancellation.js';
 import { Event } from '../../../../../base/common/event.js';
 import { DisposableStore } from '../../../../../base/common/lifecycle.js';
-import { waitForState } from '../../../../../base/common/observable.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { runWithFakedTimers } from '../../../../../base/test/common/virtualScheduling/index.js';
@@ -35,8 +33,6 @@ import { AgentChatMigrationDeferred, AgentSession, fixedChatOwnerRef } from '../
 import { ActionType } from '../../../common/state/sessionActions.js';
 import { buildDefaultChatUri } from '../../../common/state/sessionState.js';
 import { CodexAgent, toCodexModelSelectionId } from '../../../node/codex/codexAgent.js';
-import { ICodexProxyService } from '../../../node/codex/codexProxyService.js';
-import { ICopilotApiService } from '../../../node/shared/copilotApiService.js';
 import { ISessionDataService } from '../../../common/sessionDataService.js';
 import { AgentHostFileEditCoordinator, IAgentHostFileEditCoordinator } from '../../../node/agentHostFileEditCoordinator.js';
 import { createTestGitHubEndpointService } from '../testGitHubEndpointService.js';
@@ -47,6 +43,9 @@ import { readCodexAccountInfo } from '../../../common/codexAccount.js';
 import type { GetAccountResponse } from '../../../node/codex/protocol/generated/v2/GetAccountResponse.js';
 import type { GetAccountRateLimitsResponse } from '../../../node/codex/protocol/generated/v2/GetAccountRateLimitsResponse.js';
 import { createNullSessionDataService } from '../../common/sessionTestHelpers.js';
+
+/** Minimal shape of a Copilot model catalog entry used by these fixtures. */
+type CCAModel = Record<string, unknown>;
 
 interface ITestAgentContext {
 	readonly agent: CodexAgent;
@@ -68,8 +67,6 @@ function createAgentContext(disposables: Pick<DisposableStore, 'add'>, models: (
 	const configurationService = disposables.add(new AgentConfigurationService(stateManager, logService));
 	instantiationService.stub(ISessionDataService, createNullSessionDataService());
 	instantiationService.stub(IAgentHostFileEditCoordinator, disposables.add(new AgentHostFileEditCoordinator()));
-	instantiationService.stub(ICopilotApiService, { _serviceBrand: undefined, models });
-	instantiationService.stub(ICodexProxyService, { _serviceBrand: undefined });
 	instantiationService.stub(IAgentConfigurationService, configurationService);
 	instantiationService.stub(IAgentHostWorktreeIsolation, new NullAgentHostWorktreeIsolation());
 	instantiationService.stub(IAgentHostStartupPerformance, NullAgentHostStartupPerformance);
@@ -147,7 +144,6 @@ function createChatGPTConnection(account: unknown = { type: 'chatgpt', email: 'p
 				throw new Error(`Unexpected request: ${method}`);
 			},
 		},
-		proxyHandle: { dispose() { } },
 		child: { kill: () => true },
 	};
 }
@@ -230,57 +226,6 @@ suite('CodexAgent model refresh', () => {
 		});
 	});
 
-	test('restored model waits for an authentication refresh queued behind activation', async () => {
-		const copilotModels = [{ id: 'copilot-model', name: 'Copilot Model', model_picker_enabled: true, supported_endpoints: ['/responses'], vendor: 'OpenAI' }] as CCAModel[];
-		const firstRefreshStarted = new DeferredPromise<void>();
-		const releaseFirstRefresh = new DeferredPromise<void>();
-		const authenticatedRefreshStarted = new DeferredPromise<void>();
-		const releaseAuthenticatedRefresh = new DeferredPromise<void>();
-		let copilotRefreshes = 0;
-		const agent = createAgent(disposables, async () => {
-			copilotRefreshes++;
-			await authenticatedRefreshStarted.complete();
-			await releaseAuthenticatedRefresh.p;
-			return copilotModels;
-		});
-		agent['_refreshProviderConfiguration'] = async () => { };
-		agent['_resolveGitHubMcpServerConfiguration'] = async () => undefined;
-		let codexRefreshes = 0;
-		agent['_refreshCodexModels'] = async () => {
-			codexRefreshes++;
-			if (codexRefreshes === 1) {
-				await firstRefreshStarted.complete();
-				await releaseFirstRefresh.p;
-			}
-		};
-
-		agent['_activate']();
-		await firstRefreshStarted.p;
-		const selectedModel = { id: toCodexModelSelectionId('vscode-proxy', 'copilot-model') };
-		const session = { model: selectedModel };
-		const resolution = agent['_resolveModel'](session as never).then(
-			model => ({ model, error: undefined }),
-			error => ({ model: undefined, error: error instanceof Error ? error.message : String(error) }),
-		);
-
-		await agent.authenticate(agent.getProtectedResources()[0].resource, 'token');
-		await releaseFirstRefresh.complete();
-		await authenticatedRefreshStarted.p;
-		await releaseAuthenticatedRefresh.complete();
-
-		assert.deepStrictEqual({
-			resolution: await resolution,
-			sessionModel: session.model,
-			copilotRefreshes,
-			codexRefreshes,
-		}, {
-			resolution: { model: selectedModel, error: undefined },
-			sessionModel: selectedModel,
-			copilotRefreshes: 1,
-			codexRefreshes: 2,
-		});
-	});
-
 	test('model resolution starts discovery when the catalog is empty', async () => {
 		const copilotModels = [{ id: 'copilot-model', name: 'Copilot Model', model_picker_enabled: true, supported_endpoints: ['/responses'], vendor: 'OpenAI' }] as CCAModel[];
 		const agent = createAgent(disposables, async () => copilotModels);
@@ -332,7 +277,7 @@ suite('CodexAgent model refresh', () => {
 		assert.deepStrictEqual({ resolved, sessionModel: session.model, globalDefault: agent.models.get()[0].id }, {
 			resolved: { id: toCodexModelSelectionId('openai', 'gpt-5.6-sol') },
 			sessionModel: { id: toCodexModelSelectionId('openai', 'gpt-5.6-sol') },
-			globalDefault: toCodexModelSelectionId('vscode-proxy', 'other-client-model'),
+			globalDefault: toCodexModelSelectionId('openai', 'gpt-5.6-sol'),
 		});
 	});
 
@@ -414,59 +359,6 @@ suite('CodexAgent model refresh', () => {
 		});
 	});
 
-	test('queues a fresh model refresh when Codex activates during an ambient refresh', async () => {
-		const copilotModels = [{ id: 'copilot-model', name: 'Copilot Model', model_picker_enabled: true, supported_endpoints: ['/responses'], vendor: 'OpenAI' }] as CCAModel[];
-		const ambientRefreshStarted = new DeferredPromise<void>();
-		const ambientCodexRefreshFinished = new DeferredPromise<void>();
-		const releaseAmbientRefresh = new DeferredPromise<void>();
-		let copilotRefreshes = 0;
-		const agent = createAgent(disposables, async () => {
-			copilotRefreshes++;
-			if (copilotRefreshes === 1) {
-				await ambientRefreshStarted.complete();
-				await releaseAmbientRefresh.p;
-			}
-			return copilotModels;
-		});
-		agent['_githubToken'] = 'token';
-		agent['_refreshProviderConfiguration'] = async () => { };
-		const refreshCodexModels = agent['_refreshCodexModels'].bind(agent);
-		let codexRefreshes = 0;
-		agent['_refreshCodexModels'] = async () => {
-			const result = await refreshCodexModels();
-			codexRefreshes++;
-			if (codexRefreshes === 1) {
-				await ambientCodexRefreshFinished.complete();
-			}
-			return result;
-		};
-		const requests: string[] = [];
-		const connection = createChatGPTConnection(undefined, requests);
-		agent['_ensureConnection'] = async () => {
-			agent['_connection'] = connection as never;
-			return connection as never;
-		};
-
-		const ambientRefresh = agent.refreshModels();
-		await Promise.all([ambientRefreshStarted.p, ambientCodexRefreshFinished.p]);
-		agent['_activate']();
-		const activatedRefresh = agent.refreshModels();
-		await releaseAmbientRefresh.complete();
-		await Promise.all([ambientRefresh, activatedRefresh]);
-
-		assert.deepStrictEqual({
-			copilotRefreshes,
-			codexRefreshes,
-			enumerations: requests.filter(method => method === 'model/list').length,
-			providers: agent.models.get().map(model => model.provider),
-		}, {
-			copilotRefreshes: 2,
-			codexRefreshes: 2,
-			enumerations: 1,
-			providers: ['codex', 'codex'],
-		});
-	});
-
 	test('an explicit session restore activates metadata reads while ambient listing stays passive', async () => {
 		const ctx = createAgentContext(disposables, async () => []);
 		const session = AgentSession.uri('codex', 'restore-activation');
@@ -538,7 +430,6 @@ suite('CodexAgent model refresh', () => {
 				},
 				dispose: () => { disposed.push('client'); },
 			},
-			proxyHandle: { dispose: () => { disposed.push('proxy'); } },
 			child: { kill: () => { disposed.push('child'); return true; } },
 		}) as never;
 
@@ -551,7 +442,7 @@ suite('CodexAgent model refresh', () => {
 			connection: ctx.agent['_connection'].kind,
 		}, {
 			requests: ['account/read', 'account/login/start', 'account/read', 'account/rateLimits/read', 'getAuthStatus'],
-			disposed: ['client', 'proxy', 'child'],
+			disposed: ['client', 'child'],
 			account: { status: 'signedIn', email: 'person@example.com', planType: 'plus', profileImage: undefined, requiresOpenaiAuth: true, observedAt: undefined, rateLimit: undefined, rateLimits: [], authUrl: undefined, authUrlNonce: undefined },
 			connection: 'idle',
 		});
@@ -585,7 +476,6 @@ suite('CodexAgent model refresh', () => {
 		ctx.agent['_connection'] = {
 			kind: 'ready',
 			client,
-			proxyHandle: { dispose() { } },
 			child: { kill: () => true },
 		} as never;
 
@@ -619,13 +509,11 @@ suite('CodexAgent model refresh', () => {
 		const disposed: string[] = [];
 		const ready = {
 			client: { dispose: () => disposed.push('client') },
-			proxyHandle: { dispose: () => disposed.push('proxy') },
 			child: { kill: () => { disposed.push('child'); return true; } },
 		};
 		agent['_startRawConnection'] = (async (_timeout?: number, token?: CancellationToken) => {
 			const cancellationListener = token?.onCancellationRequested(() => {
 				ready.client.dispose();
-				ready.proxyHandle.dispose();
 				ready.child.kill();
 				void cancelled.complete();
 			});
@@ -646,7 +534,7 @@ suite('CodexAgent model refresh', () => {
 		await release.complete();
 		await rejected;
 
-		assert.deepStrictEqual(disposedAtShutdown, ['client', 'proxy', 'child']);
+		assert.deepStrictEqual(disposedAtShutdown, ['client', 'child']);
 	});
 
 	test('shutdown suppresses a local-SDK model refresh queued before shutdown', async () => {
@@ -764,40 +652,6 @@ suite('CodexAgent model refresh', () => {
 		});
 	});
 
-	test('does not publish Copilot models disabled for the model picker', async () => {
-		const models = [
-			{ id: 'picker-enabled', name: 'Picker Enabled', model_picker_enabled: true, supported_endpoints: ['/responses'], vendor: 'OpenAI' },
-			{ id: 'picker-disabled', name: 'Picker Disabled', model_picker_enabled: false, supported_endpoints: ['/responses'], vendor: 'OpenAI' },
-		] as CCAModel[];
-		const agent = createAgent(disposables, async () => models);
-		agent['_isSdkResolvableWithoutDownload'] = async () => false;
-
-		await agent.authenticate(agent.getProtectedResources()[0].resource, 'token');
-		await agent.refreshModels();
-
-		assert.deepStrictEqual(agent.models.get().map(model => model.id), [
-			toCodexModelSelectionId('vscode-proxy', 'picker-enabled'),
-		]);
-	});
-
-	test('publishes only OpenAI Copilot models', async () => {
-		const models = [
-			{ id: 'grok-4.5', name: 'Grok 4.5', model_picker_enabled: true, supported_endpoints: ['/responses'], capabilities: { family: 'grok-4.5' }, vendor: 'xAI' },
-			{ id: 'grok-4.6', name: 'Grok 4.6', model_picker_enabled: true, supported_endpoints: ['/responses'], capabilities: { family: 'grok-4.6' }, vendor: 'xAI' },
-			{ id: 'mai-code-1.1-flash', name: 'MAI-Code-1.1-Flash', model_picker_enabled: true, supported_endpoints: ['/responses'], capabilities: { family: 'oswe-vscode-modelD' }, vendor: 'Microsoft' },
-			{ id: 'gpt-5.6', name: 'GPT-5.6', model_picker_enabled: true, supported_endpoints: ['/responses'], capabilities: { family: 'gpt-5.6' }, vendor: 'OpenAI' },
-		] as CCAModel[];
-		const agent = createAgent(disposables, async () => models);
-		agent['_isSdkResolvableWithoutDownload'] = async () => false;
-
-		await agent.authenticate(agent.getProtectedResources()[0].resource, 'token');
-		await agent.refreshModels();
-
-		assert.deepStrictEqual(agent.models.get().map(model => model.id), [
-			toCodexModelSelectionId('vscode-proxy', 'gpt-5.6'),
-		]);
-	});
-
 	test('waits for an app-server already starting when refreshing models', async () => {
 		const agent = createAgent(disposables, async () => []);
 		const connection = createChatGPTConnection();
@@ -829,7 +683,7 @@ suite('CodexAgent model refresh', () => {
 			providers: agent.models.get().map(model => model.provider),
 			copilotRequired: agent.getProtectedResources()[0].required,
 		}, {
-			providers: ['codex'],
+			providers: [],
 			copilotRequired: false,
 		});
 	});
@@ -846,162 +700,11 @@ suite('CodexAgent model refresh', () => {
 					throw new Error('model discovery failed');
 				},
 			},
-			proxyHandle: { dispose() { } },
 			child: { kill: () => true },
 		} as never;
 
 		await agent.refreshModels();
 		assert.deepStrictEqual(agent.models.get(), []);
-	});
-
-	test('keeps the last known-good models when a periodic refresh fails', async () => {
-		let shouldFail = false;
-		const models = [{ id: 'gpt-5.5', name: 'GPT-5.5', model_picker_enabled: true, supported_endpoints: ['/responses'], vendor: 'OpenAI' }] as CCAModel[];
-		const agent = createAgent(disposables, async () => {
-			if (shouldFail) {
-				throw new Error('transient failure');
-			}
-			return models;
-		});
-		agent['_isSdkResolvableWithoutDownload'] = async () => false;
-
-		const resource = agent.getProtectedResources()[0].resource;
-		await agent.authenticate(resource, 'token');
-		await agent.refreshModels();
-		shouldFail = true;
-		await agent.refreshModels();
-
-		assert.deepStrictEqual(agent.models.get().map(model => model.id), [toCodexModelSelectionId('vscode-proxy', 'gpt-5.5')]);
-	});
-
-	test('retries Copilot model discovery after a transient authentication refresh failure', async () => {
-		let attempts = 0;
-		const models = [{ id: 'gpt-5.5', name: 'GPT-5.5', model_picker_enabled: true, supported_endpoints: ['/responses'], vendor: 'OpenAI' }] as CCAModel[];
-		const agent = createAgent(disposables, async () => {
-			attempts++;
-			if (attempts === 1) {
-				throw new Error('503 Service Unavailable');
-			}
-			return models;
-		});
-		agent['_isSdkResolvableWithoutDownload'] = async () => false;
-		Object.defineProperties(agent, {
-			_modelRefreshBaseDelayMs: { value: 1 },
-			_modelRefreshMaxDelayMs: { value: 1 },
-		});
-
-		await agent.authenticate(agent.getProtectedResources()[0].resource, 'token');
-		await agent.refreshModels();
-		const modelsAfterTransientFailure = agent.models.get().map(model => model.id);
-		await waitForState(agent.models, currentModels => currentModels.length > 0);
-
-		assert.deepStrictEqual({
-			attempts,
-			modelsAfterTransientFailure,
-			modelsAfterRetry: agent.models.get().map(model => model.id),
-		}, {
-			attempts: 2,
-			modelsAfterTransientFailure: [],
-			modelsAfterRetry: [toCodexModelSelectionId('vscode-proxy', 'gpt-5.5')],
-		});
-	});
-
-	test('uses the model configuration advertised by Copilot models', async () => {
-		const model: CCAModel = {
-			billing: {
-				is_premium: true,
-				multiplier: 1,
-				restricted_to: [],
-				token_prices: {
-					default: { context_max: 272_000, input_price: 1 },
-					long_context: { context_max: 1_000_000, input_price: 2 },
-				},
-			},
-			capabilities: {
-				family: 'gpt-5.6',
-				limits: { max_context_window_tokens: 272_000, max_output_tokens: 32_000, max_prompt_tokens: 240_000 },
-				object: 'model_capabilities',
-				supports: { parallel_tool_calls: true, streaming: true, tool_calls: true, vision: true },
-				tokenizer: 'o200k_base',
-				type: 'chat',
-			},
-			id: 'gpt-5.6-sol',
-			is_chat_default: true,
-			is_chat_fallback: false,
-			model_picker_category: 'advanced',
-			model_picker_enabled: true,
-			name: 'GPT-5.6-Sol',
-			object: 'model',
-			policy: { state: 'enabled', terms: '' },
-			preview: false,
-			supported_endpoints: ['/responses'],
-			vendor: 'OpenAI',
-			version: 'gpt-5.6-sol',
-		};
-		(model.capabilities.supports as { reasoning_effort?: string[] }).reasoning_effort = ['none', 'low', 'medium', 'high', 'xhigh', 'max'];
-		const agent = createAgent(disposables, async () => [model]);
-
-		await agent.authenticate(agent.getProtectedResources()[0].resource, 'token');
-		await agent.refreshModels();
-
-		assert.deepStrictEqual(agent.models.get().map(model => ({
-			id: model.id,
-			thinkingLevel: model.configSchema?.properties.thinkingLevel && {
-				enum: model.configSchema.properties.thinkingLevel.enum,
-				default: model.configSchema.properties.thinkingLevel.default,
-			},
-			contextSize: model.configSchema?.properties.contextSize && {
-				enum: model.configSchema.properties.contextSize.enum,
-				default: model.configSchema.properties.contextSize.default,
-				labels: model.configSchema.properties.contextSize.enumLabels,
-			},
-		})), [{
-			id: toCodexModelSelectionId('vscode-proxy', 'gpt-5.6-sol'),
-			thinkingLevel: {
-				enum: ['none', 'low', 'medium', 'high', 'xhigh', 'max'],
-				default: 'medium',
-			},
-			contextSize: {
-				enum: [272_000, 1_000_000],
-				default: 272_000,
-				labels: ['272K', '1M'],
-			},
-		}]);
-	});
-
-	test('omits the thinking level when a Copilot model advertises no reasoning efforts', async () => {
-		const model = { id: 'gpt-5.5', name: 'GPT-5.5', model_picker_enabled: true, supported_endpoints: ['/responses'], vendor: 'OpenAI' } as CCAModel;
-		const agent = createAgent(disposables, async () => [model]);
-
-		await agent.authenticate(agent.getProtectedResources()[0].resource, 'token');
-		await agent.refreshModels();
-
-		assert.strictEqual(agent.models.get()[0].configSchema, undefined);
-	});
-
-	test('applies authentication received while the connection is starting to the proxy', async () => {
-		const agent = createAgent(disposables, async () => []);
-		agent['_queueModelRefresh'] = async () => { };
-		agent['_refreshProviderConfiguration'] = async () => { };
-
-		const appliedTokens: string[] = [];
-		const ready = {
-			client: { dispose() { } },
-			proxyHandle: {
-				setToken: (token: string) => appliedTokens.push(token),
-				dispose() { },
-			},
-			child: { kill: () => true },
-		};
-		let resolveStart!: (value: typeof ready) => void;
-		agent['_startConnection'] = () => new Promise<typeof ready>(resolve => resolveStart = resolve) as never;
-
-		const connection = agent['_ensureConnection']();
-		await agent.authenticate(agent.getProtectedResources()[0].resource, 'token-arriving-during-start');
-		resolveStart(ready);
-		await connection;
-
-		assert.deepStrictEqual(appliedTokens, ['token-arriving-during-start']);
 	});
 
 	test('cancels an app-server that is still starting when shutdown begins', async () => {
@@ -1012,13 +715,11 @@ suite('CodexAgent model refresh', () => {
 		const disposed: string[] = [];
 		const ready = {
 			client: { dispose: () => disposed.push('client') },
-			proxyHandle: { dispose: () => disposed.push('proxy') },
 			child: { kill: () => { disposed.push('child'); return true; } },
 		};
 		agent['_startConnection'] = (async (_generation: number, token?: CancellationToken) => {
 			const cancellationListener = token?.onCancellationRequested(() => {
 				ready.client.dispose();
-				ready.proxyHandle.dispose();
 				ready.child.kill();
 				void cancelled.complete();
 			});
@@ -1038,7 +739,7 @@ suite('CodexAgent model refresh', () => {
 		await release.complete();
 		await assert.rejects(connecting);
 
-		assert.deepStrictEqual(disposedAtShutdown, ['client', 'proxy', 'child']);
+		assert.deepStrictEqual(disposedAtShutdown, ['client', 'child']);
 	});
 
 	test('ignores a delayed connection-loss event from a replaced client', () => {
@@ -1046,12 +747,10 @@ suite('CodexAgent model refresh', () => {
 		const disposed: string[] = [];
 		const stale = {
 			client: { dispose: () => disposed.push('stale-client') },
-			proxyHandle: { dispose: () => disposed.push('stale-proxy') },
 			child: { kill: () => { disposed.push('stale-child'); return true; } },
 		};
 		const current = {
 			client: { dispose: () => disposed.push('current-client') },
-			proxyHandle: { dispose: () => disposed.push('current-proxy') },
 			child: { kill: () => { disposed.push('current-child'); return true; } },
 		};
 		agent['_connectionGeneration'] = 4;
@@ -1081,7 +780,6 @@ suite('CodexAgent model refresh', () => {
 			await Promise.resolve();
 			const ready = {
 				client: { dispose: () => disposed.push('client') },
-				proxyHandle: { dispose: () => disposed.push('proxy') },
 				child: { kill: () => { disposed.push('child'); return true; } },
 				subscriptions: { dispose: () => disposed.push('subscriptions') },
 			};
@@ -1092,7 +790,7 @@ suite('CodexAgent model refresh', () => {
 		await assert.rejects(agent['_ensureConnection'](), /replaced while starting/);
 
 		assert.strictEqual(agent['_connection'].kind, 'idle');
-		assert.deepStrictEqual(disposed, ['subscriptions', 'client', 'proxy', 'child']);
+		assert.deepStrictEqual(disposed, ['subscriptions', 'client', 'child']);
 	});
 
 	test('rejects an app-server that exited before persistent listeners were attached', async () => {
@@ -1107,7 +805,6 @@ suite('CodexAgent model refresh', () => {
 				onRequest: registration,
 				dispose: () => { disposed.push('client'); },
 			},
-			proxyHandle: { dispose: () => { disposed.push('proxy'); } },
 			child: {
 				exitCode: 1,
 				signalCode: null,
@@ -1117,7 +814,7 @@ suite('CodexAgent model refresh', () => {
 
 		await assert.rejects(agent['_startConnection'](0, CancellationToken.None), /exited before persistent startup completed/);
 
-		assert.deepStrictEqual(disposed, ['client', 'proxy', 'child']);
+		assert.deepStrictEqual(disposed, ['client', 'child']);
 	});
 
 	test('drops a model catalog returned by a replaced app-server', async () => {
@@ -1143,7 +840,6 @@ suite('CodexAgent model refresh', () => {
 					throw new Error(`Unexpected request: ${method}`);
 				},
 			},
-			proxyHandle: { dispose() { } },
 			child: { kill: () => true },
 		};
 		agent['_connection'] = staleConnection as never;
@@ -1177,7 +873,6 @@ suite('CodexAgent model refresh', () => {
 					};
 				},
 			},
-			proxyHandle: { dispose() { } },
 			child: { kill: () => true },
 		} as never;
 
@@ -1219,7 +914,6 @@ suite('CodexAgent model refresh', () => {
 		agent['_connection'] = {
 			kind: 'ready',
 			client,
-			proxyHandle: { dispose() { } },
 			child: { kill: () => true },
 		} as never;
 
@@ -1264,7 +958,6 @@ suite('CodexAgent model refresh', () => {
 					return { data: [], nextCursor: null };
 				},
 			},
-			proxyHandle: { dispose() { } },
 			child: { kill: () => true },
 		};
 		agent['_connection'] = staleConnection as never;
@@ -1295,7 +988,6 @@ suite('CodexAgent model refresh', () => {
 		agent['_connection'] = {
 			kind: 'ready',
 			client,
-			proxyHandle: { dispose() { } },
 			child: { kill: () => true },
 		} as never;
 		agent['_openAIAccountState'] = { usageSource: 'openai', status: 'signedIn', authType: 'chatgpt', email: 'person@example.com', planType: 'plus', requiresOpenaiAuth: true };
@@ -1378,7 +1070,6 @@ suite('CodexAgent model refresh', () => {
 					throw new Error(`Unexpected request: ${method}`);
 				},
 			},
-			proxyHandle: { dispose() { } },
 			child: { kill: () => true },
 		} as never;
 
@@ -1452,7 +1143,6 @@ suite('CodexAgent model refresh', () => {
 					throw new Error(`Unexpected request: ${method}`);
 				},
 			},
-			proxyHandle: { dispose() { } },
 			child: { kill: () => true },
 		} as never;
 
@@ -1472,7 +1162,6 @@ suite('CodexAgent model refresh', () => {
 					return { account: null, requiresOpenaiAuth: true };
 				},
 			},
-			proxyHandle: { dispose() { } },
 			child: { kill: () => true },
 		} as never;
 
@@ -1499,7 +1188,6 @@ suite('CodexAgent model refresh', () => {
 					throw new Error(`Unexpected request: ${method}`);
 				},
 			},
-			proxyHandle: { dispose() { } },
 			child: { kill: () => true },
 		} as never;
 
@@ -1530,7 +1218,6 @@ suite('CodexAgent model refresh', () => {
 					throw new Error(`Unexpected request: ${method}`);
 				},
 			},
-			proxyHandle: { dispose() { } },
 			child: { kill: () => true },
 		} as never;
 
@@ -1560,7 +1247,6 @@ suite('CodexAgent model refresh', () => {
 					throw new Error(`Unexpected request: ${method}`);
 				},
 			},
-			proxyHandle: { dispose() { } },
 			child: { kill: () => true },
 		} as never;
 
@@ -1589,7 +1275,6 @@ suite('CodexAgent model refresh', () => {
 					throw new Error(`Unexpected request: ${method}`);
 				},
 			},
-			proxyHandle: { dispose() { } },
 			child: { kill: () => true },
 		} as never;
 		agent['_queueModelRefresh'] = async () => { };
@@ -1607,47 +1292,6 @@ suite('CodexAgent model refresh', () => {
 		});
 	});
 
-	test('clears Copilot proxy credentials and models when authentication is removed', async () => {
-		const agent = createAgent(disposables, async () => []);
-		const appliedTokens: string[] = [];
-		agent['_githubToken'] = 'stale-token';
-		agent['_copilotModels'] = [{
-			provider: 'copilot',
-			id: toCodexModelSelectionId('vscode-proxy', 'gpt-5.3-codex'),
-			name: 'GPT-5.3-Codex',
-			supportsVision: false,
-		}];
-		agent['_models'].set(agent['_copilotModels'], undefined);
-		agent['_connection'] = {
-			kind: 'ready',
-			client: {
-				request: async (method: string) => {
-					if (method === 'account/read') {
-						return { account: null, requiresOpenaiAuth: true };
-					}
-					throw new Error(`Unexpected request: ${method}`);
-				},
-			},
-			proxyHandle: {
-				setToken: (token: string) => appliedTokens.push(token),
-				dispose() { },
-			},
-			child: { kill: () => true },
-		} as never;
-
-		await agent.authenticate(agent.getProtectedResources()[0].resource, '');
-		await agent.refreshModels();
-
-		assert.deepStrictEqual({
-			githubToken: agent['_githubToken'],
-			appliedTokens,
-			models: agent.models.get(),
-		}, {
-			githubToken: undefined,
-			appliedTokens: [''],
-			models: [],
-		});
-	});
 
 	test('advertises multiple working directories by default', () => {
 		const agent = createAgent(disposables, async () => []);

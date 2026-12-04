@@ -14,7 +14,6 @@ import { AnonymousClient } from './anonymous/anonymousClient.js';
 import { BackoffGate } from './backoff.js';
 import { LocalApiRequestProvider } from './client/localApiRequestProvider.js';
 import { LocalConnectorsRequestProvider, connectorsAccount } from './client/localConnectorsRequestProvider.js';
-import { LocalMissionControlRequestProvider, missionControlAccount } from './client/localMissionControlRequestProvider.js';
 import { BufferedApiRequestProvider } from './client/request.js';
 import { GitHubCredentialService, IGitHubCredentials } from './githubCredentialService.js';
 import { deriveGitHubEndpoints, normalizeReadApiBaseUri, resolveReadApiUrl } from './githubEndpoints.js';
@@ -27,7 +26,6 @@ import { GitHubRequestMetadata } from './githubRequestMetadata.js';
 import { GitHubRequestTelemetry } from './githubRequestTelemetry.js';
 import { GitHubBootstrapReadOptions, GitHubRestResponse, GitHubTransport, IGitHubTransport } from './githubTransport.js';
 import { GitHubAuthorizationContext, GitHubBootstrapClientOptions, GitHubClientOptions, GitHubCredentialChange, GitHubRequestError, GitHubServiceOptions, IGitHubCredentialProvider, IGitHubEndpointProvider } from './githubTypes.js';
-import { MissionControlClient } from './missionControl/missionControlClient.js';
 import { PullRequestMutationService } from './pullRequestMutationService.js';
 import { PullRequestQueryService } from './pullRequestQueryService.js';
 import { IPullRequestResources, PullRequestResourceService } from './pullRequestResourceService.js';
@@ -55,7 +53,6 @@ export interface ApiRequestProviders {
 	readonly rest: LocalApiRequestProvider;
 	readonly rawContent?: LocalApiRequestProvider;
 	readonly graphql?: LocalApiRequestProvider;
-	readonly missionControl?: BufferedApiRequestProvider;
 	readonly connectors?: BufferedApiRequestProvider;
 	readonly onDidInvalidate?: Event<void>;
 	readonly onDidChangeCredentials?: Event<void>;
@@ -150,9 +147,8 @@ export class GitHubService extends Disposable implements IGitHubService {
 			apiBaseUri: new URL(options.apiBaseUri).href.replace(/\/$/, ''),
 			graphQlUri: new URL(options.graphQlUri).href,
 			authorization: Object.freeze({ ...authorization, scopes: Object.freeze([...new Set(authorization.scopes)].sort()) }),
-			missionControl: MissionControlClient.normalizeOptions(options.missionControl),
 		};
-		const key = JSON.stringify([scope, normalized.authorization.providerId, normalized.authorization.sessionId, normalized.authorization.accountId, normalized.authorization.scopes, normalized.authorization.authorizationServer, normalized.apiBaseUri, normalized.graphQlUri, normalized.missionControl]);
+		const key = JSON.stringify([scope, normalized.authorization.providerId, normalized.authorization.sessionId, normalized.authorization.accountId, normalized.authorization.scopes, normalized.authorization.authorizationServer, normalized.apiBaseUri, normalized.graphQlUri]);
 		let entry = this._clients.get(key);
 		if (!entry) {
 			this._ensureClientCapacity();
@@ -216,7 +212,6 @@ export class GitHubService extends Disposable implements IGitHubService {
 				const getCancellationError = () => cancellationError;
 				try {
 					const client = lease.add(this._acquireClient(options, credentialProvider, scope)).object;
-					const missionControl = MissionControlClient.normalizeOptions(options.missionControl);
 					const apiBaseUri = client.endpoint.getApiBaseUri();
 					const defaults = deriveGitHubEndpoints(undefined);
 					const connectorsApiBaseUri = apiBaseUri === defaults.apiBaseUri ? this._options.connectorsApiBaseUri : undefined;
@@ -234,9 +229,6 @@ export class GitHubService extends Disposable implements IGitHubService {
 					lease.add(client.credentials.onDidInvalidate(event => {
 						// A reauthorized credential is still valid for the accounts derived from it.
 						const credential = event.reason === 'reauthorization' ? undefined : event.credential;
-						if (credential && missionControl) {
-							client.transport.invalidateAccount(missionControlAccount(missionControl.endpoint, credential.account), credential.cancellationError);
-						}
 						if (credential && connectorsHost) {
 							const account = connectorsAccount(connectorsHost, credential.account);
 							if (account !== credential.account) {
@@ -255,7 +247,6 @@ export class GitHubService extends Disposable implements IGitHubService {
 							authorization: client.authorization,
 							rest: new LocalApiRequestProvider(apiBaseUri, client.transport, client.credentials, 'rest', cancellationToken, getCancellationError),
 							graphql: new LocalApiRequestProvider(client.endpoint.getGraphQlUri(), client.transport, client.credentials, 'graphql', cancellationToken, getCancellationError),
-							missionControl: missionControl && new LocalMissionControlRequestProvider(missionControl.endpoint, client.credentials, client.transport, this._logService, cancellationToken, getCancellationError),
 							connectors: connectorsApiBaseUri
 								? new LocalConnectorsRequestProvider(connectorsApiBaseUri, client.credentials, client.transport, cancellationToken, getCancellationError)
 								: undefined,

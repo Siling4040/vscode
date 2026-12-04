@@ -175,36 +175,6 @@ suite('AgentHostLanguageModelProvider', () => {
 		_meta: withAgentManagedModelDefaults(withAgentModelConfigurationDefaults(undefined, ['contextTier']), { model: true, keys: ['contextTier'] }),
 	};
 
-	for (const values of [['long_context', 'default'], ['default']]) {
-		test(`maps Cloud context labels by host tier without changing configuration: ${values.join(', ')}`, async () => {
-			const provider = createProvider();
-			const schema = hostContextModel.configSchema!;
-			provider.updateModels([{
-				...hostContextModel,
-				configSchema: {
-					...schema,
-					properties: {
-						contextTier: {
-							...schema.properties.contextTier, enum: values, default: values[0],
-							enumLabels: values.map(value => value === 'default' ? 'Default' : 'Long context'),
-							enumDescriptions: values.map(value => value === 'default' ? 'Standard window' : 'Extended window'),
-						},
-					},
-				},
-			}]);
-			const [before] = await provider.provideLanguageModelChatInfo(undefined, CancellationToken.None);
-			provider.updateAdditionalModels([cloudContextModel]);
-			const [after] = await provider.provideLanguageModelChatInfo(undefined, CancellationToken.None);
-			assert.deepStrictEqual(after.metadata, {
-				...before.metadata,
-				configurationSchema: {
-					...before.metadata.configurationSchema,
-					properties: { contextTier: { ...before.metadata.configurationSchema?.properties?.contextTier, enumItemLabels: values.map(value => value === 'default' ? '272K' : '1M') } },
-				},
-			});
-		});
-	}
-
 	test('keeps host context labels when Cloud catalogue enrichment is incompatible', async () => {
 		const hostSchema = hostContextModel.configSchema!;
 		const cloudSchema = cloudContextModel.configSchema!;
@@ -232,22 +202,6 @@ suite('AgentHostLanguageModelProvider', () => {
 			const [after] = await provider.provideLanguageModelChatInfo(undefined, CancellationToken.None);
 			assert.deepStrictEqual(after, before, scenario.name);
 		}
-	});
-
-	test('refreshes Cloud numeric labels and restores host labels when the catalogue clears', async () => {
-		const provider = createProvider();
-		provider.updateModels([hostContextModel]);
-		const readLabels = async () => (await provider.provideLanguageModelChatInfo(undefined, CancellationToken.None))[0].metadata.configurationSchema?.properties?.contextTier.enumItemLabels;
-		const before = await readLabels();
-		provider.updateAdditionalModels([cloudContextModel]);
-		const connected = await readLabels();
-		const schema = cloudContextModel.configSchema!;
-		provider.updateAdditionalModels([{ ...cloudContextModel, configSchema: { ...schema, properties: { contextTier: { ...schema.properties.contextTier, enumLabels: ['300K', '2M'] } } } }]);
-		const refreshed = await readLabels();
-		provider.updateAdditionalModels([]);
-		assert.deepStrictEqual({ before, connected, refreshed, cleared: await readLabels(), hostLabels: hostContextModel.configSchema?.properties.contextTier.enumLabels }, {
-			before: ['Default', 'Long context'], connected: ['272K', '1M'], refreshed: ['300K', '2M'], cleared: ['Default', 'Long context'], hostLabels: ['Default', 'Long context'],
-		});
 	});
 
 	test('groups native autoTier without inventing a default or losing fast', async () => {
@@ -542,24 +496,6 @@ suite('AgentHostLanguageModelProvider', () => {
 		assert.strictEqual(auto?.metadata.autoModelDiscountPercent, undefined);
 	});
 
-	test('tags HydraFusion models as research previews and describes their routing', async () => {
-		const provider = createProvider();
-		provider.updateModels([
-			{ ...makeModel('hydrafusion'), name: 'HydraFusion' },
-			{ ...makeModel('hydrafusion-max'), name: 'HydraFusion Max' },
-			{ ...makeModel('gpt-5') },
-			{ ...makeModel('hydrafusion-max'), provider: 'claude', name: 'Other' },
-		]);
-
-		const infos = await provider.provideLanguageModelChatInfo(undefined, CancellationToken.None);
-		assert.deepStrictEqual(infos.map(m => [m.metadata.id, m.metadata.detail, m.metadata.tooltip]), [
-			['hydrafusion', 'Research preview', 'HydraFusion routes the first eligible turn and may use multiple models.'],
-			['hydrafusion-max', 'Research preview', 'HydraFusion Max routes the first eligible turn and may use multiple models.'],
-			['gpt-5', undefined, undefined],
-			['hydrafusion-max', undefined, undefined],
-		]);
-	});
-
 	test('carries picker category, price category, and promo from model metadata', async () => {
 		const provider = createProvider();
 		provider.updateModels([
@@ -606,26 +542,6 @@ suite('AgentHostLanguageModelProvider', () => {
 				promo: { id: 'featured', discountPercent: 0, message: 'Now available' },
 			},
 		]);
-	});
-
-	test('reads the capability category from the namespaced key the Copilot agent host uses', async () => {
-		const provider = createProvider();
-		provider.updateModels([
-			makeModel('claude-sonnet-4.6', { 'copilot.modelPickerCategory': 'powerful' }),
-			// A flat key still wins, so a host publishing both is not overridden.
-			makeModel('gpt-5', { category: 'versatile', 'copilot.modelPickerCategory': 'powerful' }),
-			makeModel('gemini', { 'copilot.modelPickerCategory': 42 }),
-		]);
-
-		const infos = await provider.provideLanguageModelChatInfo(undefined, CancellationToken.None);
-		assert.deepStrictEqual(
-			infos.map(info => ({ id: info.metadata.id, category: info.metadata.category })),
-			[
-				{ id: 'claude-sonnet-4.6', category: 'powerful' },
-				{ id: 'gpt-5', category: 'versatile' },
-				{ id: 'gemini', category: undefined },
-			]
-		);
 	});
 
 	/** A catalogue stub standing in for the workbench's CAPI-backed Copilot models. */

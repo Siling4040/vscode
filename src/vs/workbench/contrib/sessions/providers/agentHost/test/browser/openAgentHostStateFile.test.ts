@@ -11,7 +11,6 @@ import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../../../ba
 import { IAgentHostConnectionsService } from '../../../../../../../platform/agentHost/common/agentHostConnectionsService.js';
 import type { IAgentConnection } from '../../../../../../../platform/agentHost/common/agentService.js';
 import type { ContextKeyValue, IContext } from '../../../../../../../platform/contextkey/common/contextkey.js';
-import { IRemoteAgentHostConnectionInfo, RemoteAgentHostConnectionStatus } from '../../../../../../../platform/agentHost/common/remoteAgentHostService.js';
 import { ILogService, NullLogService } from '../../../../../../../platform/log/common/log.js';
 import { TestInstantiationService } from '../../../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
 import { INotificationService, type INotification, type INotificationHandle } from '../../../../../../../platform/notification/common/notification.js';
@@ -21,7 +20,6 @@ import { isResourceEditorInput } from '../../../../../../common/editor.js';
 import { IEditorService } from '../../../../../../services/editor/common/editorService.js';
 import { OpenAgentHostStateFileAction as WorkbenchOpenAgentHostStateFileAction } from '../../../../../chat/browser/actions/openAgentHostStateFileAction.js';
 import { ChatContextKeys } from '../../../../../chat/common/actions/chatContextKeys.js';
-import { buildLocalCopilotLogsUri, buildRemoteCopilotLogsUri, getCopilotCliSessionRawId, resolveEventsUri } from '../../../../../chat/browser/copilotCliEventsUri.js';
 import { IAgentHostSessionsProvider } from '../../../../common/agentHostSessionsProvider.js';
 import { IChat } from '../../../../../../services/sessions/common/session.js';
 import { ISessionsManagementService } from '../../../../common/sessionsManagement.js';
@@ -34,18 +32,6 @@ import { ITestSessionWithChat, stubMissingSessionHostsFromSessionsService } from
 
 suite('Open Agent Host State File', () => {
 	const disposables = ensureNoDisposablesAreLeakedInTestSuite();
-
-	const copilotHome = URI.file('/home/me/.copilot');
-
-	function makeRemoteConn(address: string, defaultDirectory: string | undefined): IRemoteAgentHostConnectionInfo {
-		return {
-			address,
-			name: address,
-			clientId: 'client-1',
-			defaultDirectory,
-			status: RemoteAgentHostConnectionStatus.connected,
-		};
-	}
 
 	function context(values: Record<string, ContextKeyValue>): IContext {
 		return {
@@ -80,107 +66,6 @@ suite('Open Agent Host State File', () => {
 			sessionsCopilotCliSession: false,
 			sessionsAgentHostSession: true,
 		});
-	});
-
-	test('local AH copilotcli session resolves to ~/.copilot/session-state/<id>/events.jsonl', () => {
-		const result = resolveEventsUri(URI.parse('agent-host-copilotcli:/abc'), copilotHome, () => undefined);
-		assert.deepStrictEqual(
-			{ kind: result.kind, resource: result.kind === 'ok' ? result.resource.toString() : undefined },
-			{ kind: 'ok', resource: 'file:///home/me/.copilot/session-state/abc/events.jsonl' },
-		);
-	});
-
-	test('local AH copilotcli session resolves from a configured Copilot home', () => {
-		const result = resolveEventsUri(
-			URI.parse('agent-host-copilotcli:/abc'),
-			URI.file('/custom/copilot'),
-			() => undefined,
-		);
-		assert.deepStrictEqual(
-			{ kind: result.kind, resource: result.kind === 'ok' ? result.resource.toString() : undefined },
-			{ kind: 'ok', resource: 'file:///custom/copilot/session-state/abc/events.jsonl' },
-		);
-	});
-
-	test('copilot log roots resolve beside session-state', () => {
-		const conn = makeRemoteConn('localhost:4321', '/home/remote');
-		const remoteLogs = buildRemoteCopilotLogsUri(conn);
-		assert.deepStrictEqual({
-			rawId: getCopilotCliSessionRawId(URI.parse('agent-host-copilotcli:/abc')),
-			nonCopilotRawId: getCopilotCliSessionRawId(URI.parse('agent-host-copilot:/abc')),
-			localLogs: buildLocalCopilotLogsUri(copilotHome).toString(),
-			remoteLogs: remoteLogs ? {
-				scheme: remoteLogs.scheme,
-				authority: remoteLogs.authority,
-				isLogsPath: remoteLogs.path.endsWith('/home/remote/.copilot/logs'),
-			} : undefined,
-		}, {
-			rawId: 'abc',
-			nonCopilotRawId: undefined,
-			localLogs: 'file:///home/me/.copilot/logs',
-			remoteLogs: {
-				scheme: 'vscode-agent-host',
-				authority: 'localhost__4321',
-				isLogsPath: true,
-			},
-		});
-	});
-
-	test('local copilot log root resolves from a configured Copilot home', () => {
-		assert.strictEqual(
-			buildLocalCopilotLogsUri(URI.file('/custom/copilot')).toString(),
-			'file:///custom/copilot/logs',
-		);
-	});
-
-	test('EH CLI copilotcli session resolves to ~/.copilot/session-state/<id>/events.jsonl', () => {
-		const result = resolveEventsUri(URI.parse('copilotcli:/abc'), copilotHome, () => undefined);
-		assert.deepStrictEqual(
-			{ kind: result.kind, resource: result.kind === 'ok' ? result.resource.toString() : undefined },
-			{ kind: 'ok', resource: 'file:///home/me/.copilot/session-state/abc/events.jsonl' },
-		);
-	});
-
-	test('remote copilotcli session wraps host events.jsonl in vscode-agent-host URI', () => {
-		const conn = makeRemoteConn('localhost:4321', '/home/remote');
-		const result = resolveEventsUri(
-			URI.parse('remote-localhost__4321-copilotcli:/xyz'),
-			copilotHome,
-			authority => authority === 'localhost__4321' ? conn : undefined,
-		);
-		assert.deepStrictEqual(
-			{ kind: result.kind, resource: result.kind === 'ok' ? result.resource.toString() : undefined },
-			{ kind: 'ok', resource: 'vscode-agent-host://localhost__4321/home/remote/.copilot/session-state/xyz/events.jsonl?_ah%3DeyJzY2hlbWUiOiJmaWxlIn0' },
-		);
-	});
-
-	test('remote scheme without an active connection returns remote-not-connected', () => {
-		const result = resolveEventsUri(
-			URI.parse('remote-myhost-copilotcli:/abc'),
-			copilotHome,
-			() => undefined,
-		);
-		assert.deepStrictEqual(result, { kind: 'remote-not-connected', authority: 'myhost' });
-	});
-
-	test('remote scheme without a defaultDirectory returns remote-no-home', () => {
-		const conn = makeRemoteConn('myhost', undefined);
-		const result = resolveEventsUri(
-			URI.parse('remote-myhost-copilotcli:/abc'),
-			copilotHome,
-			authority => authority === 'myhost' ? conn : undefined,
-		);
-		assert.deepStrictEqual(result, { kind: 'remote-no-home', authority: 'myhost' });
-	});
-
-	test('unknown scheme returns unsupported-scheme', () => {
-		const result = resolveEventsUri(URI.parse('claude:/abc'), copilotHome, () => undefined);
-		assert.deepStrictEqual(result, { kind: 'unsupported-scheme', scheme: 'claude' });
-	});
-
-	test('missing session resource returns no-session', () => {
-		const result = resolveEventsUri(undefined, copilotHome, () => undefined);
-		assert.deepStrictEqual(result, { kind: 'no-session' });
 	});
 
 	test('opens the active peer chat state file returned by the owning Agent Host connection', async () => {

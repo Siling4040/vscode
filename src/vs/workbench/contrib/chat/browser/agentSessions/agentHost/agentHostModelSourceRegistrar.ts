@@ -560,7 +560,7 @@ export class AgentHostModelSourceRegistrar extends Disposable implements IWorkbe
 		for (const [connection, info] of live) {
 			const kind = connection.clientConnectionKind;
 			// A relay sees what passes through it, and an unknown connection may be one.
-			if (kind === AgentHostClientConnectionKind.WebPubSub || kind === AgentHostClientConnectionKind.MissionControl || kind === AgentHostClientConnectionKind.Unknown) {
+			if (connection.isRelayed || kind === AgentHostClientConnectionKind.Unknown) {
 				continue;
 			}
 			let registrar = this._connections.get(connection);

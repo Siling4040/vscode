@@ -28,13 +28,11 @@ vscode.db
 /.profile-oss
 /cli/target
 /cli/openssl
-/copilot_shim/target
 product.overrides.json
 *.snap.actual
 *.tsbuildinfo
 .eslintcache
 .vscode-test
-.chat-simulation-data
 vscode-telemetry-docs/
 test-output.json
 test/componentFixtures/.screenshots/*

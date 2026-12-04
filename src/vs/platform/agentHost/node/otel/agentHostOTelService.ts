@@ -8,7 +8,6 @@ import { hostname, userInfo } from 'os';
 import { RunOnceScheduler } from '../../../../base/common/async.js';
 import { untildify } from '../../../../base/common/labels.js';
 import { dirname, isAbsolute, join, parse, resolve } from '../../../../base/common/path.js';
-import type { TelemetryConfig } from '@microsoft/copilot-sdk';
 import { Disposable, toDisposable } from '../../../../base/common/lifecycle.js';
 import { URI } from '../../../../base/common/uri.js';
 import { generateUuid } from '../../../../base/common/uuid.js';
@@ -30,7 +29,7 @@ import { chatUserInteractionAttributes, ChatUserInteractionSpanName, IChatUserIn
 import { OTelSqliteStore } from '../../../otel/node/sqlite/otelSqliteStore.js';
 import { AgentHostOTelEnvVars, AgentHostOTelSpansDbSubPath } from '../../common/agentService.js';
 import { isWindows } from '../../../../base/common/platform.js';
-import { AgentHostComparisonAttemptCountAttribute, AgentHostComparisonAttemptIndexAttribute, AgentHostComparisonIdAttribute, AgentHostComparisonRoleAttribute, AgentHostOTelServiceName, AgentHostOTelServiceNamespace, AgentHostSessionSpanName, AgentHostSessionTitleAttribute, AgentHostSessionTitleSpanName, AgentHostSessionUriAttribute, IAgentHostNativeOTelConfig, IAgentHostOTelService, IAgentHostTraceContext } from '../../common/otel/agentHostOTelService.js';
+import { AgentHostComparisonAttemptCountAttribute, AgentHostComparisonAttemptIndexAttribute, AgentHostComparisonIdAttribute, AgentHostComparisonRoleAttribute, AgentHostOTelServiceName, AgentHostOTelServiceNamespace, AgentHostSessionSpanName, AgentHostSessionTitleAttribute, AgentHostSessionTitleSpanName, AgentHostSessionUriAttribute, IAgentHostNativeOTelConfig, IAgentHostOTelService, IAgentHostSdkTelemetryConfig, IAgentHostTraceContext } from '../../common/otel/agentHostOTelService.js';
 import { IAgentSessionComparisonMetadata } from '../../common/state/sessionState.js';
 import { AgentHostFirstResponseSpanName, AgentHostTurnTimingSpanName, AgentHostProviderTimingSpanName, agentHostTimingAttributes, type IAgentHostFirstResponseDiagnostic, type IAgentHostTurnTimingDiagnostic } from '../../common/otel/agentHostTiming.js';
 
@@ -439,7 +438,7 @@ export class AgentHostOTelService extends Disposable implements IAgentHostOTelSe
 		};
 	}
 
-	async getSdkTelemetryConfig(): Promise<TelemetryConfig | undefined> {
+	async getSdkTelemetryConfig(): Promise<IAgentHostSdkTelemetryConfig | undefined> {
 		if (!this._config.enabled) {
 			return undefined;
 		}
@@ -601,7 +600,7 @@ export class AgentHostOTelService extends Disposable implements IAgentHostOTelSe
 		}
 	}
 
-	private _buildLoopbackConfig(): TelemetryConfig {
+	private _buildLoopbackConfig(): IAgentHostSdkTelemetryConfig {
 		// In DB mode we always point the SDK at our loopback OTLP/HTTP endpoint
 		// regardless of what the user configured externally — the user's external
 		// sink is fed by our outbound forwarder instead. This guarantees we get a
@@ -615,7 +614,7 @@ export class AgentHostOTelService extends Disposable implements IAgentHostOTelSe
 		};
 	}
 
-	private _buildPassthroughConfig(): TelemetryConfig {
+	private _buildPassthroughConfig(): IAgentHostSdkTelemetryConfig {
 		return {
 			exporterType: this._config.exporterType,
 			otlpEndpoint: this._config.filePathError ? undefined : this._config.otlpEndpoint,

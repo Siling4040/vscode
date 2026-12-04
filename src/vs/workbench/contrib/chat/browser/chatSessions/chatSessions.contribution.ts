@@ -60,7 +60,6 @@ import { AGENT_HOST_ENABLED_CONTEXT_KEY } from '../../../../../platform/agentHos
 import { isRemoteAgentHostSessionType } from '../../../../../platform/agentHost/common/agentHostSessionType.js';
 import { AgentHostCodexAgentEnabledSettingId, CodexPreferAgentHostEditorSettingId } from '../../../../../platform/agentHost/common/agentService.js';
 import { IsSessionsWindowContext } from '../../../../common/contextkeys.js';
-import { LegacyCopilotSandboxMigration } from './legacyCopilotSandboxMigration.js';
 
 const extensionPoint = ExtensionsRegistry.registerExtensionPoint<IChatSessionsExtensionPoint[]>({
 	extensionPoint: 'chatSessions',
@@ -1081,15 +1080,8 @@ export class ChatSessionsService extends Disposable implements IChatSessionsServ
 		return this._contentProviders.has(sessionType);
 	}
 
-	private legacySandboxMigration?: LegacyCopilotSandboxMigration;
-
 	confirmLegacySandboxMigration(sessionResource: URI): Promise<boolean> | undefined {
-		const type = getChatSessionType(sessionResource);
-		if ((this._resolveToPrimaryType(type) || type) !== SessionType.AgentHostCopilot) {
-			return undefined;
-		}
-		this.legacySandboxMigration ??= this._instantiationService.createInstance(LegacyCopilotSandboxMigration);
-		return this.legacySandboxMigration.checkBeforeSend();
+		return undefined;
 	}
 
 	async provideChatInputCompletions(sessionResource: URI, params: IChatInputCompletionsParams, token: CancellationToken): Promise<IChatInputCompletionsResult | undefined> {

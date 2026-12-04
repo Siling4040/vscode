@@ -5,7 +5,6 @@
 
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
-import { toCopilotMcpServerConfiguration } from '../../../../../platform/mcp/common/mcpCopilotConfiguration.js';
 import { IMcpServerConfiguration, McpServerType } from '../../../../../platform/mcp/common/mcpPlatformTypes.js';
 import { McpResourceFormat } from '../../../../../platform/mcp/common/mcpWorkspaceConfiguration.js';
 import { mcpRemoteServerSchema, mcpServerSchema, mcpStdioServerSchema } from '../../common/mcpConfiguration.js';
@@ -14,7 +13,7 @@ import { getMcpGenerationSchema, normalizeMcpGeneratedConfiguration } from '../.
 suite('MCP configuration generation', () => {
 	ensureNoDisposablesAreLeakedInTestSuite();
 
-	for (const format of [McpResourceFormat.Vscode, McpResourceFormat.WorkspaceRoot, McpResourceFormat.CopilotGlobal]) {
+	for (const format of [McpResourceFormat.Vscode, McpResourceFormat.WorkspaceRoot]) {
 		test(`the ${format} schema requires one name and preserves transport alternatives`, () => {
 			const schema = getMcpGenerationSchema(format);
 			assert.deepStrictEqual(schema.oneOf!.map(branch => ({
@@ -23,7 +22,7 @@ suite('MCP configuration generation', () => {
 				type: branch.properties!.type.enum,
 				name: branch.properties!.name.minLength,
 			})), [
-				{ required: ['name', 'command'], additionalProperties: false, type: [format === McpResourceFormat.CopilotGlobal ? 'local' : 'stdio'], name: 1 },
+				{ required: ['name', 'command'], additionalProperties: false, type: ['stdio'], name: 1 },
 				{ required: ['name', 'url'], additionalProperties: false, type: ['http', 'sse'], name: 1 },
 			]);
 		});
@@ -42,25 +41,6 @@ suite('MCP configuration generation', () => {
 				oauth: mcpRemoteServerSchema.properties!.oauth,
 			});
 		}
-	});
-
-	test('Copilot schema uses its own dialect without VS Code-only fields', () => {
-		const [stdio, http] = getMcpGenerationSchema(McpResourceFormat.CopilotGlobal).oneOf!;
-		assert.deepStrictEqual({
-			local: Object.keys(stdio.properties!),
-			remote: Object.keys(http.properties!),
-			tools: stdio.properties!.tools,
-		}, {
-			local: ['type', 'command', 'args', 'env', 'cwd', 'tools', 'name'],
-			remote: ['type', 'url', 'headers', 'oauthClientId', 'tools', 'name'],
-			tools: { const: ['*'] },
-		});
-	});
-
-	test('Copilot output round-trips once through shared converters without losing SSE or OAuth', () => {
-		const server = { type: 'sse', url: 'https://example.com', headers: { Authorization: 'Bearer ${TOKEN}' }, oauthClientId: 'client', tools: ['*'] };
-		const config = normalizeMcpGeneratedConfiguration({ type: 'assisted', format: McpResourceFormat.CopilotGlobal, name: 'test', server }, McpResourceFormat.CopilotGlobal);
-		assert.deepStrictEqual(toCopilotMcpServerConfiguration(config), server);
 	});
 
 	test('VS Code output keeps development, sandbox and enterprise OAuth fields', () => {
@@ -107,11 +87,11 @@ suite('MCP configuration generation', () => {
 
 	test('mapped HTTP manifests stay HTTP and retain their input metadata outside normalization', () => {
 		const server: IMcpServerConfiguration = { type: McpServerType.REMOTE, transport: 'sse', url: 'https://example.com' };
-		assert.strictEqual(normalizeMcpGeneratedConfiguration({ type: 'mapped', name: 'test', server }, McpResourceFormat.CopilotGlobal), server);
+		assert.strictEqual(normalizeMcpGeneratedConfiguration({ type: 'mapped', name: 'test', server }, McpResourceFormat.Vscode), server);
 	});
 
 	test('mismatched and invalid model output fail explicitly', () => {
-		assert.throws(() => normalizeMcpGeneratedConfiguration({ type: 'assisted', format: McpResourceFormat.Vscode, name: 'test', server: { command: 'node' } }, McpResourceFormat.CopilotGlobal), /unexpected configuration format/);
-		assert.throws(() => normalizeMcpGeneratedConfiguration({ type: 'assisted', format: McpResourceFormat.CopilotGlobal, name: 'test', server: {} }, McpResourceFormat.CopilotGlobal), /invalid/);
+		assert.throws(() => normalizeMcpGeneratedConfiguration({ type: 'assisted', format: McpResourceFormat.Vscode, name: 'test', server: { command: 'node' } }, McpResourceFormat.WorkspaceRoot), /unexpected configuration format/);
+		assert.throws(() => normalizeMcpGeneratedConfiguration({ type: 'assisted', format: McpResourceFormat.Vscode, name: 'test', server: {} }, McpResourceFormat.Vscode), /invalid/);
 	});
 });

@@ -377,7 +377,6 @@ suite('Chat Pet Colors', () => {
 			new class extends mock<IAgentHostSessionWorkingDirectoryResolver>() { }(),
 			new class extends mock<IWorkspaceContextService>() { }(),
 			createService(),
-			new class extends mock<IWorkbenchEnvironmentService>() { override readonly isSessionsWindow = false; }(),
 			new class extends mock<IAgentHostConnectionsService>() { }(),
 		));
 		const blobby = slashCommands.find(command => command.command === 'blobby');

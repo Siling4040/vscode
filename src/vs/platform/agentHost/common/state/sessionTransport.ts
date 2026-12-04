@@ -84,6 +84,8 @@ export interface IProtocolTransport extends IDisposable {
 
 	/** Route used by a VS Code client to reach the agent host. */
 	readonly clientConnectionKind?: AgentHostClientConnectionKind;
+	/** Whether the transport carries protocol traffic through a relay. */
+	readonly isRelayed?: boolean;
 
 	/** Fires when a message is received from the remote end. */
 	readonly onMessage: Event<ProtocolMessage>;

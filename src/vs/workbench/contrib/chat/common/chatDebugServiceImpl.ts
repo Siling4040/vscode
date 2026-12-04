@@ -181,16 +181,11 @@ export class ChatDebugServiceImpl extends Disposable implements IChatDebugServic
 	/** Session types eligible for debug logging and provider invocation. */
 	private static readonly _debugEligibleSessionTypes = new Set([
 		localChatSessionType,			// local sessions
-		'copilotcli',				// Copilot CLI background sessions
-		'agent-host-copilotcli',		// local Agent Host Copilot CLI sessions
 	]);
 
 	private _isDebugEligibleSession(sessionResource: URI): boolean {
 		const sessionType = getChatSessionType(sessionResource);
 		return ChatDebugServiceImpl._debugEligibleSessionTypes.has(sessionType)
-			// Remote Agent Host Copilot CLI sessions use a dynamic
-			// `remote-<authority>-copilotcli` scheme; see copilotCliEventsUri.ts.
-			|| (sessionType.startsWith('remote-') && sessionType.endsWith('-copilotcli'))
 			|| this._importedSessions.has(sessionResource);
 	}
 

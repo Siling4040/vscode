@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { Emitter, Event } from '../../../../base/common/event.js';
+import { CancellationToken } from '../../../../base/common/cancellation.js';
 import { Disposable, DisposableStore, MutableDisposable } from '../../../../base/common/lifecycle.js';
 import { URI } from '../../../../base/common/uri.js';
 import { mock, upcastPartial } from '../../../../base/test/common/mock.js';
@@ -39,7 +40,6 @@ import { createAgentServiceComposition, type IAgentServiceComposition } from '..
 import { activateAgentHostContributions } from '../../node/agentHostContributions.js';
 import { createAgentServiceFoundation } from '../../node/agentServiceFoundation.js';
 import { registerAgentHostCoreServices } from '../../node/agentHostServices.js';
-import { ICopilotApiService } from '../../node/shared/copilotApiService.js';
 import { AgentHostClientConnectionService, IAgentHostClientConnectionService } from '../../node/agentHostClientConnectionService.js';
 import { AgentHostSystemWakeService, IAgentHostSystemWakeService } from '../../node/agentHostSystemWakeService.js';
 import { AgentHostMacAccessibilityTrustService, IAgentHostMacAccessibilityTrustService } from '../../node/agentHostMacAccessibilityTrustService.js';
@@ -53,7 +53,7 @@ import { IAgentHostWorktreeIsolation, NullAgentHostWorktreeIsolation } from '../
 import { IAgentHostWorktreeCleanupService } from '../../node/agentHostWorktreeCleanupService.js';
 import { IAgentHostGitStateService } from '../../common/agentHostGitStateService.js';
 import { IByokLmBridgeRegistry, NullByokLmBridgeRegistry } from '../../node/byokLmBridgeRegistry.js';
-import { AgentHostUtilityModelService, IAgentHostUtilityModelService } from '../../node/agentHostUtilityModelService.js';
+import { AgentHostUtilityModelService, IAgentHostUtilityModelService, type IAgentHostUtilityChatCompletionRequest } from '../../node/agentHostUtilityModelService.js';
 import { AgentHostClientCommandsRegistry, IAgentHostClientCommandsRegistry } from '../../node/agentHostClientCommandsRegistry.js';
 
 const compositions = new WeakMap<AgentService, IAgentServiceComposition>();
@@ -224,6 +224,33 @@ export function createTestAgentHostProxyResolver(fetchFn: typeof globalThis.fetc
 	};
 }
 
+/** Per-request options recorded by {@link ITestUtilityCompletionRecorder}. */
+export interface ITestUtilityRequestOptions {
+	readonly signal?: AbortSignal;
+}
+
+/** Test double that records utility completions requested through the utility model service. */
+export interface ITestUtilityCompletionRecorder {
+	utilityChatCompletion(token: string, request: IAgentHostUtilityChatCompletionRequest, options?: ITestUtilityRequestOptions): Promise<string>;
+}
+
+/** Wraps a {@link ITestUtilityCompletionRecorder} as the utility model service, with a fixed token. */
+export function createRecordedUtilityModelService(recorder: ITestUtilityCompletionRecorder): IAgentHostUtilityModelService {
+	return {
+		_serviceBrand: undefined,
+		chatCompletion: async (_context, request, options) => {
+			const lifetime = new DisposableStore();
+			try {
+				return await recorder.utilityChatCompletion('gh-token', request, {
+					signal: options?.cancellationToken && CancellationToken.toAbortSignal(options.cancellationToken, lifetime),
+				});
+			} finally {
+				lifetime.dispose();
+			}
+		},
+	};
+}
+
 export function createTestAgentService(
 	logService: ILogService,
 	fileService: IFileService,
@@ -233,7 +260,7 @@ export function createTestAgentService(
 	rootConfigResource?: URI,
 	telemetryService: ITelemetryService = NullTelemetryService,
 	fileMonitorService?: IAgentHostFileMonitorService,
-	copilotApiService?: ICopilotApiService,
+	utilityCompletionRecorder?: ITestUtilityCompletionRecorder,
 	fetchFn: typeof globalThis.fetch = globalThis.fetch,
 	providerConfigurations: readonly IAgentCustomizationSettingsRegistration[] = [],
 	hostLaunchKind = AgentHostLaunchKind.Unknown,
@@ -264,7 +291,6 @@ export function createTestAgentService(
 	);
 	const options = {
 		rootConfigResource,
-		copilotApiService,
 		providerConfigurations,
 		hostLaunchKind,
 		storageResource,
@@ -290,7 +316,6 @@ export function createTestAgentService(
 		orchestratorDatabase,
 		fetchFn,
 		gitHubServiceOptions: foundation.gitHubServiceOptions,
-		copilotApiService,
 		hostLaunchKind,
 	});
 	services.set(IAgentHostFileMonitorService, effectiveFileMonitorService);
@@ -311,7 +336,7 @@ export function createTestAgentService(
 	services.set(IAgentHostWorktreeIsolation, worktreeIsolation.service);
 	services.set(IByokLmBridgeRegistry, new NullByokLmBridgeRegistry());
 	services.set(IAgentHostClientCommandsRegistry, new AgentHostClientCommandsRegistry(false));
-	services.set(IAgentHostUtilityModelService, new SyncDescriptor(AgentHostUtilityModelService, [true]));
+	services.set(IAgentHostUtilityModelService, utilityCompletionRecorder ? createRecordedUtilityModelService(utilityCompletionRecorder) : new SyncDescriptor(AgentHostUtilityModelService, [true]));
 	const instantiationService = new InstantiationService(services, /*strict*/ true);
 	const gitHubService = instantiationService.invokeFunction(accessor => accessor.get(IAgentHostGitHubService));
 	const utilityModelService = instantiationService.invokeFunction(accessor => accessor.get(IAgentHostUtilityModelService));

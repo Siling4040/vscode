@@ -19,7 +19,6 @@ import type { AgentHostSessionModelOptions } from '../../common/agentHostSchema.
 import { modelConfigurationSourceKey } from '../../common/agentModelConfiguration.js';
 import { modelRouterModelId } from '../../common/modelRouter.js';
 import { PolicyState } from '../../common/state/protocol/channels-root/state.js';
-import { getCopilotContextTier, getCopilotReasoningEffort } from '../../node/copilot/copilotSessionLauncher.js';
 import { SessionStatus } from '../../common/state/protocol/channels-session/state.js';
 import { ActionType } from '../../common/state/sessionActions.js';
 import { chatTurnComplete, chatTurnStarted } from '../common/chatActionBuilders.js';
@@ -2731,20 +2730,6 @@ suite('SessionServerTools', () => {
 			assert.deepStrictEqual(models, [{ id: 'claude-opus', config: { thinkingLevel: 'max', ...explicit('thinkingLevel') } }, undefined]);
 		});
 
-		test('an explicit option replaces its legacy alias, so the provider applies it', async () => {
-			const results: { tier: string | undefined; effort: string | undefined; config: ModelSelection['config'] }[] = [];
-			for (const [legacy, contextTier] of [['long_context', 'default'], ['default', 'long_context']] as const) {
-				const { accessor, models } = recordingAccessor({
-					getCreationDefaults: () => ({ provider: 'copilot', model: { id: 'gpt-configured', config: { contextTier: legacy, reasoningEffort: 'low', other: 'kept' } } }),
-				});
-				await applyCreateSessionTool(accessor, { relationship: 'independent', contextTier, reasoningEffort: 'xhigh', prompt: 'p', title: 'T' }, source);
-				results.push({ tier: getCopilotContextTier(models[0], 1_000_000), effort: getCopilotReasoningEffort(models[0]), config: models[0]?.config });
-			}
-			assert.deepStrictEqual(results, [
-				{ tier: 'default', effort: 'xhigh', config: { other: 'kept', contextSize: 200_000, ...explicit('contextSize'), thinkingLevel: 'xhigh', ...explicit('thinkingLevel') } },
-				{ tier: 'long_context', effort: 'xhigh', config: { other: 'kept', contextSize: 1_000_000, ...explicit('contextSize'), thinkingLevel: 'xhigh', ...explicit('thinkingLevel') } },
-			]);
-		});
 
 		test('a caller with credentials resolves and checks models in its own catalog, read only when needed', async () => {
 			const credentials: IAgentHostCredentialSource = { getCredential: () => undefined };
@@ -3038,7 +3023,7 @@ suite('SessionServerTools', () => {
 					{ type: 'string', description: 'Optional model ID or display name. Defaults to the current chat\'s model. For `currentSession`, the model must belong to the current session\'s provider; for `independent`, the model selects the new session\'s provider.' },
 					{ type: 'string', description: 'Optional model ID or display name. Defaults to the current chat\'s model when the new chat uses the same agent. For `currentSession`, the model must belong to the current session\'s provider; for `independent`, the model selects the new session\'s provider.' },
 				],
-				harness: { type: 'string', description: 'Optional harness (agent) for the new chat: one of `copilot`, `claude`. Only valid with relationship `currentSession`. Defaults to the current session\'s harness. A chat on another harness starts with that harness\'s defaults; `model`, when given, must belong to it.' },
+				harness: { type: 'string', description: 'Optional harness (agent) for the new chat: one of `copilotcli`, `claude`. Only valid with relationship `currentSession`. Defaults to the current session\'s harness. A chat on another harness starts with that harness\'s defaults; `model`, when given, must belong to it.' },
 				addedDescription: ' With `currentSession`, set `harness` to create the chat on another agent, for example to have a different agent review the work.',
 			});
 			stateManager.dispose();

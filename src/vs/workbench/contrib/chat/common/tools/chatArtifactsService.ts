@@ -217,7 +217,7 @@ class UnifiedChatArtifacts extends Disposable implements IChatArtifacts {
 				if (cached && cached.partsLength === partsLength && cached.completedToolCount === completedToolCount && cached.toolResultCount === toolResultCount && cached.byMimeType === byMimeType && cached.byFilePath === byFilePath && cached.byMemoryFilePath === byMemoryFilePath) {
 					extracted = cached.artifacts;
 				} else {
-					extracted = extractArtifactsFromResponse(responseValue, sessionResource, byMimeType, byFilePath, byMemoryFilePath);
+					extracted = extractArtifactsFromResponse(responseValue, sessionResource, byMimeType, byFilePath);
 					this._responseCache.set(response.id, { partsLength, completedToolCount, toolResultCount, byMimeType, byFilePath, byMemoryFilePath, artifacts: extracted });
 				}
 

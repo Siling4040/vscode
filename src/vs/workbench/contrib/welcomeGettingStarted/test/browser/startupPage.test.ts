@@ -26,7 +26,6 @@ import { IWorkbenchEnvironmentService } from '../../../../services/environment/c
 import { IWorkbenchLayoutService } from '../../../../services/layout/browser/layoutService.js';
 import { ILifecycleService, LifecyclePhase } from '../../../../services/lifecycle/common/lifecycle.js';
 import { TestLifecycleService, TestStorageService } from '../../../../test/common/workbenchTestServices.js';
-import { IOnboardingService } from '../../../welcomeOnboarding/common/onboardingService.js';
 import { restoreWalkthroughsConfigurationKey, StartupPageRunnerContribution } from '../../browser/startupPage.js';
 
 suite('StartupPageRunnerContribution in Agents mode', () => {
@@ -51,7 +50,6 @@ suite('StartupPageRunnerContribution in Agents mode', () => {
 		instantiationService.stub(IStorageService, storageService);
 		instantiationService.stub(INotificationService, {});
 		instantiationService.stub(IContextKeyService, new MockContextKeyService());
-		instantiationService.stub(IOnboardingService, {});
 		instantiationService.stub(IChatEntitlementService, {});
 		instantiationService.stub(IAgentsModeService, { isSupported: true, isActive: isAgentsMode });
 

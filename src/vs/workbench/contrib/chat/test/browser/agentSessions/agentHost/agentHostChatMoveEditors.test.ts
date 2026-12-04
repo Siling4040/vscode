@@ -11,16 +11,13 @@ import { isEqual } from '../../../../../../../base/common/resources.js';
 import { URI } from '../../../../../../../base/common/uri.js';
 import { upcastPartial } from '../../../../../../../base/test/common/mock.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../../../base/test/common/utils.js';
-import { IAgentHostConnectionsService } from '../../../../../../../platform/agentHost/common/agentHostConnectionsService.js';
 import { IAgentHostEnablementService } from '../../../../../../../platform/agentHost/common/agentHostEnablementService.js';
 import { IConfigurationService } from '../../../../../../../platform/configuration/common/configuration.js';
 import { IDialogService } from '../../../../../../../platform/dialogs/common/dialogs.js';
 import { IInstantiationService } from '../../../../../../../platform/instantiation/common/instantiation.js';
 import { NullLogService } from '../../../../../../../platform/log/common/log.js';
 import { NullManagedSettingsService } from '../../../../../../../platform/policy/common/copilotManagedSettings.js';
-import { IProgressService } from '../../../../../../../platform/progress/common/progress.js';
 import { IStorageService } from '../../../../../../../platform/storage/common/storage.js';
-import { NullTelemetryService } from '../../../../../../../platform/telemetry/common/telemetryUtils.js';
 import { IEditorGroup, IEditorGroupsService } from '../../../../../../services/editor/common/editorGroupsService.js';
 import { IEditorService, IUntypedEditorReplacement } from '../../../../../../services/editor/common/editorService.js';
 import { AccountPolicyGateState, IAccountPolicyGateService } from '../../../../../../services/policies/common/accountPolicyService.js';
@@ -48,9 +45,6 @@ suite('retargetMovedChatEditors', () => {
 			new NullLogService(),
 			new TestContextService(),
 			upcastPartial<IAgentHostEnablementService>({}),
-			upcastPartial<IAgentHostConnectionsService>({}),
-			NullTelemetryService,
-			upcastPartial<IProgressService>({}),
 			new NullManagedSettingsService(),
 			policyGate,
 			upcastPartial<ILocalChatAvailabilityService>({ hidden: constObservable(false) }),

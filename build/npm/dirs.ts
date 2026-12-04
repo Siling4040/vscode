@@ -9,8 +9,7 @@ import { existsSync } from 'fs';
  * Members of the main pnpm workspace (`pnpm-workspace.yaml` at the repository root), in a fixed
  * order. `''` is the repository root. They share the root `pnpm-lock.yaml` and are installed by a
  * single `pnpm install` at the root. They include the built-in extensions, which the product build
- * bundles, the Copilot extension and `chat-lib`, which is extracted from its sources and published as
- * an npm package (see `extract-chat-lib`), and the sanity tests. Their native modules build for
+ * bundles, and the sanity tests. Their native modules build for
  * Electron, with the `nativeBuild` field of the root `package.json`.
  */
 export const workspaceMembers = [
@@ -21,8 +20,6 @@ export const workspaceMembers = [
 	'.vscode/extensions/vscode-pr-pinger',
 	'extensions',
 	'extensions/configuration-editing',
-	'extensions/copilot',
-	'extensions/copilot/chat-lib',
 	'extensions/css-language-features',
 	'extensions/css-language-features/server',
 	'extensions/debug-auto-launch',
@@ -79,12 +76,11 @@ export const workspaceMembers = [
  * hoisted linker would install the workspace members in the folder, without the rest of the
  * workspace (see `build/lib/dependencies.ts`). A member belongs to the deepest one that contains it;
  * the others belong to the repository root. So the product's `extensions/node_modules` (the
- * dependencies that the built-in extensions share), `extensions/copilot/node_modules` and root
+ * dependencies that the built-in extensions share) and root
  * `node_modules` don't depend on each other's dependencies.
  */
 export const layoutRoots = [
 	'extensions',
-	'extensions/copilot',
 ];
 
 /**

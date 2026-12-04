@@ -282,20 +282,21 @@ suite('resolveRemoteAuthority', () => {
 	});
 
 	test('does not transfer a window-local remote filesystem without an Editor resolver', () => {
-		const remoteFolder = toAgentHostUri(URI.file('C:\\Users\\test\\project'), agentHostAuthority('cloudsandbox:environment'));
+		const address = 'ws://host:8080';
+		const remoteFolder = toAgentHostUri(URI.file('C:\\Users\\test\\project'), agentHostAuthority(address));
 		const localFolder = toAgentHostUri(URI.file('/local/project'), LOCAL_AGENT_HOST_AUTHORITY);
-		const providers = makeProvidersService('cloudsandbox:environment');
+		const providers = makeProvidersService(address);
 		const remoteService = makeRemoteAgentHostService([{
-			name: 'Windows dev box',
-			connection: { type: RemoteAgentHostEntryType.CloudSandbox, address: 'cloudsandbox:environment', environmentId: 'environment' },
+			name: 'WebSocket host',
+			connection: { type: RemoteAgentHostEntryType.WebSocket, address },
 		}]);
 		assert.deepStrictEqual({
-			sandbox: resolveRemoteFolderUri(remoteFolder, 'agenthost-sandbox', providers, remoteService),
+			webSocket: resolveRemoteFolderUri(remoteFolder, 'agenthost-websocket', providers, remoteService),
 			unknown: resolveRemoteFolderUri(remoteFolder, 'unknown', makeProvidersService(), makeRemoteAgentHostService()),
 			local: resolveRemoteFolderUri(localFolder, 'local', makeProvidersService(), makeRemoteAgentHostService()),
 			file: resolveRemoteFolderUri(URI.file('/local/project'), 'local', makeProvidersService(), makeRemoteAgentHostService()),
 		}, {
-			sandbox: undefined,
+			webSocket: undefined,
 			unknown: undefined,
 			local: localFolder,
 			file: URI.file('/local/project'),

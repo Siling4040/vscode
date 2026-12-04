@@ -38,7 +38,6 @@ import { readSessionArtifacts } from '../../../../../../platform/agentHost/commo
 import { fromAgentHostUri, type AgentHostUriMapper } from '../../../../../../platform/agentHost/common/agentHostUri.js';
 import type { IAgentHostManagedWorktree } from '../../../../../../platform/agentHost/common/agentHostWorktreeCleanup.js';
 import { Schemas } from '../../../../../../base/common/network.js';
-import { isCopilotAgentHostProvider } from '../../../../../../platform/agentHost/common/agentHostSessionType.js';
 import type { RemoteAgentHostConnectionStatus } from '../../../../../../platform/agentHost/common/remoteAgentHostService.js';
 import { AgentHostTransportFailureReason } from '../../../../../../platform/agentHost/common/state/sessionTransport.js';
 import { supportsAgentHostArtifactRemoval, supportsAgentHostCreateChatWorkspace } from '../../../../../../platform/agentHost/common/agentHostExtensionProtocol.js';
@@ -57,7 +56,7 @@ import { filterSessionConfigValues, getChatConfigChain, getChatConfigWriteTarget
 import { ChatAgentFilesLocationsSettingId, ChatHookFilesLocationsSettingId, getChatSensitiveEditLocations, mergeChatSensitiveEditLocations, readChatSensitiveEditLocations, type IChatSensitiveEditLocation } from '../../../../../../platform/chat/common/chatSettings.js';
 import { applyLegacyAutomationSessionConfig } from '../../../../../../platform/agentHost/common/automationConfig.js';
 import { migrateLegacyAutopilotConfig } from '../../../../../../platform/agentHost/common/agentHostSchema.js';
-import { ChatProvidersConfigKey, ChatProvidersSettingId, toAgentHostChatHarness } from '../../../../../../platform/agentHost/common/agentHostChatProviders.js';
+import { ChatProvidersConfigKey, ChatProvidersSettingId } from '../../../../../../platform/agentHost/common/agentHostChatProviders.js';
 import { observableConfigValue } from '../../../../../../platform/observable/common/platformObservableUtils.js';
 import { readAgentDevContainerWorktreeMetadata, withAgentDevContainerWorktreeMetadata, type IAgentDevContainerWorktreeMetadata } from '../../../../../../platform/agentHost/common/meta/agentDevContainerWorktreeMeta.js';
 import { readAgentMessageDelegationMeta } from '../../../../../../platform/agentHost/common/meta/agentMessageDelegationMeta.js';
@@ -121,9 +120,7 @@ import { IArtifactModel } from '../../../../../../platform/artifactIntegrations/
 import { IFocusedSessionHostService, ISessionHostService, SessionHostKind } from '../../../../../services/sessions/browser/sessionHost.js';
 import { ISessionsRecentWorkspacesService } from '../../../browser/sessionsRecentWorkspacesService.js';
 import { SessionsListingScopeFilter } from '../../../browser/sessionScope.js';
-import { IAutomationSessionConfiguration, IChatMovedEvent, ISessionChatMoveDestination, SessionMoveRefusedError, IDeleteChatOptions, type INestedChatFolderInfo, type INestedChatWorkspace, type INestedChatWorkspaceSupport, NestedChatWorkspaceError, type IForkChatOptions, ISendRequestOptions, ISessionChangeEvent, ISessionChangesetOperationInvokedEvent, ISessionsListingScope, ISessionConfigurationSnapshot, ISessionDraftConfiguration, ISessionModelPickerOptions, ISessionModelsSnapshot, ISessionPermissionOption, type ISessionReplacedEvent, ISessionsProviderCreateSessionOptions, type ISessionsProviderCanvasDraft, ISessionWorktreeConfiguration, ICreateNewChatOptions, IHarnessPresentation, type SessionResourceResolveReason } from '../../../common/sessionsProvider.js';
-import type { ITelemetryService } from '../../../../../../platform/telemetry/common/telemetry.js';
-import { LEGACY_MIGRATION_OPEN_TIMEOUT_MS, LEGACY_MIGRATION_RESTORE_TIMEOUT_MS, reportLegacyMigrationOpen } from '../../../../chat/browser/agentSessions/agentHost/agentHostLegacyMigration.js';
+import { IAutomationSessionConfiguration, IChatMovedEvent, ISessionChatMoveDestination, SessionMoveRefusedError, IDeleteChatOptions, type INestedChatFolderInfo, type INestedChatWorkspace, type INestedChatWorkspaceSupport, NestedChatWorkspaceError, type IForkChatOptions, ISendRequestOptions, ISessionChangeEvent, ISessionChangesetOperationInvokedEvent, ISessionsListingScope, ISessionConfigurationSnapshot, ISessionDraftConfiguration, ISessionModelPickerOptions, ISessionModelsSnapshot, ISessionPermissionOption, type ISessionReplacedEvent, ISessionsProviderCreateSessionOptions, type ISessionsProviderCanvasDraft, ISessionWorktreeConfiguration, ICreateNewChatOptions, IHarnessPresentation } from '../../../common/sessionsProvider.js';
 import { AgentHostChatMoveTracker } from '../../../../chat/browser/agentSessions/agentHost/agentHostChatMoveTracker.js';
 import type { AgentChatMoveDestination } from '../../../../../../platform/agentHost/common/agentHostChatMove.js';
 import { toChatMoveError } from './agentHostChatMoveErrors.js';
@@ -1235,7 +1232,7 @@ class AdditionalChat extends Disposable {
 		});
 		this.chat = {
 			resource,
-			...(this.agentProvider ? { harness: toAgentHostChatHarness(this.agentProvider) } : {}),
+			...(this.agentProvider ? { harness: this.agentProvider } : {}),
 			createdAt: modifiedAt ?? createdAtFallback,
 			workspace: this._withDetails(workspace),
 			ownWorkingDirectories: this._withDetails(ownWorkingDirectories),
@@ -1731,7 +1728,7 @@ export class AgentHostSessionAdapter extends Disposable implements ISession {
 		this.sessionId = toSessionId(providerId, this.resource);
 		this.providerId = providerId;
 		this.sessionType = logicalSessionType;
-		this.harness = toAgentHostChatHarness(metadata.provider ?? agentProvider);
+		this.harness = metadata.provider ?? agentProvider;
 		this.environment = _options.environment;
 		this._isQuickChat = observableValue('isQuickChat', readSessionWorkspaceless(metadata._meta));
 		this.icon = _options.icon;
@@ -1992,7 +1989,7 @@ export class AgentHostSessionAdapter extends Disposable implements ISession {
 				supportsMultipleChats,
 				// Only an agent of several working directories, and not a quick chat, which has no workspace and whose folders the host refuses
 				...(this._options.supportsChatFolders && agentCapabilities?.multipleWorkingDirectories !== undefined && !this._isQuickChat.read(reader) ? { supportsChatFolders: true } : {}),
-				...(chatProviders?.length ? { supportsChatHarnesses: chatProviders.map(toAgentHostChatHarness) } : {}),
+				...(chatProviders?.length ? { supportsChatHarnesses: chatProviders } : {}),
 				supportsIndependentChatReadState: this._supportsChatReadState.read(reader),
 				supportsFork: agentCapabilities?.multipleChats?.fork ?? false,
 				supportsSideChat: agentCapabilities?.multipleChats?.sideChat ?? false,
@@ -3902,7 +3899,7 @@ class NewSession extends Disposable {
 			resource,
 			providerId: ctx.providerId,
 			sessionType: ctx.sessionType.id,
-			harness: toAgentHostChatHarness(ctx.sessionType.id),
+			harness: ctx.sessionType.id,
 			environment: _options.environment,
 			application: constObservable(getSessionApplication('vscode')),
 			icon: ctx.icon,
@@ -5005,8 +5002,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	 * reconstruct every `IAgentSessionMetadata` field from observables.
 	 */
 	private readonly _metadataBySession = new Map<string, IAgentSessionMetadata>();
-	/** Un-adopted legacy Copilot CLI rows opened from this list, watched until the host adopts them. */
-	private readonly _adoptableRowOpens = this._register(new DisposableMap<string, DisposableStore>());
 
 	/**
 	 * Set when {@link _sessionCache} has changed since the last persist. The
@@ -5747,7 +5742,7 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 
 	/** The advertised session type of the agent behind a harness, `undefined` until the host advertises it. */
 	getHarnessSessionType(harness: string): ISessionType | undefined {
-		return this._sessionTypes.find(type => toAgentHostChatHarness(type.id) === harness);
+		return this._sessionTypes.find(type => type.id === harness);
 	}
 
 	/**
@@ -5755,10 +5750,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	 * `undefined` when the provider is not recognised.
 	 */
 	private iconForAgentProvider(provider: string): ThemeIcon | undefined {
-		if (isCopilotAgentHostProvider(provider)) {
-			return CopilotCLISessionType.icon;
-		}
-
 		if (provider.includes('claude')) {
 			return Codicon.claude;
 		}
@@ -6145,50 +6136,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 			sessions.set(pendingSession.resource.toString(), pendingSession);
 		}
 		return [...sessions.values()];
-	}
-
-	/**
-	 * Reports `agentHost.legacyCopilotCliMigrationOpen` when `resource` is an
-	 * un-adopted legacy Copilot CLI row of this list being opened, and returns
-	 * whether it is one. Opening such a row subscribes to the session, which the
-	 * host adopts without the client probe; without delaying the open, this
-	 * waits for the adopted summary that clears the row's adoptable marker.
-	 */
-	protected _reportAdoptableRowOpen(resource: URI, reason: SessionResourceResolveReason | undefined, telemetryService: ITelemetryService): boolean {
-		this._ensureSessionCache();
-		let rawId: string | undefined;
-		let backendSession: URI | undefined;
-		for (const [key, cached] of this._sessionCache) {
-			if (isEqual(cached.resource, resource)) {
-				rawId = key;
-				backendSession = cached.backendUri;
-				break;
-			}
-		}
-		if (rawId === undefined || backendSession === undefined || !readSessionEhcliAdoptable(this._metadataBySession.get(rawId)?._meta)) {
-			return false;
-		}
-		if (this._adoptableRowOpens.has(rawId)) {
-			// The open that started the watch reports it.
-			return true;
-		}
-		const key = rawId;
-		const source = reason ?? 'open';
-		const row = { entry: 'agentHostRow', backendSession } as const;
-		const store = new DisposableStore();
-		this._adoptableRowOpens.set(key, store);
-		const settle = (adopted: boolean) => {
-			this._adoptableRowOpens.deleteAndDispose(key);
-			reportLegacyMigrationOpen(telemetryService, source, resource, adopted, undefined, row);
-		};
-		store.add(disposableTimeout(() => settle(false), source === 'restore' ? LEGACY_MIGRATION_RESTORE_TIMEOUT_MS : LEGACY_MIGRATION_OPEN_TIMEOUT_MS));
-		store.add(this._onDidChangeSessionsImmediately(() => {
-			// A row the host replaces while adopting it is briefly absent; only the time limit decides it was not adopted.
-			if (this._sessionCache.has(key) && !readSessionEhcliAdoptable(this._metadataBySession.get(key)?._meta)) {
-				settle(true);
-			}
-		}));
-		return true;
 	}
 
 	getSessionByResource(resource: URI): ISession | undefined {
@@ -9611,7 +9558,7 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 			return undefined;
 		}
 		const provider = cached.capabilities.get().supportsChatHarnesses?.includes(harness)
-			? this._chatProviders.get()?.find(candidate => toAgentHostChatHarness(candidate) === harness)
+			? this._chatProviders.get()?.find(candidate => candidate === harness)
 			: undefined;
 		if (!provider) {
 			throw new Error(`Session '${cached.sessionId}' does not support chats using harness '${harness}'`);

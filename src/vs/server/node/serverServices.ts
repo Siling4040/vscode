@@ -85,7 +85,7 @@ import { NodeAgentHostStarter } from '../../platform/agentHost/node/nodeAgentHos
 import { readLocalAgentHostEndpoint } from '../../platform/agentHost/node/localAgentHostMetadata.js';
 import { formatAgentHostUrlHost } from '../../platform/agentHost/node/sshRemoteAgentHostHelpers.js';
 import '../../platform/agentHost/common/agentHostStarter.config.contribution.js';
-import { readGithubEnvironmentOptions, ServerAgentHostManager } from './serverAgentHostManager.js';
+import { ServerAgentHostManager } from './serverAgentHostManager.js';
 import { ServerAgentHostEnvironment } from './serverAgentHostEnvironment.js';
 import { AgentHostChannel, UnavailableAgentHostChannel } from './agentHostChannel.js';
 import { AgentHostIpcChannels } from '../../platform/agentHost/common/agentService.js';
@@ -115,10 +115,8 @@ import { SandboxHelperService } from '../../platform/sandbox/node/sandboxHelper.
 const eventPrefix = 'monacoworkbench';
 
 export async function setupServerServices(connectionToken: ServerConnectionToken, args: ServerParsedArgs, REMOTE_DATA_FOLDER: string, disposables: DisposableStore) {
-	const githubEnvironment = readGithubEnvironmentOptions(process.env);
-	if (githubEnvironment && !(args['agent-host-port'] || args['agent-host-path'])) {
-		throw new Error('GitHub environment hosting requires an explicitly spawned agent host');
-	}
+	// Older CLI builds can still send a credential in this variable.
+	delete process.env.VSCODE_CLI_GITHUB_ENVIRONMENT_OPTIONS;
 	const services = new ServiceCollection();
 	const socketServer = new SocketServer<RemoteAgentConnectionContext>();
 
@@ -267,23 +265,7 @@ export async function setupServerServices(connectionToken: ServerConnectionToken
 			host: args.host || 'localhost',
 			connectionToken: connectionToken.type === ServerConnectionTokenType.Mandatory ? connectionToken.value : undefined,
 		});
-		const agentHostManager = disposables.add(instantiationService.createInstance(ServerAgentHostManager, agentHostStarter, {
-			githubEnvironment,
-			onGithubEnvironmentReady: environmentId => console.log(`__VSCODE_GITHUB_ENVIRONMENT_READY__:${environmentId}`),
-			onRestartLimitReached: githubEnvironment ? () => process.exit(1) : undefined,
-		}));
-		if (githubEnvironment) {
-			const shutdown = () => {
-				void agentHostManager.shutdown().then(() => process.exit(0), error => {
-					logService.error('GitHub environment shutdown failed', error);
-					process.exit(1);
-				});
-			};
-			process.stdin.once('end', shutdown);
-			disposables.add(toDisposable(() => process.stdin.removeListener('end', shutdown)));
-			process.stdin.resume();
-			await agentHostManager.ensureStarted();
-		}
+		disposables.add(instantiationService.createInstance(ServerAgentHostManager, agentHostStarter, {}));
 
 		// A runtime-assigned port is not known here, so only bridge dialable spawn endpoints.
 		const spawnPortNumber = spawnPort ? parseInt(spawnPort, 10) : NaN;

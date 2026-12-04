@@ -77,8 +77,7 @@ export class Chat {
 	 * `previousSessionResource`. A session the view binds on its own, such as
 	 * a local one while the agent host is not available, also satisfies this
 	 * wait. So to wait for a session a command opens, first wait for the
-	 * command to finish, as the smoke tests' `openLocalChatInChatView` does
-	 * for `smoketest.openLocalChat`.
+	 * command to finish before checking its session resource.
 	 */
 	async waitForNewLocalChatViewSession(previousSessionResource: string | undefined, retryCount?: number): Promise<void> {
 		await this.code.waitForElement(CHAT_VIEW_BOUND_SESSION, element => {

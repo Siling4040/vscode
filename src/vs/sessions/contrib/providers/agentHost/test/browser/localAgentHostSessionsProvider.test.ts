@@ -42,7 +42,6 @@ import { CODEX_ACCOUNT_META_KEY } from '../../../../../../platform/agentHost/com
 import type { IAgentSubscription } from '../../../../../../platform/agentHost/common/state/agentSubscription.js';
 import type { InitializeResult } from '../../../../../../platform/agentHost/common/state/protocol/common/commands.js';
 import { BackgroundWorkKind, type BackgroundShellWork, type BackgroundSubagentWork, type BackgroundWork } from '../../../../../../platform/agentHost/common/state/protocol/channels-chat/state.js';
-import { toCopilotBackgroundShellMeta } from '../../../../../../platform/agentHost/common/meta/copilotBackgroundWorkMeta.js';
 import { ResourceType, type ResolveSessionConfigResult, type SessionConfigCompletionsResult, type SessionConfigSchema } from '../../../../../../platform/agentHost/common/state/protocol/commands.js';
 import { AutomationRunOriginKind, AutomationRunStatus, ChatInteractivity as ProtocolChatInteractivity, ChatOriginKind as ProtocolChatOriginKind, CustomizationEnablementKind, CustomizationLoadStatus, CustomizationType, McpServerStatus, MessageKind, SessionLifecycle, SessionOriginKind, type AgentCustomization, type AgentInfo, type AutomationState, type ChangesSummary, type ChatOrigin, type Customization, type RootState, type SessionActiveClient, type SessionConfigState, type SessionState, type ToolDefinition } from '../../../../../../platform/agentHost/common/state/protocol/state.js';
 import { AUTOMATION_CATALOG_URI, buildChatUri, buildDefaultChatUri, buildSubagentChatUri, ChangesetStatus, isAhpAutomationCatalogChannel, ResponsePartKind, SessionSourceControlOutcome, SessionStatus as ProtocolSessionStatus, StateComponents, ToolCallConfirmationReason, ToolCallStatus, ToolResultContentType, TurnState, withMostRecentRelatedSessionPullRequest, withSessionCreationReference, withSessionExternal, withSessionEhcliAdoptable, withSessionGitHubState, withSessionGitState, readSessionMultiRootMetadata, withSessionMultiRootMetadata, withSessionScratchFolders, withSessionSourceControlState, withSessionWorkspaceless, withWorkingDirectoryKey, withWorkingDirectoryScopeId, type ChangesetState, type ChatState, type ChatSummary, type ComponentToState, withFolderScopeGitState } from '../../../../../../platform/agentHost/common/state/sessionState.js';
@@ -69,14 +68,11 @@ import { InMemoryStorageService, IStorageService, StorageScope, StorageTarget } 
 import { IProgressService } from '../../../../../../platform/progress/common/progress.js';
 import { INotificationService } from '../../../../../../platform/notification/common/notification.js';
 import { ITelemetryService } from '../../../../../../platform/telemetry/common/telemetry.js';
-import { NullTelemetryService, NullTelemetryServiceShape } from '../../../../../../platform/telemetry/common/telemetryUtils.js';
-import { getTelemetryMigrationSessionId } from '../../../../../../platform/agentHost/common/agentTelemetryCorrelation.js';
-import { LEGACY_MIGRATION_RESTORE_TIMEOUT_MS } from '../../../../../../workbench/contrib/chat/browser/agentSessions/agentHost/agentHostLegacyMigration.js';
+import { NullTelemetryService } from '../../../../../../platform/telemetry/common/telemetryUtils.js';
 import { IUriIdentityService } from '../../../../../../platform/uriIdentity/common/uriIdentity.js';
 import { VisibleSessions } from '../../../../../../workbench/services/sessions/browser/visibleSessions.js';
 import { IWorkspaceTrustManagementService, IWorkspaceTrustRequestService, ResourceTrustRequestOptions } from '../../../../../../platform/workspace/common/workspaceTrust.js';
 import { IChatWidget, IChatWidgetService } from '../../../../../../workbench/contrib/chat/browser/chat.js';
-import { buildLocalSessionStateUri } from '../../../../../../workbench/contrib/chat/browser/copilotCliEventsUri.js';
 import { ChatRequestQueueKind, IChatService, type ChatSendResult, type IChatModelReference, type IChatSendRequestData, type IChatSendRequestOptions } from '../../../../../../workbench/contrib/chat/common/chatService/chatService.js';
 import { IChatSessionsService } from '../../../../../../workbench/contrib/chat/common/chatSessionsService.js';
 import { IChatWidgetHistoryService } from '../../../../../../workbench/contrib/chat/common/widget/chatWidgetHistoryService.js';
@@ -85,8 +81,7 @@ import { ChatModeKind } from '../../../../../../workbench/contrib/chat/common/co
 import { ILanguageModelsService, type ILanguageModelChatMetadata } from '../../../../../../workbench/contrib/chat/common/languageModels.js';
 import type { IChatModel, IChatModelInputState, IInputModel } from '../../../../../../workbench/contrib/chat/common/model/chatModel.js';
 import { ISessionChangeEvent, ISessionsProvider, type INestedChatWorkspace, NestedChatWorkspaceError, type ISessionsProviderCreateSessionOptions } from '../../../../../../workbench/contrib/sessions/common/sessionsProvider.js';
-import { CanvasOpenFailedError } from '../../../../../../workbench/contrib/canvases/common/agentHostCanvasConsent.js';
-import { BRANCH_CHANGES_CHANGESET_ID, ChatInteractivity, ChatModelSource, ChatOriginKind, getChatCapabilities, getGitHubPullRequestRefs, IChat, ISession, ISessionCanvas, ISessionCanvasDefinition, ISessionWorkspace, SESSION_CHANGES_CHANGESET_ID, SessionStatus, TURN_CHANGES_CHANGESET_ID, toSessionId, type ISessionAgentRef } from '../../../../../../workbench/services/sessions/common/session.js';
+import { BRANCH_CHANGES_CHANGESET_ID, ChatInteractivity, ChatModelSource, ChatOriginKind, getChatCapabilities, getGitHubPullRequestRefs, IChat, ISession, ISessionCanvas, ISessionWorkspace, SESSION_CHANGES_CHANGESET_ID, SessionStatus, TURN_CHANGES_CHANGESET_ID, toSessionId, type ISessionAgentRef } from '../../../../../../workbench/services/sessions/common/session.js';
 import { readSessionChangesStats } from '../../../../../../workbench/services/sessions/common/sessionChangesStatsCache.js';
 import { getSessionGitHubReferences } from '../../../../../../workbench/contrib/sessions/common/github/sessionGitHubReferences.js';
 import { ISessionsManagementService, WorkspaceNotTrustedError } from '../../../../../../workbench/contrib/sessions/common/sessionsManagement.js';
@@ -121,8 +116,6 @@ import { IWorkbenchEnvironmentService } from '../../../../../../workbench/servic
 import { IAgentHostSessionsProvider } from '../../../../../../workbench/contrib/sessions/common/agentHostSessionsProvider.js';
 import { ChatAgentFilesLocationsSettingId, ChatHookFilesLocationsSettingId } from '../../../../../../platform/chat/common/chatSettings.js';
 import { IPathService } from '../../../../../../workbench/services/path/common/pathService.js';
-import { ICopilotHomeService } from '../../../../../../platform/environment/common/copilotHome.js';
-import { TestCopilotHomeService } from '../../../../../../platform/environment/test/common/testCopilotHomeService.js';
 import { MockLabelService } from '../../../../../../workbench/services/label/test/common/mockLabelService.js';
 import { TestPathService } from '../../../../../../workbench/test/browser/workbenchTestServices.js';
 import type { CanvasState } from '../../../../../../platform/agentHost/common/state/protocol/channels-canvas/state.js';
@@ -901,7 +894,6 @@ function createProvider(disposables: DisposableStore, agentHostService: MockAgen
 	instantiationService.stub(IPullRequestIconCache, instantiationService.createInstance(PullRequestIconCache));
 	const pathService = options?.pathService ?? new TestPathService(URI.file('/home/test'));
 	instantiationService.stub(IPathService, pathService);
-	instantiationService.stub(ICopilotHomeService, new TestCopilotHomeService(pathService.userHome({ preferLocal: true })));
 	const activeSessionObs = options?.activeSession ?? constObservable<ITestSessionWithChat | undefined>(undefined);
 	const visibleSessionsObs = options?.visibleSessions ?? constObservable<readonly (ITestSessionWithChat | undefined)[]>([]);
 	instantiationService.stub(ISessionsService, new class extends mock<ISessionsService>() {
@@ -951,7 +943,6 @@ function createManagementService(disposables: DisposableStore, provider: ISessio
 	}());
 	instantiationService.stub(IStorageService, disposables.add(new InMemoryStorageService()));
 	instantiationService.stub(IPathService, new TestPathService(URI.file('/home/test')));
-	instantiationService.stub(ICopilotHomeService, new TestCopilotHomeService(URI.file('/home/test')));
 	instantiationService.stub(IRemoteAgentHostService, new class extends mock<IRemoteAgentHostService>() { }());
 	instantiationService.stub(IWorkspaceTrustManagementService, {
 		getUriTrustInfo: async uri => ({ uri, trusted: true }),
@@ -1358,115 +1349,9 @@ suite('LocalAgentHostSessionsProvider', () => {
 			listenerCountAfterSessions: 1,
 			sessionCount: 200,
 			supportsMultipleChatsAfterHydration: true,
-			supportsCanvasesAfterHydration: true,
+			supportsCanvasesAfterHydration: false,
 			supportsMultipleChatsAfterError: false,
-			supportsCanvasesAfterError: true,
-		});
-	});
-
-	test('enables canvas presentation only for Copilot sessions', () => {
-		agentHost.setAgents([
-			{ provider: 'copilotcli', displayName: 'Copilot', description: '', models: [], capabilities: {} },
-			{ provider: CODEX_AGENT_PROVIDER_ID, displayName: 'Codex', description: '', models: [], capabilities: {} },
-		]);
-		const configurationService = new TestConfigurationService();
-		configurationService.setUserConfiguration(AgentHostCodexAgentEnabledSettingId, true);
-		const provider = createProvider(disposables, agentHost, undefined, { configurationService });
-		fireSessionAdded(agentHost, 'canvas-copilot');
-		fireSessionAdded(agentHost, 'canvas-codex', { provider: CODEX_AGENT_PROVIDER_ID });
-
-		assert.deepStrictEqual(provider.getSessions().map(session => ({
-			sessionType: session.sessionType,
-			supportsCanvases: session.capabilities.get().supportsCanvases,
-		})), [
-			{ sessionType: 'copilotcli', supportsCanvases: true },
-			{ sessionType: CODEX_AGENT_PROVIDER_ID, supportsCanvases: false },
-		]);
-	});
-
-	suite('createCanvasDraft', () => {
-		const canvas: ISessionCanvasDefinition = { canvasId: 'plan', extensionId: 'user:agent-plan', extensionSource: 'user', displayName: 'Agent Plan', description: 'Plans.', requiresInput: false };
-
-		/** A provider whose agents list Codex before Copilot, and whose host advertises each draft's default chat and announces the session a canvas starts. */
-		function setup(open: (session: URI) => AgentCanvasOpenResult) {
-			agentHost.setAgents([
-				{ provider: CODEX_AGENT_PROVIDER_ID, displayName: 'Codex', description: '', models: [], capabilities: {} },
-				{ provider: 'copilotcli', displayName: 'Copilot', description: '', models: [], capabilities: {} },
-			]);
-			const configurationService = new TestConfigurationService();
-			configurationService.setUserConfiguration(AgentHostCodexAgentEnabledSettingId, true);
-			const provider = createProvider(disposables, agentHost, undefined, { configurationService });
-			// The fake host runs its create hook once, so each draft re-arms it for the next one.
-			const advertiseDefaultChat = (uri: URI) => {
-				agentHost.onCreateSession = advertiseDefaultChat;
-				agentHost.setSessionState(AgentSession.id(uri), AgentSession.provider(uri)!, {
-					provider: AgentSession.provider(uri)!, title: '', status: ProtocolSessionStatus.Idle, lifecycle: SessionLifecycle.Creating,
-					activeClients: [], chats: [], defaultChat: buildDefaultChatUri(uri),
-				});
-			};
-			agentHost.onCreateSession = advertiseDefaultChat;
-			agentHost.openSessionCanvas = async (session, request, chat) => {
-				agentHost.canvasOpenRequests.push({ session, chat, request });
-				const result = open(session);
-				if (result.kind === 'opened') {
-					fireSessionAdded(agentHost, AgentSession.id(session), { title: '', workspaceless: true });
-				}
-				return result;
-			};
-			return provider;
-		}
-
-		test('lists the canvases of a new Copilot quick chat, opens one in it, and lists the session under the canvas name', async () => {
-			const provider = setup(() => ({ kind: 'opened' }));
-			agentHost.canvasDefinitions = [{ canvasId: 'plan', extensionId: 'user:agent-plan', extensionSource: 'user', displayName: 'Agent Plan', description: 'Plans.', requiresInput: false, actionCount: 0 }];
-
-			const draft = provider.createCanvasDraft();
-			const replaced: string[] = [];
-			disposables.add(provider.onDidReplaceSession(({ from, to }) => replaced.push(`${from.sessionId === draft.sessionId ? 'draft' : from.sessionId} -> ${to.sessionId}`)));
-			const canvases = await draft.canvases;
-			const listedBeforeOpen = provider.getSessions().length;
-			const committed = await draft.open(canvas, 'plan-instance');
-			draft.dispose();
-
-			const backend = agentHost.createdSessionUris.at(-1)!;
-			assert.deepStrictEqual({
-				canvases: canvases?.map(definition => definition.canvasId),
-				listedBeforeOpen,
-				created: agentHost.createSessionConfigs.map(config => config.workingDirectory),
-				opened: agentHost.canvasOpenRequests.map(open => ({ session: open.session.toString(), chat: open.chat.toString(), request: open.request })),
-				committed: { rawId: AgentSession.id(committed.resource), sessionType: committed.sessionType, title: committed.title.get() },
-				listed: provider.getSessions().map(session => session.sessionId),
-				replaced,
-				titles: agentHost.dispatchedActions.filter(dispatched => dispatched.action.type === ActionType.SessionTitleChanged).map(dispatched => ({ channel: dispatched.channel, action: dispatched.action })),
-			}, {
-				canvases: ['plan'],
-				listedBeforeOpen: 0,
-				created: [undefined],
-				opened: [{ session: backend.toString(), chat: buildDefaultChatUri(backend), request: { canvasId: 'plan', extensionId: 'user:agent-plan', instanceId: 'plan-instance' } }],
-				committed: { rawId: AgentSession.id(backend), sessionType: 'copilotcli', title: 'Agent Plan' },
-				listed: [committed.sessionId],
-				replaced: [`draft -> ${committed.sessionId}`],
-				titles: [{ channel: backend.toString(), action: { type: ActionType.SessionTitleChanged, title: 'Agent Plan' } }],
-			});
-		});
-
-		test('deletes the new session when its canvas does not open, or when it is disposed before one opens', async () => {
-			const provider = setup(() => ({ kind: 'failed', failure: 'unavailable' }));
-
-			const abandoned = provider.createCanvasDraft();
-			await abandoned.canvases;
-			abandoned.dispose();
-			const error = await provider.createCanvasDraft().open(canvas, 'plan-instance').then(() => undefined, (error: Error) => error);
-
-			assert.deepStrictEqual({
-				failed: error instanceof CanvasOpenFailedError,
-				disposed: agentHost.disposedSessions.map(session => session.toString()),
-				listed: provider.getSessions().length,
-			}, {
-				failed: true,
-				disposed: agentHost.createdSessionUris.map(session => session.toString()),
-				listed: 0,
-			});
+			supportsCanvasesAfterError: false,
 		});
 	});
 
@@ -1532,7 +1417,7 @@ suite('LocalAgentHostSessionsProvider', () => {
 		}, {
 			unobserved: { canvases: undefined, chatSubscriptions: 0, canvasSubscriptions: 0 }, afterObservation: undefined,
 			activeSession: undefined,
-			supportsCanvases: true,
+			supportsCanvases: false,
 			pending: [{ resource, instanceId: undefined, source: undefined }],
 			registryRepublishCount: 1,
 			ready: [{ resource, instanceId: 'preview', source: canvas.uri }],
@@ -1911,7 +1796,6 @@ suite('LocalAgentHostSessionsProvider', () => {
 
 	test('session type icons use per-agent codicons', () => {
 		agentHost.setAgents([
-			{ provider: 'copilotcli', displayName: 'Copilot', description: '', models: [] } as AgentInfo,
 			{ provider: 'claude', displayName: 'Claude', description: '', models: [] } as AgentInfo,
 			{ provider: 'openai', displayName: 'OpenAI', description: '', models: [] } as AgentInfo,
 			{ provider: 'unknown-agent', displayName: 'Unknown', description: '', models: [] } as AgentInfo,
@@ -1920,7 +1804,6 @@ suite('LocalAgentHostSessionsProvider', () => {
 		assert.deepStrictEqual(
 			provider.sessionTypes.map(t => ({ id: t.id, icon: t.icon.id, supportsWorktreeConfiguration: t.supportsWorktreeConfiguration })),
 			[
-				{ id: 'copilotcli', icon: 'copilot', supportsWorktreeConfiguration: true },
 				{ id: 'claude', icon: 'claude', supportsWorktreeConfiguration: true },
 				{ id: 'openai', icon: 'openai', supportsWorktreeConfiguration: true },
 				{ id: 'unknown-agent', icon: 'vm', supportsWorktreeConfiguration: true },
@@ -2441,12 +2324,10 @@ suite('LocalAgentHostSessionsProvider', () => {
 
 	test('session icons match the session type icon', () => {
 		agentHost.setAgents([
-			{ provider: 'copilotcli', displayName: 'Copilot', description: '', models: [] } as AgentInfo,
 			{ provider: 'claude', displayName: 'Claude', description: '', models: [] } as AgentInfo,
 			{ provider: 'unknown-agent', displayName: 'Unknown', description: '', models: [] } as AgentInfo,
 		]);
 		const provider = createProvider(disposables, agentHost);
-		fireSessionAdded(agentHost, 'cli-sess', { title: 'CLI', provider: 'copilotcli' });
 		fireSessionAdded(agentHost, 'claude-sess', { title: 'Claude', provider: 'claude' });
 		fireSessionAdded(agentHost, 'unknown-sess', { title: 'Unknown', provider: 'unknown-agent' });
 
@@ -2454,7 +2335,6 @@ suite('LocalAgentHostSessionsProvider', () => {
 			provider.getSessions().map(s => ({ sessionType: s.sessionType, icon: s.icon.id })).sort((a, b) => a.sessionType.localeCompare(b.sessionType)),
 			[
 				{ sessionType: 'claude', icon: 'claude' },
-				{ sessionType: 'copilotcli', icon: 'copilot' },
 				{ sessionType: 'unknown-agent', icon: 'vm' },
 			],
 		);
@@ -4335,64 +4215,6 @@ suite('LocalAgentHostSessionsProvider', () => {
 			identitiesPreserved: initialSessions.every(session => provider.getSessions().includes(session)),
 		}, {
 			initial: expected, adopted: expected, reconnected: expected, identitiesPreserved: true,
-		});
-	}));
-
-	test('resolveSessionResource seeds the twin in cache when the legacy provider is absent and refresh produces no row', async () => {
-		const configurationService = new TestConfigurationService();
-		const provider = createProvider(disposables, agentHost, undefined, { configurationService });
-		const legacyUri = URI.parse('copilotcli:/missing-from-list');
-		const twinUri = URI.parse('agent-host-copilotcli:/missing-from-list');
-		const backendUri = AgentSession.uri('copilotcli', 'missing-from-list');
-
-		// Fail the adoption probe immediately so `adopted` is undefined and `listSessions` returns [].
-		queueMicrotask(() => agentHost.fireSessionStateError(backendUri, new ProtocolError(AHP_SESSION_NOT_FOUND, 'not found')));
-		const resolved = await provider.resolveSessionResource(legacyUri, 'open');
-		const seeded = provider.getSessions().find(s => s.resource.toString() === twinUri.toString());
-
-		assert.deepStrictEqual(
-			{ resolved: resolved?.toString(), seededResource: seeded?.resource.toString() },
-			{ resolved: twinUri.toString(), seededResource: twinUri.toString() },
-		);
-	});
-
-	test('reports opening an un-adopted row of its own list once the host adopts it, or when the open budget runs out', () => runWithFakedTimers<void>({ useFakeTimers: true }, async () => {
-		const events: Record<string, unknown>[] = [];
-		const telemetryService = new class extends NullTelemetryServiceShape {
-			override publicLog2(name?: string, data?: unknown): void {
-				if (name === 'agentHost.legacyCopilotCliMigrationOpen') {
-					events.push(data as Record<string, unknown>);
-				}
-			}
-		};
-		agentHost.addSession(createSession('row-adopted', { summary: 'Adopted', adoptable: true }));
-		agentHost.addSession(createSession('row-not-adopted', { summary: 'Not adopted', adoptable: true }));
-		agentHost.addSession(createSession('row-native', { summary: 'Native' }));
-		const provider = createProvider(disposables, agentHost, undefined, { telemetryService });
-		await timeout(0);
-		const row = (id: string) => URI.parse(`agent-host-copilotcli:/${id}`);
-		const reported = () => events.map(event => ({ id: event.migrationSessionId, source: event.source, entry: event.entry, surfaced: event.surfaced, reason: event.reason }));
-
-		// The open is not delayed or redirected; a second open of the same row joins the first's report.
-		const resolved = await Promise.all([
-			provider.resolveSessionResource(row('row-adopted'), 'open'),
-			provider.resolveSessionResource(row('row-adopted'), 'open'),
-			provider.resolveSessionResource(row('row-not-adopted'), 'restore'),
-			provider.resolveSessionResource(row('row-native'), 'open'),
-		]);
-		const beforeAdoption = reported();
-		fireSessionSummaryChanged(agentHost, 'row-adopted', { _meta: undefined });
-		await timeout(0);
-		const afterAdoption = reported();
-		await timeout(LEGACY_MIGRATION_RESTORE_TIMEOUT_MS);
-
-		const id = (rawId: string) => getTelemetryMigrationSessionId(AgentSession.uri('copilotcli', rawId));
-		const adopted = { id: id('row-adopted'), source: 'open', entry: 'agentHostRow', surfaced: true, reason: 'surfaced' };
-		assert.deepStrictEqual({ resolved, beforeAdoption, afterAdoption, afterBudget: reported() }, {
-			resolved: [undefined, undefined, undefined, undefined],
-			beforeAdoption: [],
-			afterAdoption: [adopted],
-			afterBudget: [adopted, { id: id('row-not-adopted'), source: 'restore', entry: 'agentHostRow', surfaced: false, reason: 'sessionNotSurfaced' }],
 		});
 	}));
 
@@ -7113,7 +6935,7 @@ suite('LocalAgentHostSessionsProvider', () => {
 		await timeout(0);
 
 		const session = provider.getSessions()[0];
-		assert.deepStrictEqual(session?.capabilities.get(), { supportsRemoveArtifacts: false, supportsImport: false, supportsCanvases: true, supportsMultipleChats: true, supportsIndependentChatReadState: true, supportsFork: true, supportsSideChat: false, supportsRename: true, supportsDelete: true });
+		assert.deepStrictEqual(session?.capabilities.get(), { supportsRemoveArtifacts: false, supportsImport: false, supportsCanvases: false, supportsMultipleChats: true, supportsIndependentChatReadState: true, supportsFork: true, supportsSideChat: false, supportsRename: true, supportsDelete: true });
 	}));
 
 	test('restored quick chat lists nested chats; scratch folders are hidden and a foldered chat shows its own folder', () => runWithFakedTimers<void>({ useFakeTimers: true }, async () => {
@@ -13050,8 +12872,8 @@ suite('LocalAgentHostSessionsProvider', () => {
 			const peer = buildChatUri(backend, 'peer');
 			const startedAt = new Date(0).toISOString();
 			const copilotShell: BackgroundShellWork = {
-				kind: BackgroundWorkKind.Shell, id: 'shell:same-id', label: 'Run tests', command: 'npm test',
-				startedAt, _meta: toCopilotBackgroundShellMeta('same-id', 'attached'),
+				kind: BackgroundWorkKind.Shell, id: 'main-shell', label: 'Run tests', command: 'npm test',
+				startedAt,
 			};
 			const plainShell: BackgroundShellWork = {
 				kind: BackgroundWorkKind.Shell, id: 'same-id', label: 'Build', command: 'npm run build',
@@ -13085,7 +12907,7 @@ suite('LocalAgentHostSessionsProvider', () => {
 			const peerShell = { id: 'same-id', description: 'Build', command: 'npm run build', startedAt };
 			assert.deepStrictEqual({ inactive, active, afterRemoval }, {
 				inactive: [[], []],
-				active: [[{ id: 'shell:same-id', shellId: 'same-id', description: 'Run tests', command: 'npm test', startedAt, attachmentMode: 'attached' }], [peerShell]],
+				active: [[{ id: 'main-shell', description: 'Run tests', command: 'npm test', startedAt }], [peerShell]],
 				afterRemoval: [[], [peerShell]],
 			});
 		});
@@ -15616,10 +15438,10 @@ suite('LocalAgentHostSessionsProvider', () => {
 				const quick = quickProvider.getSessions().find(session => session.title.get() === 'Quick Chat');
 
 				assert.deepStrictEqual({ enabled, settingOff, hostWithout, quick: quick?.capabilities.get().supportsChatHarnesses }, {
-					enabled: ['copilot', 'otheragent'],
+					enabled: ['copilotcli', 'otheragent'],
 					settingOff: undefined,
 					hostWithout: undefined,
-					quick: ['copilot', 'otheragent'],
+					quick: ['copilotcli', 'otheragent'],
 				});
 			}));
 
@@ -15633,8 +15455,8 @@ suite('LocalAgentHostSessionsProvider', () => {
 				]);
 
 				assert.deepStrictEqual(session.chats.get().map(chat => [chat.resource.fragment, chat.harness]), [
-					['', 'copilot'],
-					['same', 'copilot'],
+					['', 'copilotcli'],
+					['same', 'copilotcli'],
 					['other', 'otheragent'],
 				]);
 			}));
@@ -15644,7 +15466,7 @@ suite('LocalAgentHostSessionsProvider', () => {
 				const session = setupMultiChatSession(provider, 'harness-create');
 				setupCatalog('harness-create', []);
 
-				const sameHarness = await provider.createNewChat(session.sessionId, undefined, { harness: 'copilot' });
+				const sameHarness = await provider.createNewChat(session.sessionId, undefined, { harness: 'copilotcli' });
 				const noHarness = await provider.createNewChat(session.sessionId);
 				const otherHarness = await provider.createNewChat(session.sessionId, undefined, { harness: 'otheragent' });
 
@@ -15654,7 +15476,7 @@ suite('LocalAgentHostSessionsProvider', () => {
 					otherModel: agentHost.createdChats.at(-1)?.options?.model,
 				}, {
 					providers: [undefined, undefined, 'otheragent'],
-					harnesses: ['copilot', 'copilot', 'otheragent'],
+					harnesses: ['copilotcli', 'copilotcli', 'otheragent'],
 					otherModel: undefined,
 				});
 				await assert.rejects(provider.createNewChat(session.sessionId, undefined, { harness: 'singlechat' }), /does not support chats using harness/);
@@ -15699,7 +15521,7 @@ suite('LocalAgentHostSessionsProvider', () => {
 				const before = session.chats.get().find(chat => chat.resource.fragment === 'moved')?.harness;
 				setupCatalog('harness-moved', [{ ...makeChatSummary(peer, 'Moved'), provider: 'otheragent' }]);
 
-				assert.deepStrictEqual({ before, after: session.chats.get().find(chat => chat.resource.fragment === 'moved')?.harness }, { before: 'copilot', after: 'otheragent' });
+				assert.deepStrictEqual({ before, after: session.chats.get().find(chat => chat.resource.fragment === 'moved')?.harness }, { before: 'copilotcli', after: 'otheragent' });
 			}));
 
 			test('harness presentation follows the agents a restored host advertises', () => runWithFakedTimers<void>({ useFakeTimers: true }, async () => {
@@ -17555,19 +17377,17 @@ suite('LocalAgentHostSessionsProvider', () => {
 		});
 	}));
 
-	test('registers provider-neutral resource label homes for quick chats and provider state', () => runWithFakedTimers<void>({ useFakeTimers: true }, async () => {
+	test('registers provider-neutral resource label homes for quick chats', () => runWithFakedTimers<void>({ useFakeTimers: true }, async () => {
 		const claudeHome = URI.file('/home/test/.agent/chats/claude-session');
 		const rootHome = URI.file('/');
 		agentHost.addSession(createSession('claude-session', { provider: 'claude', summary: 'Claude Quick Chat', quickChat: true, workingDirectory: claudeHome }));
 		agentHost.addSession(createSession('root-session', { provider: 'claude', summary: 'Root Quick Chat', quickChat: true, workingDirectory: rootHome }));
-		agentHost.addSession(createSession('copilot-session', { summary: 'Copilot Session' }));
 		const pathService = new TestPathService(URI.file('/home/test'));
 		const labelService = new MockLabelService();
 
 		const provider = createProvider(disposables, agentHost, undefined, { pathService, labelService });
 		provider.getSessions();
 		await timeout(0);
-		const copilotStateHome = URI.joinPath(buildLocalSessionStateUri(URI.file('/home/test/.copilot')), 'copilot-session');
 		const getHomeLabel = (resource: URI): string | undefined => {
 			const home = labelService.getUriHome(resource);
 			return home ? labelService.getUriLabel(home) : undefined;
@@ -17577,121 +17397,14 @@ suite('LocalAgentHostSessionsProvider', () => {
 			formatterCount: labelService.formatterCount,
 			quickChat: getHomeLabel(URI.joinPath(claudeHome, 'artifact.md')),
 			root: getHomeLabel(URI.file('/artifact.md')),
-			copilotState: getHomeLabel(URI.joinPath(copilotStateHome, 'artifact.md')),
 		}, {
-			formatterCount: 4,
+			formatterCount: 3,
 			quickChat: 'claude/Claude Quick Chat',
 			root: 'claude/Root Quick Chat',
-			copilotState: 'Copilot/Copilot Session',
-		});
-
-		let formatterChanges = 0;
-		disposables.add(labelService.onDidChangeFormatters(() => formatterChanges++));
-		const copilotSession = AgentSession.uri('copilotcli', 'copilot-session').toString();
-		agentHost.fireAction({
-			channel: copilotSession,
-			action: { type: ActionType.SessionIsReadChanged, isRead: true },
-			serverSeq: 1,
-			origin: undefined,
-		} as ActionEnvelope);
-		agentHost.fireAction({
-			channel: copilotSession,
-			action: { type: ActionType.SessionTitleChanged, title: 'Renamed/Session\\Title' },
-			serverSeq: 2,
-			origin: undefined,
-		} as ActionEnvelope);
-
-		assert.deepStrictEqual({
-			formatterChanges,
-			copilotState: getHomeLabel(URI.joinPath(copilotStateHome, 'artifact.md')),
-		}, {
-			formatterChanges: 1,
-			copilotState: 'Copilot/Renamed\u2215Session\u29F5Title',
 		});
 
 		provider.dispose();
-		assert.deepStrictEqual({
-			quickChat: labelService.getUriHome(URI.joinPath(claudeHome, 'artifact.md')),
-			copilotState: labelService.getUriHome(URI.joinPath(copilotStateHome, 'artifact.md')),
-		}, {
-			quickChat: undefined,
-			copilotState: undefined,
-		});
-	}));
-
-	test('shares one resource label formatter across session state homes', () => runWithFakedTimers<void>({ useFakeTimers: true }, async () => {
-		for (let index = 0; index < 100; index++) {
-			agentHost.addSession(createSession(`session-${index}`, { summary: `Session ${index}` }));
-		}
-		const labelService = new MockLabelService();
-		const userHome = URI.file('/home/test');
-		const provider = createProvider(disposables, agentHost, undefined, {
-			pathService: new TestPathService(userHome),
-			labelService,
-		});
-		provider.getSessions();
-		await timeout(0);
-		const stateHome = URI.joinPath(buildLocalSessionStateUri(URI.joinPath(userHome, '.copilot')), 'session-42');
-		const resource = URI.joinPath(stateHome, 'artifact.md');
-		const home = labelService.getUriHome(resource);
-
-		assert.deepStrictEqual({
-			formatterCount: labelService.formatterCount,
-			home: home?.toString(),
-			label: home ? labelService.getUriLabel(home) : undefined,
-		}, {
-			formatterCount: 1,
-			home: stateHome.toString(),
-			label: 'Copilot/Session 42',
-		});
-	}));
-
-	test('registers the session state home before a quick chat is materialized', () => {
-		const pathService = new TestPathService(URI.file('/home/test'));
-		const labelService = new MockLabelService();
-		const provider = createProvider(disposables, agentHost, undefined, { pathService, labelService });
-
-		const session = provider.createQuickChat(provider.sessionTypes[0].id);
-		const rawId = AgentSession.id(session.resource);
-		const resource = URI.file(`/home/test/.copilot/chats/${rawId}/files/plan.md`);
-
-		const home = labelService.getUriHome(resource);
-		assert.deepStrictEqual({
-			home: home?.toString(),
-			label: home ? labelService.getUriLabel(home) : undefined,
-		}, {
-			home: URI.file(`/home/test/.copilot/chats/${rawId}`).toString(),
-			label: 'Copilot/Session',
-		});
-	});
-
-	test('registers the SDK session state home from recorded artifacts', () => runWithFakedTimers<void>({ useFakeTimers: true }, async () => {
-		const userHome = URI.file('/home/test');
-		const sdkStateHome = URI.joinPath(buildLocalSessionStateUri(URI.joinPath(userHome, '.copilot')), 'sdk-session');
-		const artifactUri = URI.joinPath(sdkStateHome, 'files', 'plan.md');
-		const metadata = createSession('ahp-session', { summary: 'Artifact Session' });
-		agentHost.addSession({
-			...metadata,
-			_meta: withSessionArtifacts(metadata._meta, [{
-				id: 'artifact',
-				type: SessionArtifactType.File,
-				label: 'Plan',
-				isArtifact: true,
-				uri: artifactUri.toString(),
-			}])
-		});
-		const labelService = new MockLabelService();
-		const provider = createProvider(disposables, agentHost, undefined, {
-			pathService: new TestPathService(userHome),
-			labelService,
-		});
-		provider.getSessions();
-		await timeout(0);
-
-		assert.strictEqual(
-			labelService.getUriHome(artifactUri)?.toString(),
-			sdkStateHome.toString()
-		);
+		assert.strictEqual(labelService.getUriHome(URI.joinPath(claudeHome, 'artifact.md')), undefined);
 	}));
 
 	test('session adapter uses raw ID as fallback title', () => runWithFakedTimers<void>({ useFakeTimers: true }, async () => {
@@ -19085,7 +18798,7 @@ suite('LocalAgentHostSessionsProvider', () => {
 		}, {
 			supported: [false, true, false], awaitingMetadata: true,
 			identityPreserved: true, external: false,
-			harness: 'copilot',
+			harness: 'copilotcli',
 			environment: 'local',
 			application: { id: 'github/autopilot', label: 'Copilot App' },
 			imported: [AgentSession.uri('copilotcli', 'import-session').toString()],

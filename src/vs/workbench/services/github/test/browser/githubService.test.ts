@@ -157,10 +157,10 @@ suite('Workbench GitHub service', () => {
 		changed.fire({ providerId: 'github', label: 'GitHub', event: { added: [], changed: [sessions[0]], removed: [] } });
 		assert.deepStrictEqual({
 			wrapped: Object.hasOwn(client, 'object'), authorization: client.authorization,
-			domains: [typeof client.automations.list, typeof client.tasks.abort, typeof client.repositories.get], invalidations,
+			domains: [typeof client.repositories.get], invalidations,
 		}, {
 			wrapped: false, authorization: { providerId: 'github', sessionId: 'session', accountId: 'account', scopes: ['repo'] },
-			domains: ['function', 'function', 'function'], invalidations: 1,
+			domains: ['function'], invalidations: 1,
 		});
 	});
 

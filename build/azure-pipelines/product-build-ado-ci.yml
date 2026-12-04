@@ -87,10 +87,6 @@ variables:
     value: ${{ or(eq(parameters.VSCODE_BUILD_MACOS, true), eq(parameters.VSCODE_BUILD_MACOS_ARM64, true)) }}
   - name: VSCODE_BUILD_STAGE_WEB
     value: ${{ eq(parameters.VSCODE_BUILD_WEB, true) }}
-  - name: VSCODE_PUBLISH_COUNTER_PREFIX
-    value: $[format('{0:yyyyMMdd}-{1}-{2}', pipeline.startTime, variables['VSCODE_QUALITY'], variables['Build.SourceBranch'])]
-  - name: VSCODE_PUBLISH_COUNTER
-    value: $[counter(variables['VSCODE_PUBLISH_COUNTER_PREFIX'], 1)]
   # Derived as an explicit lowercase string literal so downloadNotice.ts's
   # case-sensitive JS check (process.env['VSCODE_OVERWRITE_TPN'] === 'false')
   # works. ${{ eq(...) }} would emit 'True'/'False' (capitalized) and silently
@@ -282,18 +278,6 @@ extends:
                 VSCODE_JOB_DISPLAY_NAME: Smoke Tests (Electron)
                 VSCODE_TEST_IDS:
                   - smoke-electron
-                  - smoke-wsl-kerberos-proxy
-                  - smoke-wsl-basic-proxy
-                  - smoke-wsl-basic-pac-proxy
-            - template: build/azure-pipelines/win32/product-build-win32-ci.yml@self
-              parameters:
-                VSCODE_CIBUILD: true
-                VSCODE_QUALITY: ${{ variables.VSCODE_QUALITY }}
-                VSCODE_JOB_NAME: Copilot
-                VSCODE_JOB_DISPLAY_NAME: Copilot Tests
-                VSCODE_TEST_IDS:
-                  - copilot
-
       - ${{ if eq(variables['VSCODE_BUILD_STAGE_LINUX'], true) }}:
         - stage: Linux
           displayName: Linux X64
@@ -361,15 +345,6 @@ extends:
                 VSCODE_JOB_DISPLAY_NAME: Smoke Tests (Electron)
                 VSCODE_TEST_IDS:
                   - smoke-electron
-            - template: build/azure-pipelines/linux/product-build-linux-ci.yml@self
-              parameters:
-                VSCODE_CIBUILD: true
-                VSCODE_QUALITY: ${{ variables.VSCODE_QUALITY }}
-                VSCODE_JOB_NAME: Copilot
-                VSCODE_JOB_DISPLAY_NAME: Copilot Tests
-                VSCODE_TEST_IDS:
-                  - copilot
-
       - ${{ if eq(variables['VSCODE_BUILD_STAGE_MACOS'], true) }}:
         - stage: macOS
           displayName: macOS ARM64
@@ -441,9 +416,6 @@ extends:
                 VSCODE_JOB_DISPLAY_NAME: Smoke Tests (Electron)
                 VSCODE_TEST_IDS:
                   - smoke-electron
-                  - smoke-agents-pac-proxy
-                  - smoke-agents-kerberos-pac-proxy
-                  - smoke-agents-basic-proxy
                 VSCODE_PRIVILEGED_CONNECTIONS: false
 
 

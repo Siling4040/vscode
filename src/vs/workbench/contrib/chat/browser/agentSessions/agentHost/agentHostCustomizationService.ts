@@ -9,10 +9,10 @@ import { UriTemplate } from '../../../../../../base/common/uriTemplate.js';
 import { autorun } from '../../../../../../base/common/observable.js';
 import { isEqual } from '../../../../../../base/common/resources.js';
 import { status } from '../../../../../../base/browser/ui/aria/aria.js';
-import { disposableTimeout, raceCancellation, raceCancellationError } from '../../../../../../base/common/async.js';
+import { disposableTimeout, raceCancellation } from '../../../../../../base/common/async.js';
 import { cancelOnDispose, CancellationToken } from '../../../../../../base/common/cancellation.js';
 import { Emitter, Event } from '../../../../../../base/common/event.js';
-import { CancellationError, getErrorMessage, isCancellationError } from '../../../../../../base/common/errors.js';
+import { getErrorMessage, isCancellationError } from '../../../../../../base/common/errors.js';
 import { StringSHA1 } from '../../../../../../base/common/hash.js';
 import { Disposable, DisposableResourceMap, DisposableStore, IDisposable, MutableDisposable, toDisposable } from '../../../../../../base/common/lifecycle.js';
 import { ResourceSet } from '../../../../../../base/common/map.js';
@@ -42,10 +42,7 @@ import { createDecorator, IInstantiationService } from '../../../../../../platfo
 import { IMcpServerConfiguration } from '../../../../../../platform/mcp/common/mcpPlatformTypes.js';
 import { IConfigurationService } from '../../../../../../platform/configuration/common/configuration.js';
 import { canLog, ILogger, ILoggerService, ILogService, log, LogLevel } from '../../../../../../platform/log/common/log.js';
-import { INotificationService, Severity } from '../../../../../../platform/notification/common/notification.js';
-import { CopilotConnectorsError, ICopilotConnectorsService } from '../../aiCustomization/copilotConnectorsService.js';
-import { getConnectorRowPresentation, isConnectorConnectAction } from '../../aiCustomization/connectorPresentation.js';
-import { AuthenticationSession } from '../../../../../services/authentication/common/authentication.js';
+import { INotificationService } from '../../../../../../platform/notification/common/notification.js';
 import { localize } from '../../../../../../nls.js';
 import { IChatService } from '../../../common/chatService/chatService.js';
 import type { IAgentFileToolInventoryEntry } from '../../../common/customizationHarnessService.js';
@@ -53,7 +50,7 @@ import { isUntitledChatSession } from '../../../common/model/chatUri.js';
 import { IAgentHostUntitledProvisionalSessionService } from './agentHostUntitledProvisionalSessionService.js';
 import { IAgentHostActiveClientService } from './agentHostActiveClientService.js';
 import { IAgentHostMcpServer } from '../../../../sessions/common/agentHostSessionsProvider.js';
-import { resolveMcpServerAuthentication, agentHostMcpServerId, autoAuthenticateMcpServer, authenticateCopilotConnectorCredential, type IAgentHostAuthenticateRequest } from './agentHostAuth.js';
+import { resolveMcpServerAuthentication, agentHostMcpServerId, autoAuthenticateMcpServer, type IAgentHostAuthenticateRequest } from './agentHostAuth.js';
 import { IOutputService } from '../../../../../services/output/common/output.js';
 import { IMcpService } from '../../../../../contrib/mcp/common/mcpTypes.js';
 import { MCP } from '../../../../mcp/common/modelContextProtocol.js';
@@ -130,8 +127,7 @@ export interface IAgentHostCustomizationService {
 
 	/**
 	 * Runs interactive authentication for an auth-required MCP server in an
-	 * agent-host session. A Copilot Connector-owned server is authorized through
-	 * Copilot Connectors for the session account instead of an MCP token.
+	 * agent-host session.
 	 * Returns true only once the server leaves the authentication-required
 	 * state; false when the session/server cannot be resolved, authentication
 	 * did not complete, or the server asks for the same authentication again.
@@ -274,10 +270,7 @@ export abstract class AbstractAgentHostCustomizationService extends Disposable i
 	/** Sessions with advertised diagnostic logs or a revealed per-server Output channel. */
 	private readonly _mcpDiagnosticSessions = new ResourceSet();
 	private readonly _mcpAutoAuthentication = new Map<string, IMcpAutoAuthenticationAttempt>();
-	private _copilotConnectorAuthorizationInstance: AgentHostCopilotConnectorAuthorization | undefined;
 	private readonly _mcpAuthenticationVerifications = this._register(new DisposableStore());
-	/** Connector sign-ins that can wait on browser consent, ended when their session or this service goes away. */
-	private readonly _connectorSignIns = this._register(new DisposableResourceMap<DisposableStore>());
 	/** Bounds how long Sign In waits for a server to leave the authentication-required state. */
 	protected _mcpAuthenticationVerificationTimeoutMs = MCP_AUTHENTICATION_VERIFICATION_TIMEOUT_MS;
 
@@ -402,10 +395,6 @@ export abstract class AbstractAgentHostCustomizationService extends Disposable i
 		if (state.kind !== McpServerStatus.AuthRequired) {
 			return false;
 		}
-		if (isCopilotConnectorMcpServer(server)) {
-			// Connector-owned servers use the session credential; only an explicit Connector authorization helps.
-			return false;
-		}
 		const challenge = this._mcpAuthenticationChallenge(state);
 		if (!entry || entry.challenge !== challenge) {
 			entry = { sessionResource, serverId: server.id, challenge, tokenForwarded: undefined, restarted: false, rejected: false };
@@ -519,7 +508,6 @@ export abstract class AbstractAgentHostCustomizationService extends Disposable i
 	protected _disposeMcpDiagnostics(sessionResource: URI): void {
 		this._mcpDiagnosticSessions.delete(sessionResource);
 		this._mcpLogRegistry.disposeForSession(sessionResource);
-		this._connectorSignIns.deleteAndDispose(sessionResource);
 		// Also drop the session's auth attempts.
 		const prefix = `${sessionResource.toString()}\n`;
 		for (const key of this._mcpAutoAuthentication.keys()) {
@@ -580,9 +568,6 @@ export abstract class AbstractAgentHostCustomizationService extends Disposable i
 		const label = getMcpServerDisplayLabel({ name: server.name, displayName });
 		const challenge = this._mcpAuthenticationChallenge(server.state);
 		status(localize('agentHost.mcpAuthenticating', "Authenticating {0}...", label));
-		if (isCopilotConnectorMcpServer(server)) {
-			return this._authorizeCopilotConnectorMcpServer(sessionResource, target, server, label, challenge);
-		}
 		try {
 			await target.startMcpServer(server.id);
 			const forwarded = await this._instantiationService.invokeFunction(resolveMcpServerAuthentication, server.state.resource, {
@@ -617,39 +602,6 @@ export abstract class AbstractAgentHostCustomizationService extends Disposable i
 		}
 	}
 
-	/**
-	 * Authorizes Copilot Connectors for the session account, rebinds the session credential that Connector-owned
-	 * servers use, and restarts the Connector. Never creates a narrow session or forwards an MCP token.
-	 */
-	private async _authorizeCopilotConnectorMcpServer(sessionResource: URI, target: IAgentHostCustomizationTarget, server: McpServerCustomization, label: string, challenge: string): Promise<boolean> {
-		const connectorName = readMcpServerConnectorName(server);
-		let sessionSignIns = this._connectorSignIns.get(sessionResource);
-		if (!sessionSignIns) {
-			sessionSignIns = new DisposableStore();
-			this._connectorSignIns.set(sessionResource, sessionSignIns);
-		}
-		const signIn = sessionSignIns.add(new DisposableStore());
-		try {
-			if (!await this._copilotConnectorAuthorization.authorize(label, connectorName, request => target.authenticate(request), cancelOnDispose(signIn))) {
-				return false;
-			}
-		} finally {
-			sessionSignIns.delete(signIn);
-		}
-		const verification = this._verifyMcpAuthentication(sessionResource, server.id, challenge, true);
-		// Refresh queues behind work in every live session; the verification deadline and disposal still release Sign In.
-		await Promise.race([this._copilotConnectorAuthorization.refresh(connectorName), verification.outcome]);
-		verification.settle();
-		const outcome = await verification.outcome;
-		return this._reportMcpAuthenticationOutcome(server, outcome);
-	}
-
-	/** Created on first use, so hosts without Copilot Connectors never resolve its services. */
-	private get _copilotConnectorAuthorization(): AgentHostCopilotConnectorAuthorization {
-		this._copilotConnectorAuthorizationInstance ??= this._instantiationService.createInstance(AgentHostCopilotConnectorAuthorization);
-		return this._copilotConnectorAuthorizationInstance;
-	}
-
 	private _reportMcpAuthenticationOutcome(server: McpServerCustomization, outcome: McpAuthenticationOutcome): boolean {
 		const serverName = server.name;
 		const label = getMcpServerDisplayLabel({ name: serverName, displayName: readMcpServerDisplayName(server) });
@@ -660,11 +612,7 @@ export abstract class AbstractAgentHostCustomizationService extends Disposable i
 				return true;
 			case McpAuthenticationOutcome.Rejected:
 				this._logService.warn(`[AgentHost] MCP server '${serverName}' asked for the same authentication again`);
-				if (isCopilotConnectorMcpServer(server)) {
-					this._copilotConnectorAuthorization.notifyStillUnauthorized(label);
-				} else {
-					status(localize('agentHost.mcpAuthenticationRejected', "{0} still requires authentication. Try authenticating again.", label));
-				}
+				status(localize('agentHost.mcpAuthenticationRejected', "{0} still requires authentication. Try authenticating again.", label));
 				return false;
 			case McpAuthenticationOutcome.TimedOut:
 				this._logService.info(`[AgentHost] MCP server '${serverName}' is still connecting; not reporting authentication success`);
@@ -888,82 +836,6 @@ export abstract class AbstractAgentHostCustomizationService extends Disposable i
 	private _isScopedMcpServerIdForRawId(serverId: string, rawId: string): boolean {
 		const separator = serverId.indexOf('/');
 		return separator >= 0 && serverId.slice(separator + 1) === rawId;
-	}
-}
-
-/**
- * Whether the host reports a server as owned by a Copilot Connector. Only the host can tell, from the runtime's
- * Connector state: a challenge that asks for the Connector scope may come from any server given a
- * Connector-authorized credential, such as the built-in GitHub MCP server asking to step up that credential.
- */
-function isCopilotConnectorMcpServer(server: McpServerCustomization): boolean {
-	return readMcpServerConnectorName(server) !== undefined;
-}
-
-/** Runs Copilot Connector authorization for a Connector-owned MCP server on behalf of its Sign In. */
-class AgentHostCopilotConnectorAuthorization {
-
-	constructor(
-		@ICopilotConnectorsService private readonly _copilotConnectorsService: ICopilotConnectorsService,
-		@INotificationService private readonly _notificationService: INotificationService,
-		@IInstantiationService private readonly _instantiationService: IInstantiationService,
-		@ILogService private readonly _logService: ILogService,
-	) { }
-
-	/**
-	 * Authorizes Connectors for the same account and forwards the resulting Copilot credential to the host, so it
-	 * is the credential Connector requests use before the Connector restarts. A Connector whose own connection the
-	 * catalog reports as broken or missing is connected again first, because no credential can repair that.
-	 */
-	async authorize(label: string, connectorName: string | undefined, authenticate: Parameters<typeof authenticateCopilotConnectorCredential>[2], token: CancellationToken): Promise<boolean> {
-		let authorized: AuthenticationSession;
-		try {
-			// Each step can wait on work that does not observe the token, such as session reconciliation.
-			authorized = await raceCancellationError(this._copilotConnectorsService.authorize(CancellationToken.None), token);
-			const connector = connectorName === undefined ? undefined : (await raceCancellationError(this._copilotConnectorsService.refresh(token), token)).find(connector => connector.name === connectorName);
-			if (connector && isConnectorConnectAction(getConnectorRowPresentation(connector).action)) {
-				await raceCancellationError(this._copilotConnectorsService.connect(connector.name, token), token);
-			}
-			if (token.isCancellationRequested) {
-				throw new CancellationError();
-			}
-		} catch (error) {
-			if (isCancellationError(error)) {
-				status(localize('agentHost.mcpAuthenticationCancelled', "Authentication for {0} was cancelled.", label));
-				this._logService.info(`[AgentHost] Copilot Connector authorization for ${label} was cancelled`);
-			} else {
-				this._logService.warn(`[AgentHost] Copilot Connector authorization for ${label} failed`, error);
-				this._notificationService.notify({
-					severity: Severity.Error,
-					message: error instanceof CopilotConnectorsError
-						? error.message
-						: localize('agentHost.mcpConnectorAuthorizationFailed', "Could not authorize Copilot connectors for {0}: {1}", label, getErrorMessage(error)),
-				});
-			}
-			return false;
-		}
-		try {
-			await this._instantiationService.invokeFunction(authenticateCopilotConnectorCredential, authorized.id, authenticate);
-		} catch (error) {
-			// Session change handling forwards the credential as well; the restart below still applies it.
-			this._logService.warn(`[AgentHost] Failed to forward the Copilot credential after authorizing connectors for ${label}`, error);
-		}
-		return true;
-	}
-
-	async refresh(connectorName: string | undefined): Promise<void> {
-		try {
-			await this._copilotConnectorsService.refreshAgentHostSessions(connectorName);
-		} catch (error) {
-			this._logService.warn(`[AgentHost] Failed to refresh Copilot Connector sessions`, error);
-		}
-	}
-
-	notifyStillUnauthorized(label: string): void {
-		this._notificationService.notify({
-			severity: Severity.Warning,
-			message: localize('agentHost.mcpConnectorStillUnauthorized', "{0} still cannot access Copilot connectors. Authorize Copilot connectors with the same GitHub account that you use for GitHub Copilot, then sign in again.", label),
-		});
 	}
 }
 

@@ -315,38 +315,6 @@ suite('resolveCustomizationRefs - built-in skills', () => {
 
 	ensureNoDisposablesAreLeakedInTestSuite();
 
-	test('does not forward SDK plugins or stale client disable decisions to Copilot', async () => {
-		const sdkPlugins = [true, false].map(enabled => makePlugin(URI.file(`/sdk/plugins/${enabled}`), {
-			enabled, mcpServers: 1,
-			copilotCliInstallation: { name: `sdk-${enabled}`, marketplace: 'example' },
-		}));
-		const clientPlugins = ['extension', 'configured-location', 'vscode-managed'].map(name => makePlugin(URI.file(`/client/${name}`), { mcpServers: 1 }));
-		const plugins = [...sdkPlugins, ...clientPlugins];
-		const profileEnablement = new Map(sdkPlugins.map(plugin => [plugin.uri.toString(), false]));
-		const results = [];
-		const targets = [
-			{ sessionType: SessionType.AgentHostCopilot, remoteAuthority: null },
-			{ sessionType: 'agent-host-copilot', remoteAuthority: null },
-			{ sessionType: SessionType.CopilotCLI, remoteAuthority: null },
-			{ sessionType: 'remote-example-copilot', remoteAuthority: null },
-			{ sessionType: 'remote-example-copilotcli', remoteAuthority: null },
-			{ sessionType: SessionType.AgentHostCopilot, remoteAuthority: 'ssh-remote+example' },
-		];
-		for (const { sessionType, remoteAuthority } of targets) {
-			const synced = new FakeBundler();
-			const standalone = new FakeBundler();
-			const refs = await resolveCustomizationRefs(
-				makeFileService(), makeLocalCustomizationSources(new Map()), new FakeSyncProvider(), makeAgentPluginService(plugins, profileEnablement),
-				makeMcpService(), makeConfigurationResolverService(), toBundlers(synced, standalone), sessionType, undefined, [], remoteAuthority,
-			);
-			results.push({
-				refs: refs.filter(ref => ref.uri !== 'open-plugin://bundle').map(ref => ref.uri),
-				synced: synced.received.flat().filter(file => file.source !== BUILTIN_STORAGE),
-				standalone: standalone.received,
-			});
-		}
-		assert.deepStrictEqual(results, targets.map(() => ({ refs: clientPlugins.map(plugin => plugin.uri.toString()), synced: [], standalone: [] })));
-	});
 
 
 	test('retains SDK plugin forwarding for cloud and other providers', async () => {
@@ -587,33 +555,6 @@ suite('resolveCustomizationRefs - built-in skills', () => {
 		assert.deepStrictEqual(refs, []);
 	});
 
-	test('keeps native agent picker metadata without re-forwarding Copilot-owned plugin content', async () => {
-		const pluginUri = URI.file('/plugins/native');
-		const plugin: IAgentPlugin = {
-			...makePlugin(pluginUri, { agents: 1, mcpServers: 1, enablement: ContributionEnablementState.EnabledProfile }),
-			copilotCliInstallation: { name: 'native', marketplace: 'marketplace' },
-			discovery: 'harness',
-		};
-		const sources = makeLocalCustomizationSources(new Map());
-		const plugins = makeAgentPluginService([plugin], new Map([[pluginUri.toString(), true]]));
-		const results = [];
-		for (const sessionType of [SessionType.CopilotCLI, SessionType.AgentHostCopilot, 'remote-sandbox-copilot', 'remote-sandbox-claude']) {
-			const refs = await resolveCustomizationRefs(
-				makeFileService(), sources, new FakeSyncProvider(), plugins, makeMcpService(),
-				makeConfigurationResolverService(), toBundlers(new FakeBundler()), sessionType, undefined,
-			);
-			const agents = await resolveLocalCustomAgents(
-				makeFileService(), sources, new FakeSyncProvider(), plugins, sessionType, undefined,
-			);
-			results.push({ sessionType, plugins: refs.filter(ref => ref.uri === pluginUri.toString()).map(ref => ref.name), agents: agents.map(agent => agent.name) });
-		}
-		assert.deepStrictEqual(results, [
-			{ sessionType: SessionType.CopilotCLI, plugins: [], agents: ['agent-0'] },
-			{ sessionType: SessionType.AgentHostCopilot, plugins: [], agents: ['agent-0'] },
-			{ sessionType: 'remote-sandbox-copilot', plugins: [], agents: ['agent-0'] },
-			{ sessionType: 'remote-sandbox-claude', plugins: ['Plugin'], agents: ['agent-0'] },
-		]);
-	});
 
 	test('preserves disabled runtime activation when forwarding native plugins to another provider', async () => {
 		const pluginUri = URI.file('/plugins/native-disabled');
@@ -1020,38 +961,6 @@ suite('resolveCustomizationRefs - built-in skills', () => {
 
 		assert.strictEqual(bundler.received.length, 0);
 	});
-
-	for (const windowRemoteAuthority of [null, 'ssh-remote+devbox']) {
-		for (const sessionType of [SessionType.AgentHostCopilot, 'remote-ssh-remote+devbox-copilotcli', 'agent-host-claude']) {
-			test(`does not bundle Copilot-home servers for ${sessionType} in window ${windowRemoteAuthority}`, async () => {
-				const bundler = new FakeBundler();
-				const servers = [null, 'ssh-remote+devbox', 'ssh-remote+other'].map(remoteAuthority => makeMcpServer({
-					id: `copilot.${remoteAuthority}.server`,
-					collectionId: `copilot.${remoteAuthority}`,
-					provenance: McpCollectionProvenance.ExternalConfiguration,
-					discoverySource: ExternalDiscoverySource.Copilot,
-					remoteAuthority,
-					launch: stdioLaunch,
-				}));
-
-				await resolveCustomizationRefs(
-					makeFileService(),
-					makeLocalCustomizationSources(new Map()),
-					new FakeSyncProvider(),
-					makeAgentPluginService(),
-					makeMcpService(servers),
-					makeConfigurationResolverService(),
-					toMcpBundlers(bundler),
-					sessionType,
-					undefined,
-					[],
-					windowRemoteAuthority,
-				);
-
-				assert.deepStrictEqual(bundler.receivedMcp.flat().map(server => server.name), []);
-			});
-		}
-	}
 
 	test('excludes `.code-workspace` configured servers', async () => {
 		const bundler = new FakeBundler();

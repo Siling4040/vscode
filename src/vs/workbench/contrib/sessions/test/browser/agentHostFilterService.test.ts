@@ -252,15 +252,16 @@ suite('AgentHostFilterService', () => {
 	test('hides unavailable picker targets without changing the selected session scope', () => {
 		const providers = new StubSessionsProvidersService();
 		const tunnel = new StubRemoteProvider('tunnel+machine', 'Dev Tunnel', RemoteAgentHostConnectionStatus.disconnected);
+		const address = 'ws://host:8080';
 		const environment = new class extends StubRemoteProvider {
 			readonly isVisibleInEnvironmentPicker = observableValue(this, true);
-		}('cloudsandbox:environment', 'GitHub Environment', RemoteAgentHostConnectionStatus.disconnected);
+		}(address, 'WebSocket host', RemoteAgentHostConnectionStatus.disconnected);
 		store.add(providers.registerProvider(upcastPartial<ISessionsProvider>(tunnel)));
 		store.add(providers.registerProvider(upcastPartial<ISessionsProvider>(environment)));
 		const remote = store.add(new StubRemoteAgentHostService());
 		remote.setConfiguredEntries([{
 			name: environment.label,
-			connection: { type: RemoteAgentHostEntryType.CloudSandbox, environmentKind: 'user-local', environmentId: 'environment', address: environment.remoteAddress },
+			connection: { type: RemoteAgentHostEntryType.WebSocket, address },
 		}]);
 		const service = createService(providers, undefined, remote);
 		service.setSelectedHostId(environment.id);

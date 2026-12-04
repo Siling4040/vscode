@@ -12,14 +12,12 @@ import { ActionType } from '../../../../platform/agentHost/common/state/sessionA
 import { ROOT_STATE_URI } from '../../../../platform/agentHost/common/state/sessionState.js';
 import { InstantiationType, registerSingleton } from '../../../../platform/instantiation/common/extensions.js';
 import { createDecorator } from '../../../../platform/instantiation/common/instantiation.js';
-import { ICommandService } from '../../../../platform/commands/common/commands.js';
+import { IDefaultAccountService } from '../../../../platform/defaultAccount/common/defaultAccount.js';
 import { ILogService } from '../../../../platform/log/common/log.js';
 import { IOpenerService } from '../../../../platform/opener/common/opener.js';
 import { ITelemetryService } from '../../../../platform/telemetry/common/telemetry.js';
 import { ICodexAccountService } from './codexAccountService.js';
 
-/** The Copilot sign-in flow, shared with `AgentHostSignedOutModelsNotification`. */
-const CHAT_SETUP_COMMAND_ID = 'workbench.action.chat.triggerSetup';
 
 export const IAgentSdkSetupService = createDecorator<IAgentSdkSetupService>('agentSdkSetupService');
 
@@ -117,7 +115,7 @@ class AgentSdkSetupService extends Disposable implements IAgentSdkSetupService {
 		@ITelemetryService private readonly _telemetryService: ITelemetryService,
 		@ILogService private readonly _logService: ILogService,
 		@IOpenerService private readonly _openerService: IOpenerService,
-		@ICommandService private readonly _commandService: ICommandService,
+		@IDefaultAccountService private readonly _defaultAccountService: IDefaultAccountService,
 		@ICodexAccountService private readonly _codexAccountService: ICodexAccountService,
 	) {
 		super();
@@ -162,10 +160,8 @@ class AgentSdkSetupService extends Disposable implements IAgentSdkSetupService {
 	}
 
 	signInToGitHub(agent: string): void {
-		// A thin wrapper over the ordinary Copilot sign-in, taking the agent id only
-		// to attribute the click — which is the funnel's most telling drop.
 		this._reportStep(agent, 'gitHubSignInClicked');
-		void this._commandService.executeCommand(CHAT_SETUP_COMMAND_ID);
+		void this._defaultAccountService.signIn();
 	}
 
 	signIn(agent: string): void {

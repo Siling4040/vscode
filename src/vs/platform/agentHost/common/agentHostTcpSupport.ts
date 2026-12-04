@@ -4,7 +4,6 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { IReader } from '../../../base/common/observable.js';
-import { AgentHostClientConnectionKind } from './agentHostTelemetry.js';
 import type { IAgentConnection } from './agentService.js';
 
 export const enum AgentHostTcpSupport {
@@ -23,9 +22,7 @@ export function getAgentHostTcpSupport(connection: IAgentConnection | undefined,
 	if (!connection) {
 		return AgentHostTcpSupport.Unknown;
 	}
-	if (!connection.openTcpConnection
-		|| connection.clientConnectionKind === AgentHostClientConnectionKind.WebPubSub
-		|| connection.clientConnectionKind === AgentHostClientConnectionKind.MissionControl) {
+	if (!connection.openTcpConnection || connection.isRelayed) {
 		return AgentHostTcpSupport.Unsupported;
 	}
 	const initializeResult = connection.initializeResult.read(reader);

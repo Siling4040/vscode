@@ -13,12 +13,9 @@ import assert from 'assert';
 import { match, spy, stub } from 'sinon';
 import { isCustomizationEnabled } from '../../common/customizationEnablement.js';
 import { rm } from 'fs/promises';
-import type Anthropic from '@anthropic-ai/sdk';
-import type { CCAModel } from '@vscode/copilot-api';
 import type { Database } from '@vscode/sqlite3';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
-import { fileURLToPath } from 'url';
 import { Barrier, DeferredPromise, disposableTimeout, raceTimeout, retry, Sequencer, timeout } from '../../../../base/common/async.js';
 import { CancellationToken } from '../../../../base/common/cancellation.js';
 import { CancellationError } from '../../../../base/common/errors.js';
@@ -26,7 +23,7 @@ import { encodeBase64, VSBuffer } from '../../../../base/common/buffer.js';
 import { Emitter, Event } from '../../../../base/common/event.js';
 import { Disposable, DisposableStore, IDisposable, IReference, toDisposable } from '../../../../base/common/lifecycle.js';
 import { Schemas } from '../../../../base/common/network.js';
-import { constObservable, waitForState, type IReader } from '../../../../base/common/observable.js';
+import { constObservable, waitForState } from '../../../../base/common/observable.js';
 import { join } from '../../../../base/common/path.js';
 import { extUriBiasedIgnorePathCase, isEqual, isEqualOrParent, joinPath } from '../../../../base/common/resources.js';
 import { isLinux, isWindows } from '../../../../base/common/platform.js';
@@ -50,7 +47,7 @@ import { FileService } from '../../../files/common/fileService.js';
 import { workspacelessChatsRoot, workspacelessScratchDir } from '../../common/workspacelessScratchDir.js';
 import { InMemoryFileSystemProvider } from '../../../files/common/inMemoryFilesystemProvider.js';
 import { createInMemoryFileService } from '../../../files/test/common/inMemoryFileService.js';
-import { AgentPermissionKind, AgentChatMigrationDeferred, AgentSession, type AgentChatMigrationResult, type AuthenticateParams, type IAgentResolveChatConfigParams, AgentWorkingDirectoryChangedError, GITHUB_COPILOT_PROTECTED_RESOURCE, GITHUB_REPO_PROTECTED_RESOURCE, SubagentChatSignal, resolveAgentChatContext, resolveAgentChatOrigin, resolveSessionBackedStorage, type IAgent, type IAgentAdoptedWorktree, type IAgentChatAdoptionResult, type IAgentChatCanvasWatchHost, type IAgentChatContext, type IAgentChatDataChange, type IAgentChatMetadata, type IAgentChatMetadataOptions, type IAgentChats, type IAgentCreateChatForkSource, type IAgentCreateChatOptions, type IAgentCreateChatRequestOptions, type IAgentCapabilities, type IAgentCreateChatResult, type IAgentCreateSessionConfig, type IAgentCreateSessionResult, type IAgentDescriptor, type IAgentDiscoveredChat, type IAgentListedChat, type IAgentLegacyChat, type IAgentMaterializeChatEvent, type IAgentSessionMetadata, type IAgentSpawnChatEvent, fixedChatOwnerRef, type IAgentImportChatOptions, type IAgentImportedChat, type IAgentChatHistoryChange, type IAgentWarmChatSelection } from '../../common/agent.js';
+import { AgentPermissionKind, AgentChatMigrationDeferred, AgentSession, type AgentChatMigrationResult, type IAgentResolveChatConfigParams, AgentWorkingDirectoryChangedError, GITHUB_COPILOT_PROTECTED_RESOURCE, GITHUB_REPO_PROTECTED_RESOURCE, SubagentChatSignal, resolveAgentChatContext, resolveAgentChatOrigin, resolveSessionBackedStorage, type IAgent, type IAgentAdoptedWorktree, type IAgentChatAdoptionResult, type IAgentChatCanvasWatchHost, type IAgentChatContext, type IAgentChatDataChange, type IAgentChatMetadata, type IAgentChatMetadataOptions, type IAgentChats, type IAgentCreateChatForkSource, type IAgentCreateChatOptions, type IAgentCreateChatRequestOptions, type IAgentCapabilities, type IAgentCreateChatResult, type IAgentCreateSessionConfig, type IAgentCreateSessionResult, type IAgentDescriptor, type IAgentDiscoveredChat, type IAgentListedChat, type IAgentLegacyChat, type IAgentMaterializeChatEvent, type IAgentSessionMetadata, type IAgentSpawnChatEvent, fixedChatOwnerRef, type IAgentImportChatOptions, type IAgentImportedChat, type IAgentChatHistoryChange, type IAgentWarmChatSelection } from '../../common/agent.js';
 import { AgentHostPrewarmSessionsSettingId, IConnectionTrackerService } from '../../common/agentService.js';
 import { AgentHostClientType } from '../../common/agentHostClientInfo.js';
 import { AgentHostActiveAgentTitleGenerationConfigKey, AgentHostWorkPresentationConfigKey, platformRootSchema, platformSessionSchema, AgentHostDeferredTitleGenerationConfigKey, AgentHostTitleGenerationConfigKey, AgentHostAutoArchiveMergedSessionsAfterDaysConfigKey, AgentHostAutoDeleteArchivedMergedSessionsAfterDaysConfigKey, AgentHostArtifactIntegrationsConfigKey, AgentHostArtifactToolsConfigKey, AgentHostAutoAttachPullRequestsConfigKey, AgentHostChatResourcesConfigKey, AgentHostCanvasesEnabledConfigKey, AgentHostExternalSessionsMode, AgentHostPrewarmSessionsConfigKey, AgentHostShowExternalSessionsConfigKey, AgentHostWorkspaceTrustConfigKey, AgentHostGitTurnCheckpointsConfigKey } from '../../common/agentHostSchema.js';
@@ -71,11 +68,9 @@ import { IAgentHostGitStateService, META_GITHUB_DATA_STATE, META_GITHUB_STATE, M
 import { getChatChangesSummaryMetadataKey, META_CHANGES_SUMMARY } from '../../common/agentHostChangesetService.js';
 import { GitRefType, META_DIFF_BASE_BRANCH, type Branch, type IAgentHostGitService } from '../../common/agentHostGitService.js';
 import { SessionConfigKey } from '../../common/sessionConfigKeys.js';
-import { readSessionSandboxPolicy } from '../../common/meta/agentSandboxPolicyMeta.js';
 import { readChatUsage } from '../../common/meta/agentUsageMeta.js';
 import { getSessionSandboxConfig } from '../../node/sessionSandbox.js';
 import { injectSideChatContext, readSideChatSourceContext } from '../../node/chatContributions/sideChat/sideChatContext.js';
-import { buildSandboxConfigForSdk } from '../../node/copilot/sandboxConfigForSdk.js';
 import { AgentMergeConfigKey, readAgentMergeSessionState } from '../../common/agentMerge.js';
 import { SessionDatabase, sessionDatabaseMigrations } from '../../node/sessionDatabase.js';
 import { ActionType, ActionEnvelope, isChatAction, NotificationType, type ChatAction, type ChatConfigChangedAction, type INotification, type SessionAction, type SessionSummaryChanges } from '../../common/state/sessionActions.js';
@@ -118,12 +113,9 @@ import { AgentHostMacAccessibilityTrustService } from '../../node/agentHostMacAc
 import { MockAgent, ScriptedMockAgent } from './mockAgent.js';
 import { AgentHostAuthenticationScope } from '../../node/agentHostAuthenticationScope.js';
 import { IAgentHostAuthenticationController, SESSION_CREDENTIAL_PRINCIPAL_KEY } from '../../node/agentHostAuthenticationService.js';
-import { CopilotEntraAuthentication } from '../../node/copilot/copilotEntraAuthentication.js';
-import { copilotEntraClientId, copilotEntraDiscoveryResource } from '../../common/copilotEntraAuthentication.js';
 import type { IAgentHostClientConnectionService } from '../../node/agentHostClientConnectionService.js';
 import { readChatInputState } from '../../common/meta/agentHostChatInputState.js';
-import { buildSubagentTurnsFromHistory, buildTurnsFromHistory, mapSessionEventsToHistoryRecords, type IHistoryRecord } from './historyRecordFixtures.js';
-import { type ISessionEvent } from './copilotTestEvents.js';
+import { buildSubagentTurnsFromHistory, buildTurnsFromHistory, type IHistoryRecord } from './historyRecordFixtures.js';
 import { createNoopGitService, createNullSessionDataService, createSessionDataService, TestSessionDatabase } from '../common/sessionTestHelpers.js';
 import { mintedTestChatOwner, isMintedTestDefaultChat } from '../common/mintedChatUri.js';
 import { TestAgentHostCatalogDatabase, seedSessionAdditionalWorktrees, createTestSessionStateStore, disposeTestSessionStateDatabases } from './chatMetadataTestHelpers.js';
@@ -132,7 +124,7 @@ import { buildGitBlobUri } from '../../node/gitDiffContent.js';
 import { getWorkingDirectoryKey, getWorkingDirectoryScopeId } from '../../common/agentHostWorkingDirectories.js';
 import { withSessionRepositories } from '../../common/meta/agentSessionRepositoriesMeta.js';
 import { AGENT_MERGE_CHANGESET_ID, buildBranchChangesetUri, buildCompareTurnsChangesetUri, buildSessionChangesetUri, buildTurnChangesetUri, buildUncommittedChangesetUri, buildFolderChangesetOwnerUri } from '../../common/changesetUri.js';
-import { type ICopilotApiService, type ICopilotApiServiceRequestOptions, type ICopilotUtilityChatCompletionRequest } from '../../node/shared/copilotApiService.js';
+import { type IAgentHostUtilityChatCompletionRequest } from '../../node/agentHostUtilityModelService.js';
 import { getWorktreesRoot, type IWorktreeMetadata, SessionWorkingDirectoryMissingError, WorktreeIsolation, WORKTREE_META_PATH, WORKTREE_META_REPOSITORY_ROOT } from '../../node/shared/worktreeIsolation.js';
 import { OLDER_BUILD_WORKTREE_WITHHELD_KEY } from '../../node/agentHostSessionStateMirror.js';
 import { parseSessionWorktreeFolders, WORKTREE_FOLDERS_KEY } from '../../node/shared/sessionWorktreeFolders.js';
@@ -147,7 +139,7 @@ import { buildMcpChannel } from '../../node/shared/mcpCustomizationController.js
 import { readEphemeralSessionMeta, withEphemeralSessionMeta } from '../../common/meta/agentEphemeralSessionMeta.js';
 import { readChatSurfaceMeta, withChatSurfaceMeta } from '../../common/meta/agentChatSurfaceMeta.js';
 import type { IPendingWorktreeRemoval, IWorktreeRemovalRequest } from '../../node/agentHostWorktreeRemovalDatabase.js';
-import { createTestAgentHostWorktreeIsolation, createTestAgentService, getTestAgentHostDatabase, getTestGitStateService, getTestWorktreeCleanupService, getTestAgentHostProviderService, getTestAgentHostWorktreeIsolation, getTestAgentServiceComposition, getTestAgentStateManager, getTestChatPersistenceService, getTestSessionStateStore, registerTestAgentProvider, setTestAgentHostWorktreeIsolation, whenArchivedChatWorkspaceUpdatesSettled } from './agentServiceTestUtils.js';
+import { type ITestUtilityCompletionRecorder, type ITestUtilityRequestOptions, createTestAgentHostWorktreeIsolation, createTestAgentService, getTestAgentHostDatabase, getTestGitStateService, getTestWorktreeCleanupService, getTestAgentHostProviderService, getTestAgentHostWorktreeIsolation, getTestAgentServiceComposition, getTestAgentStateManager, getTestChatPersistenceService, getTestSessionStateStore, registerTestAgentProvider, setTestAgentHostWorktreeIsolation, whenArchivedChatWorkspaceUpdatesSettled } from './agentServiceTestUtils.js';
 import { parseSessionArtifacts, readSessionArtifacts, SESSION_META_ARTIFACTS_KEY, SessionArtifactType, withSessionArtifacts } from '../../common/sessionArtifacts.js';
 import { creationTimeChatStorageResource } from '../../node/agentHostStateManager.js';
 import { deriveLegacyDefaultChat } from '../../common/agentHostLegacyDefaultChat.js';
@@ -425,34 +417,10 @@ async function createProvisionalChat(base: IAgentChats, chat: URI, context: URI 
 	return result ? { ...result, provisional: true } : result;
 }
 
-/**
- * Loads a JSONL fixture of raw Copilot SDK events, runs them through
- * {@link mapSessionEventsToHistoryRecords}, and returns the result
- * suitable for setting on {@link MockAgent.sessionMessages}. Tests the
- * full pipeline: SDK events → IHistoryRecord → buildTurnsFromHistory →
- * Turn[].
- *
- * Fixture files live in `test-cases/` and are sanitized copies of real
- * `events.jsonl` files from `~/.copilot/session-state/`.
- */
-async function loadFixtureMessages(fixtureName: string, session: URI) {
-	// Resolve the fixture from the source tree (test-cases/ is not compiled to out/)
-	const thisFile = fileURLToPath(import.meta.url);
-	// Navigate from out/vs/... to src/vs/... by replacing the out/ prefix.
-	// Use a regex that handles both / and \ separators for Windows compat.
-	const srcFile = thisFile.replace(/[/\\]out[/\\]/, (m) => m.replace('out', 'src'));
-	const lastSep = Math.max(srcFile.lastIndexOf('/'), srcFile.lastIndexOf('\\'));
-	const fixtureDir = srcFile.substring(0, lastSep);
-	const sep = srcFile.includes('\\') ? '\\' : '/';
-	const raw = readFileSync(`${fixtureDir}${sep}test-cases${sep}${fixtureName}`, 'utf-8');
-	const events: ISessionEvent[] = raw.trim().split('\n').map(line => JSON.parse(line));
-	return mapSessionEventsToHistoryRecords(session, undefined, events);
-}
-
-class TestCopilotApiService implements ICopilotApiService {
+class TestCopilotApiService implements ITestUtilityCompletionRecorder {
 	declare readonly _serviceBrand: undefined;
 
-	readonly utilityCalls: { token: string; request: ICopilotUtilityChatCompletionRequest; options?: ICopilotApiServiceRequestOptions }[] = [];
+	readonly utilityCalls: { token: string; request: IAgentHostUtilityChatCompletionRequest; options?: ITestUtilityRequestOptions }[] = [];
 	private readonly _onDidRequestUtility = new Emitter<void>();
 	/** Fires after each recorded utility request. */
 	readonly onDidRequestUtility = this._onDidRequestUtility.event;
@@ -460,17 +428,7 @@ class TestCopilotApiService implements ICopilotApiService {
 	responsePromise: Promise<string> | undefined;
 	error: Error | undefined;
 
-	messages(_githubToken: string, _request: Anthropic.MessageCreateParamsStreaming, _options?: ICopilotApiServiceRequestOptions): AsyncGenerator<Anthropic.MessageStreamEvent>;
-	messages(_githubToken: string, _request: Anthropic.MessageCreateParamsNonStreaming, _options?: ICopilotApiServiceRequestOptions): Promise<Anthropic.Message>;
-	messages(): AsyncGenerator<Anthropic.MessageStreamEvent> | Promise<Anthropic.Message> {
-		throw new Error('not used');
-	}
-	async countTokens(): Promise<Anthropic.MessageTokensCount> { throw new Error('not used'); }
-	async models(): Promise<CCAModel[]> { return []; }
-	async responses(): Promise<Response> { throw new Error('not used'); }
-	async resolveRestrictedTelemetryContext() { return { restrictedTelemetryEnabled: false, trackingId: undefined, telemetryEndpoint: undefined }; }
-	async resolveApiEndpoint() { return undefined; }
-	async utilityChatCompletion(githubToken: string, request: ICopilotUtilityChatCompletionRequest, options?: ICopilotApiServiceRequestOptions): Promise<string> {
+	async utilityChatCompletion(githubToken: string, request: IAgentHostUtilityChatCompletionRequest, options?: ITestUtilityRequestOptions): Promise<string> {
 		this.utilityCalls.push({ token: githubToken, request, options });
 		this._onDidRequestUtility.fire();
 		if (this.error) {
@@ -1318,7 +1276,7 @@ suite('AgentService (node dispatcher)', () => {
 			class ScopedAgent extends MockAgent {
 				readonly supportsScopedCredentials = true;
 				override getProtectedResources() {
-					return [{ ...GITHUB_COPILOT_PROTECTED_RESOURCE, required: false }, { resource: copilotEntraDiscoveryResource, required: false }, { resource: 'https://required.example/api', required: true }];
+					return [{ ...GITHUB_COPILOT_PROTECTED_RESOURCE, required: false }, { resource: 'https://graph.microsoft.com', required: false }, { resource: 'https://required.example/api', required: true }];
 				}
 			}
 			const provider = disposables.add(new ScopedAgent('copilot'));
@@ -1746,69 +1704,6 @@ suite('AgentService (node dispatcher)', () => {
 			});
 		});
 
-		for (const withMicrosoft of [false, true]) {
-			test(`GitHub scoped creation and cold continuation honor optional alternatives (microsoft=${withMicrosoft})`, async () => {
-				const history: (string | undefined)[] = [];
-				const sends: (string | undefined)[] = [];
-				const reached = new DeferredPromise<void>();
-				class ScopedAgent extends MockAgent {
-					readonly supportsScopedCredentials = true;
-					override getProtectedResources(reader?: IReader) {
-						return [...super.getProtectedResources().map(resource => ({ ...resource, required: false })), ...microsoft.getProtectedResources(reader)];
-					}
-					validateAuthentication(params: AuthenticateParams) {
-						microsoft.validateAuthentication(params);
-					}
-					handleAuthenticationToken(params: AuthenticateParams) {
-						return microsoft.authenticate(params);
-					}
-					override readonly chats: IAgentChats = withChatOverrides(getChatSurface(this), base => ({
-						getMessages: async (chat, context) => {
-							history.push(resolveAgentChatContext(context, chat).credentials?.getCredential({ resource: GITHUB_COPILOT_PROTECTED_RESOURCE.resource })?.token);
-							return base.getMessages(chat, context);
-						},
-						sendMessage: async (...args) => {
-							assert.ok(args[7]);
-							sends.push(resolveAgentChatContext(args[7], args[0]).credentials?.getCredential({ resource: GITHUB_COPILOT_PROTECTED_RESOURCE.resource })?.token);
-							reached.complete();
-							return base.sendMessage(...args);
-						},
-					}));
-				}
-				const data = createPerSessionDataService();
-				const scopedService = disposables.add(createTestAgentService(
-					new NullLogService(), fileService, data.service, { _serviceBrand: undefined } as IProductService, createNoopGitService(),
-					undefined, NullTelemetryService, undefined, undefined, async () => Response.json({ id: 1, type: 'User' }),
-				));
-				const microsoft = disposables.add(new CopilotEntraAuthentication(getTestAgentServiceComposition(scopedService).authenticationService));
-				const provider = disposables.add(new ScopedAgent('copilot'));
-				registerTestAgentProvider(scopedService, provider);
-				const request = { kind: 'identity', clientId: copilotEntraClientId, reason: 'signIn' } as const;
-				const cancellation = { isCancellationRequested: false, onCancellationRequested: Event.None };
-				await microsoft.options.tokenProvider?.(request, cancellation);
-				if (withMicrosoft) {
-					await scopedService.authenticate({
-						resource: copilotEntraDiscoveryResource, scopes: ['User.Read'], token: 'microsoft-identity',
-						accountId: 'microsoft', idToken: `e30.${encodeBase64(VSBuffer.fromString('{"tid":"tenant"}'))}.signature`,
-					});
-				}
-				const previous = source();
-				await scopedService.authenticate({ resource: GITHUB_COPILOT_PROTECTED_RESOURCE.resource, token: 'remote-before-restart' }, previous);
-				const session = await scopedService.createSession({ legacyChatUris: false, provider: 'copilot', credentials: previous });
-				const chat = hostDefaultChat(scopedService, session);
-				getStateManager(scopedService).removeSession(session.toString());
-				previous.dispose();
-				await scopedService.authenticate({ resource: GITHUB_COPILOT_PROTECTED_RESOURCE.resource, token: 'desktop-for-local' });
-				await scopedService.dispatchAction(chat, chatTurnStarted('local-cold', 'Continue locally'), 'local-client', 1);
-				await reached.p;
-				assert.deepStrictEqual({
-					history, sends, microsoftIdentity: await microsoft.options.tokenProvider?.(request, cancellation),
-				}, {
-					history: ['desktop-for-local'], sends: ['desktop-for-local'],
-					microsoftIdentity: withMicrosoft ? { kind: 'identity', accountId: 'microsoft', tenantId: 'tenant' } : { kind: 'unavailable' },
-				});
-			});
-		}
 
 		test('Agent Merge enablement retains its admitted sponsor when the connection closes during principal persistence', async () => {
 			class ScopedAgent extends MockAgent {
@@ -6590,7 +6485,7 @@ suite('AgentService (node dispatcher)', () => {
 			}
 		}
 
-		function createDeferredTitleTestAgentService(sessionDataService: ISessionDataService, copilotApiService?: ICopilotApiService): AgentService {
+		function createDeferredTitleTestAgentService(sessionDataService: ISessionDataService, copilotApiService?: ITestUtilityCompletionRecorder): AgentService {
 			return createTestAgentService(
 				new NullLogService(),
 				fileService,
@@ -15986,7 +15881,7 @@ suite('AgentService (node dispatcher)', () => {
 			}
 		}
 
-		function createExternalSessionService(sessionDataService = createPerSessionDataService().service, orchestratorDatabase?: IAgentHostDatabase, copilotApiService?: ICopilotApiService, storageResource?: URI): AgentService {
+		function createExternalSessionService(sessionDataService = createPerSessionDataService().service, orchestratorDatabase?: IAgentHostDatabase, copilotApiService?: ITestUtilityCompletionRecorder, storageResource?: URI): AgentService {
 			return disposables.add(createTestAgentService(
 				new NullLogService(),
 				fileService,
@@ -30046,49 +29941,6 @@ suite('AgentService (node dispatcher)', () => {
 			assert.ok(mdParts.some(p => p.content.includes('3 issues')), 'Should have the final markdown response');
 		});
 
-		test('inner assistant messages from subagent do not create extra turns (fixture)', async () => {
-			registerTestAgentProvider(service, copilotAgent);
-			const { session } = await createAgentSession(copilotAgent);
-			const sessions = await copilotAgent.listSessions();
-			const sessionResource = sessions[0].session;
-
-			// Load real SDK events from fixture (sanitized from ~/.copilot/session-state/)
-			copilotAgent.sessionMessages = await loadFixtureMessages('subagent-session.jsonl', session);
-
-			await service.restoreSession(sessionResource);
-
-			const state = getStateManager(service).getSessionState(sessionResource.toString());
-			assert.ok(state);
-			assert.strictEqual(state!.turns.length, 1, `Expected 1 turn but got ${state!.turns.length}: ${state!.turns.map(t => `"${t.message.text.substring(0, 40)}"`).join(', ')}`);
-			assert.strictEqual(state!.turns[0].message.text, 'Run a sync subagent to do some searches, just testing subagent rendering');
-			assert.strictEqual(state!.turns[0].state, TurnState.Complete);
-
-			// Should have the parent subagent tool call with subagent content
-			const toolCallParts = state!.turns[0].responseParts.filter((p): p is ToolCallResponsePart => p.kind === ResponsePartKind.ToolCall);
-			const parentTc = toolCallParts.find(p => p.toolCall.toolName === 'task');
-			assert.ok(parentTc, 'Should have a task tool call');
-			assert.strictEqual(parentTc!.toolCall._meta?.toolKind, 'subagent');
-
-			// Inner tool calls should NOT be in the parent turn — they belong
-			// to the child subagent session.
-			const parentToolCallId = parentTc!.toolCall.toolCallId;
-			const nonParentTools = toolCallParts.filter(p => p.toolCall.toolCallId !== parentToolCallId);
-			assert.strictEqual(nonParentTools.length, 0, `Parent turn should only contain the task tool call, but found ${nonParentTools.length} extra tool calls`);
-
-			// Subscribe to the child subagent session and verify inner tools
-			const childSessionUri = buildSubagentSessionUri(sessionResource.toString(), parentToolCallId);
-			const snapshot = await service.subscribe(URI.parse(childSessionUri), 'client-test');
-			assert.ok(snapshot?.state, 'Child session snapshot should exist');
-			const childState = getStateManager(service).getSessionState(childSessionUri);
-			assert.ok(childState, 'Child session state should exist');
-			assert.strictEqual(childState!.turns.length, 1, 'Child session should have 1 turn');
-			const childToolParts = childState!.turns[0].responseParts.filter((p): p is ToolCallResponsePart => p.kind === ResponsePartKind.ToolCall);
-			assert.ok(childToolParts.length > 0, `Child session should have inner tool calls but got ${childToolParts.length}`);
-
-			// Should have the final markdown
-			const mdParts = state!.turns[0].responseParts.filter((p): p is MarkdownResponsePart => p.kind === ResponsePartKind.Markdown);
-			assert.ok(mdParts.length > 0, 'Should have markdown content');
-		});
 
 		test('registers subagent summaries without loading child transcripts until subscription', async () => {
 			class LazySubagentMockAgent extends MockAgent {
@@ -31936,60 +31788,6 @@ suite('AgentService (node dispatcher)', () => {
 			});
 		});
 
-		test('inner assistant messages from subagent route via envelope agentId (fixture)', async () => {
-			// Regression for the SDK migration away from the deprecated
-			// `data.parentToolCallId` to the envelope-level `agentId`. Newer
-			// session logs only tag subagent events with `agentId`, so the
-			// reopen/replay path must resolve those back to the parent tool
-			// call id — otherwise the subagent's assistant messages leak into
-			// the main session as extra turns.
-			registerTestAgentProvider(service, copilotAgent);
-			const { session } = await createAgentSession(copilotAgent);
-			const sessions = await copilotAgent.listSessions();
-			const sessionResource = sessions[0].session;
-
-			copilotAgent.sessionMessages = await loadFixtureMessages('subagent-session-agentid.jsonl', session);
-
-			await service.restoreSession(sessionResource);
-
-			const state = getStateManager(service).getSessionState(sessionResource.toString());
-			assert.ok(state);
-			assert.strictEqual(state!.turns.length, 1, `Expected 1 turn but got ${state!.turns.length}: ${state!.turns.map(t => `"${t.message.text.substring(0, 40)}"`).join(', ')}`);
-			assert.strictEqual(state!.turns[0].message.text, 'Run a sync subagent to do some searches, just testing subagent rendering');
-			assert.strictEqual(state!.turns[0].state, TurnState.Complete);
-
-			// Should have the parent subagent tool call with subagent content.
-			const toolCallParts = state!.turns[0].responseParts.filter((p): p is ToolCallResponsePart => p.kind === ResponsePartKind.ToolCall);
-			const parentTc = toolCallParts.find(p => p.toolCall.toolName === 'task');
-			assert.ok(parentTc, 'Should have a task tool call');
-			assert.strictEqual(parentTc!.toolCall._meta?.toolKind, 'subagent');
-
-			// Inner tool calls should NOT be in the parent turn — they belong
-			// to the child subagent session.
-			const parentToolCallId = parentTc!.toolCall.toolCallId;
-			const nonParentTools = toolCallParts.filter(p => p.toolCall.toolCallId !== parentToolCallId);
-			assert.strictEqual(nonParentTools.length, 0, `Parent turn should only contain the task tool call, but found ${nonParentTools.length} extra tool calls`);
-
-			// The subagent's inner assistant message must not surface in the
-			// parent transcript.
-			const mdParts = state!.turns[0].responseParts.filter((p): p is MarkdownResponsePart => p.kind === ResponsePartKind.Markdown);
-			assert.ok(
-				mdParts.every(p => !p.content.startsWith('Perfect! I now have enough information')),
-				'Subagent inner assistant message should not leak into the parent turn',
-			);
-			assert.ok(mdParts.length > 0, 'Should have markdown content');
-
-			// Subscribe to the child subagent session and verify inner tools
-			// and the subagent's assistant message landed there.
-			const childSessionUri = buildSubagentSessionUri(sessionResource.toString(), parentToolCallId);
-			const snapshot = await service.subscribe(URI.parse(childSessionUri), 'client-test');
-			assert.ok(snapshot?.state, 'Child session snapshot should exist');
-			const childState = getStateManager(service).getSessionState(childSessionUri);
-			assert.ok(childState, 'Child session state should exist');
-			assert.strictEqual(childState!.turns.length, 1, 'Child session should have 1 turn');
-			const childToolParts = childState!.turns[0].responseParts.filter((p): p is ToolCallResponsePart => p.kind === ResponsePartKind.ToolCall);
-			assert.ok(childToolParts.length > 0, `Child session should have inner tool calls but got ${childToolParts.length}`);
-		});
 
 		test('coalesces concurrent restores for the same subagent session', async () => {
 			class BlockingSubagentAgent extends MockAgent {
@@ -46828,45 +46626,6 @@ suite('AgentService (node dispatcher)', () => {
 			});
 		});
 
-		test('restoreSession replaces persisted off with applied on when current managed policy requires sandboxing', async () => {
-			const sessionDb = disposables.add(await SessionDatabase.open(':memory:'));
-			const sessionDataService = createSessionDataService(sessionDb);
-			const localAgent = new MockAgent('copilot');
-			disposables.add(toDisposable(() => localAgent.dispose()));
-			const localService = disposables.add(createTestAgentService(new NullLogService(), fileService, sessionDataService, { _serviceBrand: undefined } as IProductService, createNoopGitService()));
-			registerTestAgentProvider(localService, localAgent);
-			const configuration = getConfigurationService(localService);
-			configuration.updateRootConfig({ sandbox: { enabled: 'off' } });
-			const { session } = await createAgentSession(localAgent);
-			await sessionDb.setMetadata('configValues', JSON.stringify({ autoApprove: 'autoApprove', sandboxEnabled: 'off' }));
-			configuration.setSessionSandboxPolicy(session.toString(), { enabled: true, allowBypass: false });
-			const applied: boolean[] = [];
-			disposables.add(configuration.onDidSessionConfigChange(event => {
-				if (event.session === session.toString()) {
-					const target = { session: event.session, chat: buildDefaultChatUri(event.session) };
-					const enabled = buildSandboxConfigForSdk(process.platform, getSessionSandboxConfig(configuration, target))?.enabled ?? false;
-					applied.push(enabled);
-					configuration.setChatSandboxEnabled(target, enabled);
-				}
-			}));
-
-			await localService.restoreSession(session);
-			await timeout(50);
-			const state = getStateManager(localService).getSessionState(session.toString());
-			assert.deepStrictEqual({
-				applied,
-				config: state?.config?.values,
-				policy: readSessionSandboxPolicy(state),
-				confirmed: configuration.getSessionSandboxEnabled(session.toString()),
-				persisted: JSON.parse((await sessionDb.getMetadata('configValues'))!),
-			}, {
-				applied: [true],
-				config: { autoApprove: 'autoApprove', sandboxEnabled: 'on' },
-				policy: { enabled: true, allowBypass: false },
-				confirmed: true,
-				persisted: { autoApprove: 'autoApprove', sandboxEnabled: 'on' },
-			});
-		});
 
 		test('createSession persists initial config values to the session DB', async () => {
 			const sessionDb = disposables.add(await SessionDatabase.open(':memory:'));

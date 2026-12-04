@@ -9,12 +9,11 @@ import { CancellationError, isCancellationError } from '../../../../../../base/c
 import { Event } from '../../../../../../base/common/event.js';
 import { Disposable, DisposableMap, DisposableStore, IDisposable, MutableDisposable, toDisposable } from '../../../../../../base/common/lifecycle.js';
 import { equals } from '../../../../../../base/common/objects.js';
-import { autorun, constObservable, IObservable, observableFromEvent, runOnChange } from '../../../../../../base/common/observable.js';
+import { autorun, IObservable, observableFromEvent, runOnChange } from '../../../../../../base/common/observable.js';
 import { mark } from '../../../../../../base/common/performance.js';
 import { ThemeIcon } from '../../../../../../base/common/themables.js';
 import { localize } from '../../../../../../nls.js';
-import { isWeb } from '../../../../../../base/common/platform.js';
-import { affectsAgentHostProviderPreference, COPILOT_CLI_AGENT_PROVIDER_ID, getPolicyUnavailableLocalAgentHostProviders, IAgentHostService, protectedResourcesRequireGitHubCopilotSignIn, shouldSurfaceLocalAgentHostProvider, type AgentProvider } from '../../../../../../platform/agentHost/common/agentService.js';
+import { affectsAgentHostProviderPreference, getPolicyUnavailableLocalAgentHostProviders, IAgentHostService, protectedResourcesRequireGitHubCopilotSignIn, shouldSurfaceLocalAgentHostProvider, type AgentProvider } from '../../../../../../platform/agentHost/common/agentService.js';
 import { IAgentHostEnablementService } from '../../../../../../platform/agentHost/common/agentHostEnablementService.js';
 import { AGENT_HOST_SCHEME, agentHostAuthority, createAgentHostResourceUriMapper, LOCAL_AGENT_HOST_AUTHORITY, registerLocalAgentHostWindowScheme } from '../../../../../../platform/agentHost/common/agentHostUri.js';
 import { type ProtectedResourceMetadata } from '../../../../../../platform/agentHost/common/state/protocol/state.js';
@@ -35,29 +34,22 @@ import { IAgentHostFileSystemService } from '../../../../../services/agentHost/c
 import { AuthenticationSession, IAuthenticationService } from '../../../../../services/authentication/common/authentication.js';
 import { IWorkbenchEnvironmentService } from '../../../../../services/environment/common/environmentService.js';
 import { ChatSessionsExtensions, IAsyncChatSessionActivationRegistry, IChatSessionsService, isLocalAgentHostTarget } from '../../../common/chatSessionsService.js';
-import { ChatAgentLocation } from '../../../common/constants.js';
 import { ICustomizationHarnessService } from '../../../common/customizationHarnessService.js';
 import { ILanguageModelsService } from '../../../common/languageModels.js';
 import { languageModelSourcePresentationRegistry } from '../../../common/languageModelSourcePresentation.js';
-import { PromptsType, Target } from '../../../common/promptSyntax/promptTypes.js';
+import { Target } from '../../../common/promptSyntax/promptTypes.js';
 import { AgentCustomizationItemProvider } from './agentCustomizationItemProvider.js';
 import { agentHostProviderHasBuiltInGitHubMcpServer, COPILOT_CHAT_GITHUB_MCP_COLLECTION_ID } from './agentHostMcpServerSupport.js';
-import { createCustomizationMcpServerCompatibilityScope } from './agentHostMcpServerSupportScope.js';
-import { AgentHostMcpServerMigrationProvider } from './agentHostMcpServerMigrationProvider.js';
-import { AgentHostCustomizationMarketplaceInstallProvider } from './agentHostCustomizationMarketplaceInstallProvider.js';
-import { isComputerUseSetupPlatform } from './computerUseSetup.js';
 import { AgentHostDownloadProgress } from './agentHostDownloadProgress.js';
 import { autoAuthenticateMcpServer, authenticateAgentProtectedResourcesWithToken, authenticateProtectedResources, authenticateProtectedResourcesWithToken, AgentHostAuthenticationRecovery, AgentHostAuthTokenCache, resolveAuthenticationInteractively, revokeAuthenticationForRemovedSessions } from './agentHostAuth.js';
-import { AgentHostLanguageModelProvider, agentHostProviderSupportsAutoModel } from './agentHostLanguageModelProvider.js';
+import { AgentHostLanguageModelProvider } from './agentHostLanguageModelProvider.js';
 import { AgentHostSessionHandler } from './agentHostSessionHandler.js';
 import { AgentHostPromptCacheNotification } from './agentHostPromptCacheNotification.js';
 import { IAgentHostActiveClientService } from './agentHostActiveClientService.js';
-import { IAgentHostCustomizationService } from './agentHostCustomizationService.js';
 import { IAgentHostProtectedResourcesService } from './agentHostProtectedResourcesService.js';
 import { AICustomizationManagementSection } from '../../../common/aiCustomizationWorkspaceService.js';
 import { readAgentModelCatalogStatus } from '../../../../../../platform/agentHost/common/agentModelCatalogStatus.js';
-import { observableConfigValue, observableContextKey } from '../../../../../../platform/observable/common/platformObservableUtils.js';
-import { BrowserRemoteProxyEnabledSettingId } from '../../../../browserView/common/browserView.js';
+import { observableContextKey } from '../../../../../../platform/observable/common/platformObservableUtils.js';
 import { IChatViewSessionsListService } from '../../../common/chatViewSessionsListService.js';
 
 const LOCAL_AGENT_HOST_SESSION_TYPE_PREFIX = 'agent-host-';
@@ -165,7 +157,6 @@ export class AgentHostContribution extends Disposable implements IWorkbenchContr
 	private readonly _isLocalAgentHost: boolean;
 	private readonly _onDidChangeVirtualWorkspaceContent: Event<void> | undefined;
 	/** A remote window's canvases load through the remote, so they require remote browser proxying. */
-	private readonly _canvasPresentationAvailable: IObservable<boolean>;
 	private readonly _connectionAuthority: string;
 	private readonly _enableSmokeTestDriver: boolean;
 	private _initialized = false;
@@ -187,7 +178,6 @@ export class AgentHostContribution extends Disposable implements IWorkbenchContr
 		@ICustomizationHarnessService private readonly _customizationHarnessService: ICustomizationHarnessService,
 		@IWorkbenchEnvironmentService environmentService: IWorkbenchEnvironmentService,
 		@IAgentHostActiveClientService private readonly _activeClientService: IAgentHostActiveClientService,
-		@IAgentHostCustomizationService private readonly _agentHostCustomizationService: IAgentHostCustomizationService,
 		@IAgentHostProtectedResourcesService private readonly _protectedResourcesService: IAgentHostProtectedResourcesService,
 		@IAgentHostEnablementService private readonly _agentHostEnablementService: IAgentHostEnablementService,
 		@IWorkspaceContextService private readonly _workspaceContextService: IWorkspaceContextService,
@@ -199,7 +189,6 @@ export class AgentHostContribution extends Disposable implements IWorkbenchContr
 		this._isSessionsWindow = environmentService.isSessionsWindow;
 		this._surfacesAllAgents = chatViewSessionsListService.surfacesAllLocalAgentHostAgents;
 		this._isLocalAgentHost = !environmentService.remoteAuthority;
-		this._canvasPresentationAvailable = this._isLocalAgentHost ? constObservable(true) : observableConfigValue(BrowserRemoteProxyEnabledSettingId, false, this._configurationService);
 		this._connectionAuthority = environmentService.remoteAuthority ? agentHostAuthority(`vscode-remote://${environmentService.remoteAuthority}`) : LOCAL_AGENT_HOST_AUTHORITY;
 		this._enableSmokeTestDriver = !!environmentService.enableSmokeTestDriver;
 
@@ -366,7 +355,7 @@ export class AgentHostContribution extends Disposable implements IWorkbenchContr
 		const agentId = sessionType;
 		const vendor = sessionType;
 		const ahService = this._agentHostService;
-		const onDidChangeAvailability = agent.provider === COPILOT_CLI_AGENT_PROVIDER_ID ? undefined : this._onDidChangeVirtualWorkspaceContent;
+		const onDidChangeAvailability = this._onDidChangeVirtualWorkspaceContent;
 
 		// Chat session contribution.
 		store.add(this._chatSessionsService.registerChatSessionContribution({
@@ -376,11 +365,9 @@ export class AgentHostContribution extends Disposable implements IWorkbenchContr
 			description: agent.description,
 			when: onDidChangeAvailability ? WorkspaceHasVirtualContentContext.negate().serialize() : undefined,
 			onDidChangeAvailability,
-			locations: agent.provider === 'copilotcli' ? [ChatAgentLocation.Chat, ChatAgentLocation.Terminal, ChatAgentLocation.EditorInline] : undefined,
 			customAgentTarget: this._isSessionsWindow ? undefined : Target.GitHubCopilot,
 			canDelegate: true,
 			requiresCustomModels: true,
-			supportsAutoModel: agentHostProviderSupportsAutoModel(agent.provider),
 			// Derived live from the agent's currently-advertised protected resources
 			// (via the protected-resources service): an agent that marks the GitHub
 			// Copilot resource `required: false` (Claude in native mode, Codex on
@@ -415,60 +402,17 @@ export class AgentHostContribution extends Disposable implements IWorkbenchContr
 		const itemProvider = store.add(this._instantiationService.createInstance(AgentCustomizationItemProvider, { clientId: ahService.clientId, resourceUris: this._isLocalAgentHost ? createAgentHostResourceUriMapper(LOCAL_AGENT_HOST_AUTHORITY) : ahService.resourceUris }, undefined,
 			syncedUri => this._activeClientService.getOrigin(syncedUri)));
 		itemProvider.setDraftCustomAgents(ambientScope.customAgents);
-		// Only the Copilot runtime runs the hooks declared in custom agent files.
-		itemProvider.setListsCustomAgentHooks(agent.provider === 'copilotcli');
-		// Only the local agent host shares the client's file system, and only Copilot reads hooks from the same kind of files.
-		if (this._isLocalAgentHost && agent.provider === 'copilotcli') {
-			itemProvider.listHooksNotRunning(() => this._workspaceContextService.getWorkspace().folders.map(folder => folder.uri));
-		}
 		itemProvider.setDraftCustomizations(ambientScope.customizations);
-		const marketplaceInstallProvider = agent.provider === 'copilotcli'
-			? store.add(this._instantiationService.createInstance(
-				AgentHostCustomizationMarketplaceInstallProvider,
-				agent.provider,
-				() => this._resolveMarketplaceAuthenticationInteractively(this._protectedResourcesService.getProtectedResources(agent.provider) ?? []),
-			))
-			: undefined;
-		const marketplaceManagementProvider = marketplaceInstallProvider
-			&& this._agentHostService.listPluginMarketplaces
-			&& this._agentHostService.addPluginMarketplace
-			&& this._agentHostService.browsePluginMarketplace
-			&& this._agentHostService.removePluginMarketplace
-			&& this._agentHostService.refreshPluginMarketplaces
-			? marketplaceInstallProvider
-			: undefined;
 		store.add(this._customizationHarnessService.registerExternalHarness({
 			id: sessionType,
 			label: agent.displayName,
 			icon: ThemeIcon.fromId(Codicon.server.id),
-			customAgentTarget: agent.provider === 'copilotcli' ? Target.GitHubCopilot : undefined,
 			modelCatalogueStatus,
-			// The Tools section is surfaced for the Copilot CLI agent host only.
-			hiddenSections: agent.provider === 'copilotcli' ? [AICustomizationManagementSection.Prompts] : [AICustomizationManagementSection.Tools, AICustomizationManagementSection.Prompts],
+			hiddenSections: [AICustomizationManagementSection.Tools, AICustomizationManagementSection.Prompts],
 			hideGenerateButton: true,
-			showGenerateButtonFor: agent.provider === 'copilotcli' ? [PromptsType.hook] : undefined,
 			syncProvider,
 			itemProvider,
 			hiddenMcpServerCollectionIds: agentHostProviderHasBuiltInGitHubMcpServer(agent.provider) ? [COPILOT_CHAT_GITHUB_MCP_COLLECTION_ID] : undefined,
-			mcpServerCompatibilityProvider: agent.provider === 'copilotcli' ? {
-				acquire: sessionResource => createCustomizationMcpServerCompatibilityScope(
-					this._agentHostCustomizationService.onDidChangeCustomizations,
-					() => this._agentHostCustomizationService.getClientWorkingDirectoryUris(sessionResource),
-					roots => this._activeClientService.acquireMcpServerSupportScope(sessionType, roots),
-				),
-			} : undefined,
-			mcpServerMigrationProvider: agent.provider === 'copilotcli'
-				? store.add(this._instantiationService.createInstance(AgentHostMcpServerMigrationProvider))
-				: undefined,
-			mcpConfigurationProvider: marketplaceInstallProvider && this._agentHostService.addMcpServerConfiguration
-				? marketplaceInstallProvider
-				: undefined,
-			pluginInstallProvider: marketplaceInstallProvider && this._agentHostService.installPlugin
-				? marketplaceInstallProvider
-				: undefined,
-			marketplaceInstallProvider,
-			marketplaceSearchProvider: marketplaceInstallProvider,
-			marketplaceManagementProvider,
 		}));
 
 		// Session handler
@@ -481,9 +425,6 @@ export class AgentHostContribution extends Disposable implements IWorkbenchContr
 			connection: this._agentHostService,
 			connectionAuthority: this._connectionAuthority,
 			mirrorsPermissionGrants: this._isLocalAgentHost,
-			supportsCanvasPresentation: !isWeb && agent.provider === 'copilotcli' ? this._canvasPresentationAvailable : undefined,
-			supportsManagedPluginRetry: this._isLocalAgentHost && agent.provider === 'copilotcli' && !!this._agentHostService.retryManagedPlugins,
-			supportsComputerUseSetup: this._isLocalAgentHost && agent.provider === 'copilotcli' && isComputerUseSetupPlatform(),
 			onSessionMaterialized: resource => this._chatSessionsService.notifySessionMaterialized?.(resource),
 			resolveAuthentication: (resources) => this._resolveAuthenticationInteractively(resources),
 			promptCacheNotification: this._promptCacheNotification,
@@ -620,16 +561,6 @@ export class AgentHostContribution extends Disposable implements IWorkbenchContr
 	 */
 	private async _resolveAuthenticationInteractively(protectedResources: readonly ProtectedResourceMetadata[]): Promise<boolean> {
 		return this._resolveAuthenticationInteractivelyForSession(protectedResources);
-	}
-
-	private async _resolveMarketplaceAuthenticationInteractively(protectedResources: readonly ProtectedResourceMetadata[]): Promise<boolean> {
-		if (this._getScenarioAutomationToken() !== undefined) {
-			return this._resolveAuthenticationInteractivelyForSession(protectedResources);
-		}
-		const account = this._defaultAccountService.currentDefaultAccount
-			?? await this._defaultAccountService.getDefaultAccount()
-			?? await this._defaultAccountService.signIn();
-		return account ? this._resolveAuthenticationInteractivelyForSession(protectedResources, account.sessionId) : false;
 	}
 
 	private async _resolveAuthenticationInteractivelyForSession(protectedResources: readonly ProtectedResourceMetadata[], preferredSessionId?: string): Promise<boolean> {

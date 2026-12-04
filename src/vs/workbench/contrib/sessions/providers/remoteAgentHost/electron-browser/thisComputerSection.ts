@@ -22,7 +22,6 @@ import { ThemeIcon } from '../../../../../../base/common/themables.js';
 import { generateUuid } from '../../../../../../base/common/uuid.js';
 import { localize } from '../../../../../../nls.js';
 import { WorkbenchToolBar } from '../../../../../../platform/actions/browser/toolbar.js';
-import { GitHubEnvironmentsEnabledSettingId } from '../../../../../../platform/agentHost/common/missionControlEnvironment.js';
 import { ICommandService } from '../../../../../../platform/commands/common/commands.js';
 import { IContextMenuService } from '../../../../../../platform/contextview/browser/contextView.js';
 import { IHoverService } from '../../../../../../platform/hover/browser/hover.js';
@@ -31,22 +30,13 @@ import { Link } from '../../../../../../platform/opener/browser/link.js';
 import { showWindowLogActionId } from '../../../../../services/log/common/logConstants.js';
 import { RemoteTunnelCommandIds } from '../../../../remoteTunnel/electron-browser/remoteTunnel.contribution.js';
 import { defaultButtonStyles } from '../../../../../../platform/theme/browser/defaultStyles.js';
-import { devTunnelSharingClients, getOffDetail, gitHubEnvironmentSharingClients, gitHubEnvironmentSharingDiscovery, GitHubEnvironmentsAvailability, RemoteConnectionsMethod, RemoteConnectionsSharing, RemoteConnectionsState, validateSharingName } from '../../../../chat/electron-browser/remoteConnectionsSharing.js';
-import { IPreferencesService } from '../../../../../services/preferences/common/preferences.js';
+import { devTunnelSharingClients, getOffDetail, RemoteConnectionsMethod, RemoteConnectionsSharing, RemoteConnectionsState, validateSharingName } from '../../../../chat/electron-browser/remoteConnectionsSharing.js';
 import { TOGGLE_REMOTE_CONNECTIONS_COMMAND_ID } from '../../../common/sessionCommands.js';
 import { IRemotesSharingViewState } from '../browser/remotesEditorInput.js';
 
 type SharingMethod = Exclude<RemoteConnectionsMethod, 'off'>;
 
 const sharingChoices: Record<SharingMethod, { label: string; points: readonly string[]; detail?: string }> = {
-	githubEnvironment: {
-		label: localize('thisComputer.githubEnvironment', "GitHub Environment"),
-		points: [
-			gitHubEnvironmentSharingClients,
-			gitHubEnvironmentSharingDiscovery,
-		],
-		detail: localize('thisComputer.githubHistory', "GitHub stores session actions for history. Conversation content isn't end-to-end encrypted."),
-	},
 	devTunnel: {
 		label: localize('thisComputer.devTunnel', "Dev Tunnel"),
 		points: [
@@ -71,14 +61,11 @@ export class ThisComputerSection extends Disposable {
 	private readonly statusIcon: HTMLElement;
 	private readonly radio: Radio;
 	private readonly status: HTMLElement;
-	private readonly preview: HTMLElement;
-	private readonly policy: HTMLElement;
 	private readonly feedback: HTMLElement;
 	private readonly feedbackContainer: HTMLElement;
 	private readonly feedbackLog: HTMLElement;
 	private readonly applyButton: ButtonWithIcon;
 	private readonly cancelButton: Button;
-	private readonly policyText = localize('thisComputer.policyDisabled', "Sharing through GitHub Environments is disabled by your organization. Contact your administrator.");
 	private methods: readonly SharingMethod[] = [];
 	private itemsKey = '';
 	private selectedMethod: SharingMethod | undefined;
@@ -103,7 +90,6 @@ export class ThisComputerSection extends Disposable {
 		@IInstantiationService instantiationService: IInstantiationService,
 		@ICommandService commandService: ICommandService,
 		@IHoverService hoverService: IHoverService,
-		@IPreferencesService preferencesService: IPreferencesService,
 		@IContextMenuService contextMenuService: IContextMenuService,
 	) {
 		super();
@@ -135,7 +121,6 @@ export class ThisComputerSection extends Disposable {
 		dom.append(statusContainer, dom.$('span.remotes-this-computer-system', undefined, system));
 		this.statusIcon = dom.append(statusContainer, dom.$('span.remotes-sharing-status-icon', { 'aria-hidden': 'true' }));
 		this.status = dom.append(statusContainer, dom.$('span', { role: 'status' }));
-		this.preview = dom.append(statusContainer, dom.$('span.remotes-sharing-preview', undefined, localize('thisComputer.preview', "Preview")));
 		this._register(hoverService.setupDelayedHover(this.status, () => ({
 			content: this.sharing.activeMethod === 'off'
 				? localize('thisComputer.notSharedDetail', "Sharing is off. Agent sessions continue running on this computer.")
@@ -144,35 +129,14 @@ export class ThisComputerSection extends Disposable {
 					: localize('thisComputer.sharedDetail', "Other devices can access this computer's agent sessions, tools, and files. Keep VS Code running and this computer awake and online."),
 			style: HoverStyle.Pointer,
 		}), hoverLifecycleOptions));
-		this._register(hoverService.setupDelayedHover(this.preview, {
-			content: localize('thisComputer.previewDetail', "GitHub Environments is in preview, so features and availability may change"),
-			style: HoverStyle.Pointer,
-		}, hoverLifecycleOptions));
 		const controls = dom.append(heading, dom.$('.remotes-this-computer-share'));
 		this.shareButton = this._register(new Button(controls, { ...defaultButtonStyles, secondary: true, hoverDelegate }));
 		this.shareButton.label = localize('thisComputer.share', "Share This Computer");
 		this.shareButton.setTitle(localize('thisComputer.shareDetail', "Choose how other devices access this computer's agent sessions, tools, and files"));
-		const switchActions = (['githubEnvironment', 'devTunnel'] as const).map(method => this._register(new Action(
-			`remotes.share.${method}`, method === 'githubEnvironment'
-			? localize('thisComputer.shareViaGitHub', "Share via GitHub Environment (Preview)")
-			: localize('thisComputer.shareViaTunnel', "Share via Dev Tunnel"),
-			undefined, true, async () => {
-				if (!this.isBusy && !this.sharing.getState().isConnecting && this.sharing.activeMethod !== 'off' && this.sharing.activeMethod !== method
-					&& (method !== 'githubEnvironment' || this.sharing.gitHubEnvironmentsAvailability === 'enabled')) {
-					await this.apply(method);
-				}
-			},
-		)));
 		this.stopButton = this._register(new ButtonWithDropdown(controls, {
 			...defaultButtonStyles, secondary: true, hoverDelegate,
 			actions: {
-				getActions: () => switchActions.filter((action, index) => {
-					const method = index === 0 ? 'githubEnvironment' : 'devTunnel';
-					action.enabled = !this.isBusy && !this.sharing.getState().isConnecting
-						&& (method !== 'githubEnvironment' || this.sharing.gitHubEnvironmentsAvailability === 'enabled');
-					return method !== this.sharing.activeMethod
-						&& (method !== 'githubEnvironment' || this.sharing.gitHubEnvironmentsAvailability !== 'unavailable');
-				})
+				getActions: () => []
 			},
 			addPrimaryActionToDropdown: false,
 			contextMenuProvider: {
@@ -216,12 +180,6 @@ export class ThisComputerSection extends Disposable {
 				this.update();
 			}
 		}));
-		this.policy = dom.append(typeField, dom.$('p.remotes-sharing-policy', { id: generateUuid() }));
-		dom.append(this.policy, renderIcon(Codicon.briefcase)).setAttribute('aria-hidden', 'true');
-		dom.append(this.policy, dom.$('span', undefined, `${this.policyText} `));
-		this._register(instantiationService.createInstance(Link, this.policy, {
-			label: localize('thisComputer.viewSetting', "View Setting"), href: '#',
-		}, { opener: () => { void preferencesService.openSettings({ query: `@id:${GitHubEnvironmentsEnabledSettingId}` }); } }));
 		this.feedbackContainer = dom.append(this.domNode, dom.$('.remotes-sharing-feedback-container'));
 		this.feedback = dom.append(this.feedbackContainer, dom.$('p.remotes-sharing-feedback', { id: generateUuid(), role: 'status', 'aria-atomic': 'true' }));
 		this.feedbackLog = dom.append(this.feedbackContainer, dom.$('span'));
@@ -310,7 +268,7 @@ export class ThisComputerSection extends Disposable {
 		this.renaming = true;
 		this.update();
 		try {
-			await this.sharing.rename(this.showingOptions ? this.selectedMethod : undefined);
+			await this.sharing.rename();
 		} finally {
 			this.renaming = false;
 			if (!this._store.isDisposed) {
@@ -335,7 +293,7 @@ export class ThisComputerSection extends Disposable {
 			return;
 		}
 		this.applying = true;
-		this.failedMethod = method === 'off' ? this.sharing.usesGitHubEnvironment ? 'githubEnvironment' : 'devTunnel' : method;
+		this.failedMethod = 'devTunnel';
 		if (this.showingOptions) {
 			status(method === 'off'
 				? localize('thisComputer.stopping', "Stopping sharing...")
@@ -378,27 +336,19 @@ export class ThisComputerSection extends Disposable {
 		const state = this.sharing.getState();
 		const active = this.sharing.activeMethod;
 		const pending = this.sharing.pendingMethod;
-		const availability = this.sharing.gitHubEnvironmentsAvailability;
-		const methods: SharingMethod[] = [];
-		if (availability !== 'unavailable' || active === 'githubEnvironment' || this.selectedMethod === 'githubEnvironment') {
-			methods.push('githubEnvironment');
+		const methods: SharingMethod[] = ['devTunnel'];
+		if (!this.selectedMethod || !methods.includes(this.selectedMethod)) {
+			this.selectedMethod = methods[0];
 		}
-		methods.push('devTunnel');
-		if (!this.selectedMethod || !methods.includes(this.selectedMethod) || this.selectedMethod === 'githubEnvironment' && availability !== 'enabled') {
-			this.selectedMethod = methods.find(method => method !== 'githubEnvironment' || availability === 'enabled');
-		}
-		const itemsKey = `${methods.join(',')}:${availability}:${this.isBusy}:${active}`;
+		const itemsKey = `${methods.join(',')}:${this.isBusy}:${active}`;
 		if (itemsKey !== this.itemsKey) {
 			const hadFocus = this.radio.optionElements.some(element => dom.isActiveElement(element));
 			this.itemsKey = itemsKey;
 			this.methods = methods;
-			this.radio.setItems(methods.map(method => this.getItem(method, availability)));
+			this.radio.setItems(methods.map(method => this.getItem(method)));
 			for (const [index, element] of this.radio.optionElements.entries()) {
 				const choice = sharingChoices[methods[index]];
 				element.dataset.sharingMethod = methods[index];
-				if (methods[index] === 'githubEnvironment') {
-					dom.append(element, dom.$('span.remotes-sharing-preview', undefined, localize('thisComputer.preview', "Preview")));
-				}
 				const points = dom.append(element, dom.$('ul.remotes-sharing-choice-description'));
 				for (const point of choice.points) {
 					dom.append(points, dom.$('li', undefined, point));
@@ -414,12 +364,6 @@ export class ThisComputerSection extends Disposable {
 		if (this.selectedMethod) {
 			this.radio.setActiveItem(methods.indexOf(this.selectedMethod));
 		}
-		this.policy.hidden = availability !== 'policyDisabled';
-		if (this.policy.hidden) {
-			this.radio.domNode.removeAttribute('aria-describedby');
-		} else {
-			this.radio.domNode.setAttribute('aria-describedby', this.policy.id);
-		}
 		const name = this.sharingName;
 		this.name.textContent = name ?? '';
 		this.name.hidden = !name;
@@ -429,7 +373,6 @@ export class ThisComputerSection extends Disposable {
 		this.applyButton.element.parentElement!.hidden = !this.showingOptions;
 		this.domNode.classList.toggle('sharing-expanded', this.showingOptions);
 		this.domNode.classList.toggle('sharing-active', active !== 'off');
-		this.preview.hidden = active !== 'githubEnvironment';
 		this.stopButton.element.hidden = this.showingOptions || active === 'off';
 		this.shareButton.element.hidden = this.showingOptions || active !== 'off';
 		this.shareButton.enabled = !this.isBusy;
@@ -460,26 +403,24 @@ export class ThisComputerSection extends Disposable {
 			? localize('thisComputer.startDetail', "Share this computer using the selected connection type and sharing name")
 			: localize('thisComputer.switchDetail', "Stop sharing with the current method and start with the selected method"));
 		this.applyButton.enabled = !this.isBusy && !state.isConnecting && !!this.selectedMethod
-			&& this.sharing.isNameLoadedForMethod(this.selectedMethod) && !!name && !nameError
-			&& this.selectedMethod !== active
-			&& (this.selectedMethod !== 'githubEnvironment' || availability === 'enabled');
+			&& this.sharing.namesLoaded && !!name && !nameError
+			&& this.selectedMethod !== active;
 		this.cancelButton.enabled = !this.isBusy;
 		this.details.setAttribute('aria-busy', String(this.isBusy));
 	}
 
 	private get sharingName(): string | undefined {
-		return this.showingOptions && this.selectedMethod ? this.sharing.getNameForMethod(this.selectedMethod) : this.sharing.name;
+		return this.sharing.name;
 	}
 
-	private getItem(method: SharingMethod, availability: GitHubEnvironmentsAvailability): IRadioOptionItem {
+	private getItem(method: SharingMethod): IRadioOptionItem {
 		const choice = sharingChoices[method];
 		return {
 			text: choice.label,
-			ariaLabel: localize('thisComputer.methodLabel', "{0}. {1}", method === 'githubEnvironment'
-				? localize('thisComputer.previewMethod', "{0}, Preview", choice.label) : choice.label,
+			ariaLabel: localize('thisComputer.methodLabel', "{0}. {1}", choice.label,
 				[...choice.points, ...(choice.detail ? [choice.detail] : [])].join('. ')),
 			isActive: method === this.selectedMethod,
-			disabled: this.isBusy || method === 'githubEnvironment' && availability !== 'enabled',
+			disabled: this.isBusy,
 		};
 	}
 
@@ -494,7 +435,6 @@ export class ThisComputerSection extends Disposable {
 	getAccessibilityContent(): string {
 		const summary = [localize('thisComputer.title', "This computer"),
 		this.sharingName ?? '', this.status.textContent ?? '',
-		...(this.preview.hidden ? [] : [this.preview.textContent ?? '']),
 		...(this.feedbackContainer.hidden ? [] : [this.feedback.textContent ?? ''])];
 		return [...summary, ...(this.showingOptions ? [
 			localize('thisComputer.sharingInstruction', "Choose how to connect to this computer from another device."),
@@ -504,7 +444,6 @@ export class ThisComputerSection extends Disposable {
 					[...choice.points, ...(choice.detail ? [choice.detail] : [])].join('. '),
 					method === this.selectedMethod ? localize('thisComputer.selected', "Selected") : '');
 			}),
-			...(this.policy.hidden ? [] : [this.policyText]),
 		] : [])].join('\n');
 	}
 }

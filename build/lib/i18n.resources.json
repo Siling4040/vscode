@@ -765,10 +765,6 @@
 			"project": "vscode-sessions"
 		},
 		{
-			"name": "vs/sessions/contrib/providers/copilotChatSessions",
-			"project": "vscode-sessions"
-		},
-		{
 			"name": "vs/sessions/contrib/configuration",
 			"project": "vscode-sessions"
 		},

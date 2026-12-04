@@ -13,7 +13,6 @@ import { findAgentSessionMessage, getPendingSteeringMessages, readOwnedAgentSess
 import { toAgentMessageDelegationMeta, type IAgentMessageDelegationMeta, type IAgentMessageSessionDelegationMeta } from '../../common/meta/agentMessageDelegationMeta.js';
 import { localize } from '../../../../nls.js';
 import { AgentSession, type AgentProvider, type IAgentCreateSessionConfig, type IAgentModelInfo, type IAgentSessionChatMetadata, type IAgentSessionMetadata } from '../../common/agent.js';
-import { fromAgentHostChatHarness, toAgentHostChatHarness } from '../../common/agentHostChatProviders.js';
 import { SessionStatus } from '../../common/state/protocol/channels-session/state.js';
 import { ActionType } from '../../common/state/sessionActions.js';
 import type { IAgentServerToolDefinition } from '../../common/agentServerTools.js';
@@ -151,7 +150,7 @@ function withCreateSessionHarness(definition: IAgentServerToolDefinition, availa
 	const inputSchema = definition.inputSchema ?? { type: 'object' as const };
 	const harness = {
 		type: 'string',
-		description: `Optional harness (agent) for the new chat: one of ${available.map(provider => `\`${toAgentHostChatHarness(provider)}\``).join(', ')}. Only valid with relationship \`currentSession\`. Defaults to the current session's harness. A chat on another harness starts with that harness's defaults; \`model\`, when given, must belong to it${modelOptions ? ', and is needed to set `reasoningEffort` or `contextTier`' : ''}.`,
+		description: `Optional harness (agent) for the new chat: one of ${available.map(provider => `\`${provider}\``).join(', ')}. Only valid with relationship \`currentSession\`. Defaults to the current session's harness. A chat on another harness starts with that harness's defaults; \`model\`, when given, must belong to it${modelOptions ? ', and is needed to set `reasoningEffort` or `contextTier`' : ''}.`,
 	};
 	const model = { ...inputSchema.properties?.model, description: modelOptions ? createSessionHarnessModelOptionsDescription : createSessionHarnessModelDescription };
 	return {
@@ -683,7 +682,7 @@ function serializeSessionChats(session: IAgentSessionMetadata): readonly ISerial
 
 /** The user-facing harness of a chat whose agent differs from its session's; `undefined` otherwise. */
 function chatHarness(session: IAgentSessionMetadata, chat: IAgentSessionChatMetadata | undefined): string | undefined {
-	return chat?.provider !== undefined && chat.provider !== session.provider ? toAgentHostChatHarness(chat.provider) : undefined;
+	return chat?.provider !== undefined && chat.provider !== session.provider ? chat.provider : undefined;
 }
 
 function getRequiredString(value: unknown, field: string, toolName: string): string {
@@ -1070,7 +1069,7 @@ export function formatCreateSessionModelChoices(models: readonly IAgentModelInfo
 	}
 	const harnesses = [...new Set(selectable.map(model => model.provider))].sort();
 	return harnesses.flatMap(provider => [
-		`${toAgentHostChatHarness(provider)}:`,
+		`${provider}:`,
 		...selectable.filter(model => model.provider === provider).map(model => {
 			const options = describeCreateSessionModelOptions(model);
 			return `- ${model.id} (${model.name})${options ? `: ${options}` : ''}`;
@@ -1397,7 +1396,7 @@ export async function applyCreateSessionTool(accessor: ISessionServerToolAccesso
 	}
 	const provider = args.model?.provider ?? defaults?.provider;
 	if (args.model === undefined && provider !== undefined && !accessor.canCreateSessions(provider)) {
-		throw new Error(`Invalid ${SessionServerToolName.CreateSession} input: the current chat's agent "${toAgentHostChatHarness(provider)}" can't start a new session because it is unavailable or disabled. Pass \`model\` with a model of another agent to choose the new session's agent.`);
+		throw new Error(`Invalid ${SessionServerToolName.CreateSession} input: the current chat's agent "${provider}" can't start a new session because it is unavailable or disabled. Pass \`model\` with a model of another agent to choose the new session's agent.`);
 	}
 	const inheritsSourceProvider = provider !== undefined && provider === defaults?.provider;
 	const inheritedProviderConfig = inheritsSourceProvider ? defaults?.config : undefined;
@@ -1464,9 +1463,9 @@ function resolveCreateSessionHarness(accessor: ISessionServerToolAccessor, rawAr
 	if (!available) {
 		throw new Error(`Invalid ${SessionServerToolName.CreateSession} input: chats in this session can't use another harness because multiple chat providers is off, or this session's agent doesn't support multiple chats. Omit harness to use the session's own agent.`);
 	}
-	const provider = available.includes(harness) ? harness : fromAgentHostChatHarness(harness);
+	const provider = harness;
 	if (!available.includes(provider)) {
-		throw new Error(`Invalid ${SessionServerToolName.CreateSession} input: harness "${harness}" is not available. Use one of: ${available.map(toAgentHostChatHarness).join(', ')}, or omit harness to use the session's own agent.`);
+		throw new Error(`Invalid ${SessionServerToolName.CreateSession} input: harness "${harness}" is not available. Use one of: ${available.join(', ')}, or omit harness to use the session's own agent.`);
 	}
 	return provider;
 }

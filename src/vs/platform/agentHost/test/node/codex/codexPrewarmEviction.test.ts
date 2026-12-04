@@ -3,7 +3,6 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import type { CCAModel } from '@vscode/copilot-api';
 import assert from 'assert';
 import { spy, stub } from 'sinon';
 import { IAgentHostStartupPerformance, NullAgentHostStartupPerformance } from '../../../node/agentHostStartupPerformance.js';
@@ -56,8 +55,6 @@ import { CodexAgent, toCodexModelSelectionId } from '../../../node/codex/codexAg
 import { CodexAppServerClient, type ICodexAppServerTransport } from '../../../node/codex/codexAppServerClient.js';
 import { CODEX_FILE_LINK_INSTRUCTIONS, type ICodexClientPlugin } from '../../../node/codex/codexClientCustomizations.js';
 import { codexSkillsToContainers } from '../../../node/codex/codexCustomizations.js';
-import { ICodexProxyService } from '../../../node/codex/codexProxyService.js';
-import { ICopilotApiService } from '../../../node/shared/copilotApiService.js';
 import { buildMcpChannel, McpCustomizationController } from '../../../node/shared/mcpCustomizationController.js';
 import { AGENT_HOST_WORKSPACELESS_INSTRUCTIONS } from '../../../node/shared/workspacelessInstructions.js';
 import { sessionServerToolDefinitions, sessionToolRequiresConfirmation } from '../../../node/shared/sessionServerTools.js';
@@ -284,7 +281,6 @@ function createUserHome(disposables: Pick<DisposableStore, 'add'>): URI {
 }
 
 async function createAgent(disposables: Pick<DisposableStore, 'add'>, options: ICreateAgentOptions = {}): Promise<CodexAgent> {
-	const models = [{ id: 'gpt-test', name: 'GPT Test', model_picker_enabled: true, supported_endpoints: ['/responses'], vendor: 'OpenAI' }] as CCAModel[];
 	const instantiationService = new TestInstantiationService();
 	const logService = new TestCodexLogService();
 	const fileService = disposables.add(new TestCodexFileService(logService));
@@ -300,8 +296,6 @@ async function createAgent(disposables: Pick<DisposableStore, 'add'>, options: I
 		hostPluginsPath: URI.file('/plugins/.host'),
 		syncCustomizations: options.syncCustomizations ?? (async (_clientId, customizations) => customizations.map(customization => ({ customization }))),
 	});
-	instantiationService.stub(ICopilotApiService, { _serviceBrand: undefined, models: async () => models });
-	instantiationService.stub(ICodexProxyService, { _serviceBrand: undefined });
 	instantiationService.stub(IAgentConfigurationService, configurationService);
 	instantiationService.stub(IAgentHostWorktreeIsolation, new NullAgentHostWorktreeIsolation());
 	instantiationService.stub(IAgentHostStartupPerformance, NullAgentHostStartupPerformance);
@@ -331,8 +325,10 @@ async function createAgent(disposables: Pick<DisposableStore, 'add'>, options: I
 	instantiationService.stub(ITelemetryService, options.telemetryService ?? NullTelemetryService);
 	const agent = disposables.add(instantiationService.createInstance(CodexAgent));
 	agent['_activated'] = true;
-	await agent.authenticate(agent.getProtectedResources()[0].resource, 'test-token');
 	await agent.refreshModels();
+	const fixtureModels = [{ provider: 'codex', id: COPILOT_TEST_MODEL, name: 'GPT Test', _meta: {} }] as never as typeof agent['_codexModels'];
+	agent['_codexModels'] = fixtureModels;
+	agent['_models'].set(fixtureModels, undefined);
 	return agent;
 }
 
@@ -2527,7 +2523,6 @@ suite('CodexAgent prewarm eviction', () => {
 		agent['_connection'] = {
 			kind: 'ready',
 			client,
-			proxyHandle: { dispose() { } },
 			child: { kill: () => true },
 		} as never;
 
@@ -2601,7 +2596,6 @@ suite('CodexAgent prewarm eviction', () => {
 					},
 					dispose() { },
 				},
-				proxyHandle: { setToken() { }, dispose() { } },
 				child: { kill: () => true },
 			};
 		}) as never;
@@ -2902,67 +2896,6 @@ suite('CodexAgent prewarm eviction', () => {
 		}]);
 	});
 
-	for (const restorePath of ['metadata', 'materialize'] as const) {
-		test(`retains portable history after restoring a Copilot-selected native thread through ${restorePath}`, async () => {
-			const agent = await createAgent(disposables);
-			agent['_schedulePrewarm'] = () => { };
-			agent['_readCodexRolloutMetadata'] = async () => ({
-				isDesktop: true,
-				originModelProvider: 'openai',
-				selectedModel: { modelProvider: 'vscode-proxy', modelId: 'gpt-test' },
-				modelsByTurnId: new Map(),
-				threadCoordinationByTurnId: new Map(),
-			});
-			const peer = disposables.add(createTestPeer());
-			agent['_connection'] = {
-				kind: 'ready',
-				client: new CodexAppServerClient(peer.transport),
-				usageSource: 'github',
-				child: { kill: () => true },
-			} as never;
-			const requests: ITestWireRequest[] = [];
-			const respond = (chunk: Buffer) => {
-				const request = JSON.parse(chunk.toString('utf8')) as ITestWireRequest;
-				requests.push(request);
-				queueMicrotask(() => peer.push({
-					id: request.id,
-					result: request.method === 'mcpServerStatus/list'
-						? { data: [], nextCursor: null }
-						: { thread: { id: 'portable-thread', modelProvider: 'vscode-proxy', cwd: '/repo/portable', turns: [] } },
-				}));
-			};
-			peer.outbound.on('data', respond);
-			const session = AgentSession.uri('codex', 'portable-thread');
-			const chat = defaultChatOf(session);
-			try {
-				if (restorePath === 'metadata') {
-					await agent.getChatMetadata(chat, chatContext(session, chat));
-				} else {
-					await agent.materializeChat(chat, chatContext(session, chat), JSON.stringify({ sessionId: 'portable-thread', model: { id: COPILOT_TEST_MODEL } }));
-				}
-				const entry = agent['_sessions'].get('portable-thread')!;
-				await agent['_resumeSession'](entry);
-				const resume = requests.find(request => request.method === 'thread/resume')!;
-				assert.deepStrictEqual({
-					hasNativeHistory: entry.hasNativeHistory,
-					threadId: resume.params.threadId,
-					provider: resume.params.modelProvider,
-					portableHistory: (resume.params.config as Record<string, string>)['model_providers.vscode-proxy.http_headers.x-vscode-codex-portable-history'],
-					configurationWrites: requests.filter(request => request.method === 'config/batchWrite').length,
-				}, {
-					hasNativeHistory: true,
-					threadId: 'portable-thread',
-					provider: 'vscode-proxy',
-					portableHistory: 'true',
-					configurationWrites: 0,
-				});
-			} finally {
-				peer.outbound.off('data', respond);
-				peer.exit();
-			}
-		});
-	}
-
 	test('restores a saved provider change without replacing or unsubscribing the native thread', async () => {
 		const database = new TestSessionDatabase();
 		const agent = await createAgent(disposables, { database });
@@ -3010,221 +2943,6 @@ suite('CodexAgent prewarm eviction', () => {
 			peer.outbound.off('data', respond);
 			peer.exit();
 		}
-	});
-
-	for (const initialConfiguration of ['missing', 'conflicting', 'unwritable']) {
-		test(`protects a cold native thread with a saved Copilot selection and ${initialConfiguration} alias configuration`, async () => {
-			const database = new TestSessionDatabase();
-			const telemetryService = new TestCodexTelemetryService();
-			const agent = await createAgent(disposables, { database, telemetryService });
-			agent['_schedulePrewarm'] = () => { };
-			agent['_refreshSkillHookCustomizations'] = async () => { };
-			await database.setMetadata('codex.threadId', 'native-chatgpt-thread');
-			await database.setMetadata('codex.model', COPILOT_TEST_MODEL);
-			const peer = disposables.add(createTestPeer());
-			agent['_connection'] = {
-				kind: 'ready',
-				client: new CodexAppServerClient(peer.transport),
-				usageSource: 'github',
-				child: { kill: () => true },
-			} as never;
-			const requests: string[] = [];
-			let configurationRepaired = false;
-			let failNextTurn = true;
-			const respond = (chunk: Buffer) => {
-				const request = JSON.parse(chunk.toString('utf8')) as ITestWireRequest;
-				requests.push(request.method);
-				if (request.method === 'turn/start' && failNextTurn) {
-					failNextTurn = false;
-					queueMicrotask(() => peer.push({ id: request.id, error: { code: -32600, message: 'Turn rejected' } }));
-					return;
-				}
-				if (request.method === 'config/batchWrite' && initialConfiguration === 'unwritable' && !configurationRepaired) {
-					queueMicrotask(() => peer.push({ id: request.id, error: { code: -32600, message: 'User configuration is read-only' } }));
-					return;
-				}
-				const result = request.method === 'thread/read'
-					? { thread: { id: 'native-chatgpt-thread', modelProvider: 'openai', cwd: '/repo/restored-provider', source: 'cli', turns: [] } }
-					: request.method === 'config/read'
-						? { layers: [{ name: { type: 'user', profile: null, file: '/custom-codex/config.toml' }, version: 'original-version', config: initialConfiguration === 'conflicting' && !configurationRepaired ? { model_providers: { 'vscode-proxy': { name: 'Existing provider' } } } : {} }] }
-						: request.method === 'thread/resume'
-							? { thread: { id: request.params.threadId }, modelProvider: request.params.modelProvider }
-							: request.method === 'mcpServerStatus/list'
-								? { data: [], nextCursor: null }
-								: {};
-				queueMicrotask(() => peer.push({ id: request.id, result }));
-			};
-			peer.outbound.on('data', respond);
-			const session = AgentSession.uri('codex', 'native-chatgpt-thread');
-			const chat = defaultChatOf(session);
-			try {
-				await agent.getChatMetadata(chat, chatContext(session, chat));
-				assert.deepStrictEqual(telemetryService.events, []);
-				const entry = agent['_sessions'].get(AgentSession.id(session))!;
-				entry.hostTurnIdByAppTurnId.set('native-turn', 'host-turn');
-				entry.codexTurnIdByHostTurnId.set('host-turn', 'native-turn');
-				if (initialConfiguration !== 'missing') {
-					await assert.rejects(agent['_resumeSession'](entry), /already defines an incompatible|User configuration is read-only/);
-					assert.deepStrictEqual(telemetryService.events, []);
-					assert.deepStrictEqual({
-						requests,
-						threadId: entry.threadId,
-						provider: entry.materializedModelProvider,
-						needsResume: entry.needsResume,
-						unsubscribeBeforeResume: entry.unsubscribeBeforeResume,
-					}, {
-						requests: initialConfiguration === 'conflicting' ? ['thread/read', 'config/read'] : ['thread/read', 'config/read', 'config/batchWrite'],
-						threadId: 'native-chatgpt-thread',
-						provider: 'openai',
-						needsResume: true,
-						unsubscribeBeforeResume: true,
-					});
-					configurationRepaired = true;
-					requests.length = 0;
-				}
-				await agent['_resumeSession'](entry);
-				assert.deepStrictEqual({
-					handoff: requests.filter(method => method !== 'thread/read' && method !== 'mcpServerStatus/list'),
-					threadId: entry.threadId,
-					provider: entry.materializedModelProvider,
-					hostTurn: entry.hostTurnIdByAppTurnId.get('native-turn'),
-					nativeTurn: entry.codexTurnIdByHostTurnId.get('host-turn'),
-				}, {
-					handoff: ['config/read', 'config/batchWrite', 'thread/unsubscribe', 'thread/resume'],
-					threadId: 'native-chatgpt-thread',
-					provider: 'vscode-proxy',
-					hostTurn: 'host-turn',
-					nativeTurn: 'native-turn',
-				});
-				assert.deepStrictEqual(telemetryService.events, []);
-				await agent.materializeChat(chat, chatContext(session, chat), JSON.stringify({ sessionId: AgentSession.id(session) }));
-				await agent.chats.sendMessage(chat, 'continue', undefined, undefined, 'failed-turn', undefined, undefined, chatContext(session, chat));
-				assert.deepStrictEqual(telemetryService.events, []);
-				await agent.chats.sendMessage(chat, 'retry', undefined, undefined, 'retry-turn', undefined, undefined, chatContext(session, chat));
-				await agent.chats.sendMessage(chat, 'continue again', undefined, undefined, 'next-turn', undefined, undefined, chatContext(session, chat));
-				assert.deepStrictEqual({
-					turnAttempts: requests.filter(method => method === 'turn/start').length,
-					events: telemetryService.events,
-				}, {
-					turnAttempts: 3,
-					events: [{
-						name: 'agentHost.codexProviderSwitch',
-						data: { fromProvider: 'openai', toProvider: 'copilot', isDesktopThread: false, chatgptAccountState: 'unknown', chatgptWeeklyQuotaState: 'unavailable', chatgptFiveHourQuotaState: 'unavailable' },
-					}],
-				});
-			} finally {
-				peer.outbound.off('data', respond);
-				peer.exit();
-			}
-		});
-	}
-
-	test('preserves the native thread when switching from ChatGPT to Copilot', async () => {
-		const telemetryService = new TestCodexTelemetryService();
-		const agent = await createAgent(disposables, { telemetryService });
-		agent['_schedulePrewarm'] = () => { };
-		agent['_refreshSkillHookCustomizations'] = async () => { };
-		const peer = disposables.add(createTestPeer());
-		const client = new CodexAppServerClient(peer.transport);
-		agent['_connection'] = {
-			kind: 'ready',
-			client,
-			usageSource: 'github',
-			child: { kill: () => true },
-		} as never;
-		const chatGPTModel = toCodexModelSelectionId('openai', 'gpt-chatgpt-test');
-		agent['_models'].set([
-			{ provider: 'copilot', id: COPILOT_TEST_MODEL, name: 'GPT Test', supportsVision: false },
-			{ provider: 'codex', id: chatGPTModel, name: 'GPT Test', supportsVision: false },
-		], undefined);
-		const created = await createSession(agent, { workingDirectories: [URI.file('/repo/switch-provider')], model: { id: chatGPTModel } });
-		const chat = defaultChatOf(created.session);
-		const entry = agent['_sessions'].get(AgentSession.id(created.session))!;
-		const materializing = agent['_materializeIfNeeded'](entry, created.session, false);
-		const start = await readNextRequest(peer.outbound);
-		peer.push({ id: start.id, result: { thread: { id: 'chatgpt-thread' } } });
-		await materializing;
-		entry.firstTurnSent = true;
-		entry.hostTurnIdByAppTurnId.set('previous-codex-turn', 'previous-host-turn');
-		entry.codexTurnIdByHostTurnId.set('previous-host-turn', 'previous-codex-turn');
-		const weeklyRateLimit = { usedPercent: 97.5, windowDurationMins: 7 * 24 * 60, resetsAt: Math.floor(Date.now() / 1000) + 3600 };
-		agent['_setOpenAIAccountState']({ usageSource: 'openai', status: 'signedIn', authType: 'chatgpt', email: 'person@example.com' });
-		const requests: ITestWireRequest[] = [];
-		const respond = (chunk: Buffer) => {
-			const request = JSON.parse(chunk.toString('utf8')) as ITestWireRequest;
-			requests.push(request);
-			if (request.method === 'account/rateLimits/read') {
-				queueMicrotask(() => peer.push({ id: request.id, result: { rateLimits: { primary: null, secondary: weeklyRateLimit }, rateLimitsByLimitId: null, rateLimitResetCredits: null } }));
-				return;
-			}
-			if (request.method === 'turn/start') {
-				agent['_openAIAccountRateLimit'] = { ...weeklyRateLimit, usedPercent: 12 };
-			}
-			const result = request.method === 'config/read'
-				? { layers: [{ name: { type: 'user', profile: null, file: '/custom-codex/config.toml' }, version: 'original-version', config: {} }] }
-				: request.method === 'thread/start'
-					? { thread: { id: 'replacement-thread' } }
-					: request.method === 'thread/resume'
-						? { thread: { id: request.params.threadId }, modelProvider: request.params.modelProvider }
-						: request.method === 'mcpServerStatus/list'
-							? { data: [], nextCursor: null }
-							: {};
-			queueMicrotask(() => peer.push({ id: request.id, result }));
-		};
-		peer.outbound.on('data', respond);
-		try {
-			await agent['_refreshAccountRateLimits'](client);
-			await agent.chats.changeModel(chat, { id: COPILOT_TEST_MODEL }, chatContext(created.session, chat));
-			assert.deepStrictEqual(telemetryService.events, []);
-			await agent.chats.sendMessage(chat, 'continue through Copilot', [URI.file('/repo/switch-provider')], undefined, 'next-host-turn', undefined, undefined, chatContext(created.session, chat));
-		} finally {
-			peer.outbound.off('data', respond);
-			peer.exit();
-		}
-		const continuation = requests.find(request => request.method === 'thread/start' || request.method === 'thread/resume')!;
-		const turn = requests.find(request => request.method === 'turn/start')!;
-
-		assert.deepStrictEqual({
-			setup: requests.filter(request => request.method === 'config/batchWrite').map(request => request.params),
-			handoff: requests.filter(request => ['config/batchWrite', 'thread/unsubscribe', 'thread/resume'].includes(request.method)).map(request => request.method),
-			method: continuation.method,
-			threadId: continuation.params.threadId,
-			model: continuation.params.model,
-			provider: continuation.params.modelProvider,
-			currentThread: entry.threadId,
-			turnThread: turn.params.threadId,
-			materializedProvider: entry.materializedModelProvider,
-			portableHistory: (continuation.params.config as Record<string, string>)['model_providers.vscode-proxy.http_headers.x-vscode-codex-portable-history'],
-			previousHostTurn: entry.hostTurnIdByAppTurnId.get('previous-codex-turn'),
-			previousCodexTurn: entry.codexTurnIdByHostTurnId.get('previous-host-turn'),
-		}, {
-			setup: [{
-				edits: [{ keyPath: 'model_providers.vscode-proxy', value: { name: 'OpenAI', wire_api: 'responses', requires_openai_auth: true }, mergeStrategy: 'replace' }],
-				expectedVersion: 'original-version',
-				reloadUserConfig: false,
-			}],
-			handoff: ['config/batchWrite', 'thread/unsubscribe', 'thread/resume'],
-			method: 'thread/resume',
-			threadId: 'chatgpt-thread',
-			model: 'gpt-test',
-			provider: 'vscode-proxy',
-			currentThread: 'chatgpt-thread',
-			turnThread: 'chatgpt-thread',
-			materializedProvider: 'vscode-proxy',
-			portableHistory: 'true',
-			previousHostTurn: 'previous-host-turn',
-			previousCodexTurn: 'previous-codex-turn',
-		});
-		assert.deepStrictEqual({
-			quotaReads: requests.filter(request => request.method === 'account/rateLimits/read').length,
-			events: telemetryService.events,
-		}, {
-			quotaReads: 1,
-			events: [{
-				name: 'agentHost.codexProviderSwitch',
-				data: { fromProvider: 'openai', toProvider: 'copilot', isDesktopThread: false, chatgptAccountState: 'signedIn', chatgptPlanTier: 'unknown', chatgptWeeklyQuotaState: 'available', chatgptWeeklyUsedPercentBucket: 90, chatgptFiveHourQuotaState: 'missing' },
-			}],
-		});
 	});
 
 	test('does not report a pending switch for a different backing thread', async () => {
@@ -3363,106 +3081,6 @@ suite('CodexAgent prewarm eviction', () => {
 			peer.outbound.off('data', respond);
 			peer.exit();
 		}
-	});
-
-	test('routes provider-qualified models independently and switches one session', async () => {
-		const telemetryService = new TestCodexTelemetryService();
-		const agent = await createAgent(disposables, { telemetryService });
-		agent['_schedulePrewarm'] = () => { };
-		const peer = disposables.add(createTestPeer());
-		const client = new CodexAppServerClient(peer.transport);
-		agent['_connection'] = {
-			kind: 'ready',
-			client,
-			usageSource: 'github',
-			child: { kill: () => true },
-		} as never;
-		agent['_refreshSkillHookCustomizations'] = async () => { };
-
-		const chatGPTModel = toCodexModelSelectionId('openai', 'gpt-test');
-		agent['_models'].set([
-			{ provider: 'copilot', id: COPILOT_TEST_MODEL, name: 'GPT Test', supportsVision: false },
-			{ provider: 'codex', id: chatGPTModel, name: 'GPT Test', supportsVision: false },
-		], undefined);
-
-		const copilot = await createSession(agent, { workingDirectories: [URI.file('/repo/copilot')], model: { id: COPILOT_TEST_MODEL } });
-		const chatGPT = await createSession(agent, { workingDirectories: [URI.file('/repo/chatgpt')], model: { id: chatGPTModel } });
-		const copilotEntry = agent['_sessions'].get(AgentSession.id(copilot.session))!;
-		const chatGPTEntry = agent['_sessions'].get(AgentSession.id(chatGPT.session))!;
-
-		const materializeCopilot = agent['_materializeIfNeeded'](copilotEntry, copilotEntry.sessionUri, false);
-		const copilotStart = await readNextRequest(peer.outbound);
-		peer.push({ id: copilotStart.id, result: { thread: { id: 'thread-copilot' } } });
-		await materializeCopilot;
-
-		const materializeChatGPT = agent['_materializeIfNeeded'](chatGPTEntry, chatGPTEntry.sessionUri, false);
-		const chatGPTStart = await readNextRequest(peer.outbound);
-		peer.push({ id: chatGPTStart.id, result: { thread: { id: 'thread-chatgpt' } } });
-		await materializeChatGPT;
-
-		await agent.chats.changeModel(defaultChatOf(copilot.session), { id: chatGPTModel }, chatContext(copilot.session, defaultChatOf(copilot.session)));
-		const persistedAfterSwitch = await agent['_metadataStore'].read(copilot.session);
-		const resumeCopilot = agent['_resumeSession'](copilotEntry);
-		const unsubscribe = await readNextRequest(peer.outbound);
-		peer.push({ id: unsubscribe.id, result: {} });
-		const switchedResume = await readNextRequest(peer.outbound);
-		const refreshingInventory = readNextRequest(peer.outbound);
-		peer.push({ id: switchedResume.id, result: { thread: { id: 'thread-copilot' } } });
-		await resumeCopilot;
-		const inventory = await refreshingInventory;
-		peer.push({ id: inventory.id, result: { data: [], nextCursor: null } });
-		const firstSend = agent.chats.sendMessage(defaultChatOf(copilot.session), 'first turn after prewarm', undefined, undefined, 'first-turn');
-		const firstTurn = await readNextRequest(peer.outbound);
-		peer.push({ id: firstTurn.id, result: {} });
-		await firstSend;
-		assert.deepStrictEqual({ method: firstTurn.method, events: telemetryService.events }, { method: 'turn/start', events: [] });
-
-		await agent.chats.changeModel(defaultChatOf(copilot.session), { id: COPILOT_TEST_MODEL }, chatContext(copilot.session, defaultChatOf(copilot.session)));
-		const resumeOriginalProvider = agent['_resumeSession'](copilotEntry);
-		const readConfig = await readNextRequest(peer.outbound);
-		peer.push({ id: readConfig.id, result: { layers: [{ name: { type: 'user', profile: null, file: '/custom-codex/config.toml' }, version: 'original-version', config: { model_providers: { 'vscode-proxy': { name: 'OpenAI', wire_api: 'responses', requires_openai_auth: true } } } }] } });
-		const unsubscribeAgain = await readNextRequest(peer.outbound);
-		peer.push({ id: unsubscribeAgain.id, result: {} });
-		const returnedResume = await readNextRequest(peer.outbound);
-		const returnedInventoryPromise = readNextRequest(peer.outbound);
-		peer.push({ id: returnedResume.id, result: { thread: { id: 'thread-copilot' } } });
-		await resumeOriginalProvider;
-		const returnedInventory = await returnedInventoryPromise;
-		peer.push({ id: returnedInventory.id, result: { data: [], nextCursor: null } });
-		assert.deepStrictEqual(telemetryService.events, []);
-		const nextSend = agent.chats.sendMessage(defaultChatOf(copilot.session), 'second turn through Copilot', undefined, undefined, 'second-turn');
-		const nextTurn = await readNextRequest(peer.outbound);
-		peer.push({ id: nextTurn.id, result: {} });
-		await nextSend;
-		assert.deepStrictEqual({ method: nextTurn.method, events: telemetryService.events }, {
-			method: 'turn/start',
-			events: [{
-				name: 'agentHost.codexProviderSwitch',
-				data: { fromProvider: 'openai', toProvider: 'copilot', isDesktopThread: false, chatgptAccountState: 'unknown', chatgptWeeklyQuotaState: 'unavailable', chatgptFiveHourQuotaState: 'unavailable' },
-			}],
-		});
-
-		assert.deepStrictEqual({
-			copilotStart: { model: copilotStart.params.model, provider: copilotStart.params.modelProvider },
-			chatGPTStart: { model: chatGPTStart.params.model, provider: chatGPTStart.params.modelProvider },
-			switchedResume: { method: switchedResume.method, threadId: switchedResume.params.threadId, model: switchedResume.params.model, provider: switchedResume.params.modelProvider },
-			returnedResume: { method: returnedResume.method, threadId: returnedResume.params.threadId, provider: returnedResume.params.modelProvider },
-			copilotThread: copilotEntry.threadId,
-			chatGPTThread: chatGPTEntry.threadId,
-			persistedAfterSwitch: persistedAfterSwitch.modelId,
-			unsubscribedThread: unsubscribe.params.threadId,
-		}, {
-			copilotStart: { model: 'gpt-test', provider: 'vscode-proxy' },
-			chatGPTStart: { model: 'gpt-test', provider: 'openai' },
-			switchedResume: { method: 'thread/resume', threadId: 'thread-copilot', model: 'gpt-test', provider: 'openai' },
-			returnedResume: { method: 'thread/resume', threadId: 'thread-copilot', provider: 'vscode-proxy' },
-			copilotThread: 'thread-copilot',
-			chatGPTThread: 'thread-chatgpt',
-			persistedAfterSwitch: chatGPTModel,
-			unsubscribedThread: 'thread-copilot',
-		});
-
-		peer.exit();
 	});
 
 	test('evicts a completed folder prewarm when the first send resolves to a worktree', async () => {

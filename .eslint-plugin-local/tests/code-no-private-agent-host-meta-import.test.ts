@@ -23,7 +23,7 @@ const featureFiles = [
 	'src/vs/workbench/contrib/sessions/providers/agentHost/browser/baseAgentHostSessionsProvider.ts',
 	'src/vs/base/common/feature.ts',
 ];
-const privateDirectories = ['copilotd', 'vscode'];
+const privateDirectories = ['vscode'];
 const importForms = [
 	{ name: 'value import', code: (source: string) => `import { metadata } from '${source}';` },
 	{ name: 'side-effect import', code: (source: string) => `import '${source}';` },
@@ -73,11 +73,6 @@ new RuleTester({ languageOptions: { sourceType: 'module', parserOptions: { lang:
 				name: `${directory} root vector test`,
 				filename: `${repositoryRoot}/test/metadata/vectors.ts`,
 				code: `import { metadata } from '${metadataAlias}/${directory}/copilotdMetadata.js';`,
-			},
-			{
-				name: `${directory} schema generator`,
-				filename: `${repositoryRoot}/build/agentHost/generateCopilotMetadata.ts`,
-				code: `import type { Metadata } from '../../${metadataDirectory}/${directory}/copilotdMetadata.ts';`,
 			},
 		]),
 		...[

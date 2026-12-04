@@ -33,7 +33,6 @@ import { ILayoutService } from '../../../../../platform/layout/browser/layoutSer
 import { NullLogService } from '../../../../../platform/log/common/log.js';
 import { IMarkdownRendererService } from '../../../../../platform/markdown/browser/markdownRenderer.js';
 import { TestThemeService } from '../../../../../platform/theme/test/common/testThemeService.js';
-import { CHAT_SETUP_ACTION_ID } from '../../../../../workbench/contrib/chat/browser/actions/chatActions.js';
 import { ChatPetAccessoryId, ChatPetAccessoryIds, ChatPetAchievementId, ChatPetAchievementIds } from '../../../../../workbench/contrib/chat/browser/chatPetAchievements.js';
 import { ChatPetAppearanceTarget, ChatPetVariant, IChatPetService } from '../../../../../workbench/contrib/chat/browser/chatPetService.js';
 import { ChatPetCustomizationTab } from '../../../../../workbench/contrib/chat/browser/chatPetAchievementsEditorInput.js';
@@ -172,7 +171,7 @@ suite('Sessions - Account Menu', () => {
 				firstAction.focus();
 				firstAction.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
 				if (signedIn) {
-					assert.strictEqual(actionHovers.at(-1), 'Manage Copilot Models');
+					assert.strictEqual(actionHovers.at(-1), 'Manage Models');
 				}
 				const outline = mainWindow.getComputedStyle(firstAction);
 				assert.deepStrictEqual([outline.outlineStyle, outline.outlineWidth], ['solid', '1px']);
@@ -227,7 +226,7 @@ suite('Sessions - Account Menu', () => {
 				executedCommands,
 			}, {
 				focusedActions: signedIn
-					? ['Manage Copilot Models', 'Settings', 'Manage Copilot Models', 'Settings']
+					? ['Manage Models', 'Settings', 'Manage Models', 'Settings']
 					: disabledSignIn
 						? ['First Action', 'Second Action', 'First Action', 'Second Action']
 						: ['Sign in with GitHub', 'First Action', 'Second Action', 'Sign in with GitHub', 'First Action', 'Second Action'],
@@ -326,24 +325,23 @@ suite('Sessions - Account Menu', () => {
 		const markClass = container.querySelector('.sessions-account-titlebar-panel-provider-icon')?.className ?? '';
 		return {
 			mark: /codicon-(github|account)\b/.exec(markClass)?.[1],
-			usageRow: !!container.querySelector('.sessions-account-titlebar-panel-provider-usage'),
 			summary: container.querySelector('.sessions-account-titlebar-panel-summary')?.textContent ?? undefined,
 		};
 	}
 
-	test('shows the GitHub mark and usage row only for an account with a GitHub credential', async () => {
+	test('shows the GitHub mark for GitHub accounts', async () => {
 		assert.deepStrictEqual({
 			github: await renderSignedInPanel('github', 'GitHub', false),
 			enterprise: await renderSignedInPanel('github-enterprise', 'GitHub Enterprise', true),
 			microsoft: await renderSignedInPanel('microsoft', 'Microsoft', false),
 		}, {
-			github: { mark: 'github', usageRow: true, summary: 'Signed in as Alex with GitHub' },
-			enterprise: { mark: 'github', usageRow: true, summary: 'Signed in as Alex with GitHub Enterprise' },
-			microsoft: { mark: 'account', usageRow: false, summary: 'Signed in as Alex with Microsoft' },
+			github: { mark: 'github', summary: 'Signed in as Alex with GitHub' },
+			enterprise: { mark: 'github', summary: 'Signed in as Alex with GitHub Enterprise' },
+			microsoft: { mark: 'account', summary: 'Signed in as Alex with Microsoft' },
 		});
 	});
 
-	test('labels the signed-out Copilot account action', () => {
+	test('labels the signed-out GitHub account action', () => {
 		const signIn = MenuRegistry.getMenuItems(AgentsWindowMenus.AccountMenu)
 			.filter(isIMenuItem)
 			.find(item => item.command.id === 'workbench.action.agenticSignIn');
@@ -352,21 +350,22 @@ suite('Sessions - Account Menu', () => {
 		assert.strictEqual(typeof signIn.command.title === 'string' ? signIn.command.title : signIn.command.title.value, 'Sign in with GitHub');
 	});
 
-	test('uses the shared Chat setup flow for Copilot sign-in', async () => {
-		const executedCommands: string[] = [];
+	test('delegates GitHub sign-in to the default account service', async () => {
+		let signInCalls = 0;
 		const command = CommandsRegistry.getCommand('workbench.action.agenticSignIn');
 		assert.ok(command);
 		const accessor = {
 			get: () => ({
-				executeCommand: async (commandId: string) => {
-					executedCommands.push(commandId);
+				signIn: async () => {
+					signInCalls++;
+					return null;
 				},
 			}),
 		} as ServicesAccessor;
 
 		await command.handler(accessor);
 
-		assert.deepStrictEqual(executedCommands, [CHAT_SETUP_ACTION_ID]);
+		assert.strictEqual(signInCalls, 1);
 	});
 
 	test('omits the redundant signed-out summary', () => {

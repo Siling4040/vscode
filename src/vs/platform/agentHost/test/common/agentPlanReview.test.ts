@@ -80,46 +80,6 @@ suite('Agent plan review compatibility', () => {
 		assert.deepStrictEqual(requests.map(request => readAgentPlanReview(request)), [undefined, undefined, undefined]);
 	});
 
-	test('normalizes Copilot labels, preserves offered order and recommendations, and does not grant permissions', () => {
-		const request = copilotRequest(['exit_only', 'interactive', 'autopilot_fleet', 'future_action']);
-		const before = JSON.stringify(request);
-		const adapter = readAgentPlanReview(request);
-		assert.deepStrictEqual({
-			title: adapter?.review.title,
-			content: adapter?.review.content,
-			planUri: adapter?.review.planUri,
-			canProvideFeedback: adapter?.review.canProvideFeedback,
-			actions: adapter?.review.actions.map(({ id, label, default: recommended, permissionLevel }) => ({ id, label, recommended, permissionLevel })),
-			unchanged: JSON.stringify(request) === before,
-		}, {
-			title: 'Review Plan',
-			content: request.message,
-			planUri: undefined,
-			canProvideFeedback: true,
-			actions: [
-				{ id: 'exit_only', label: 'Approve Plan Only', recommended: undefined, permissionLevel: undefined },
-				{ id: 'interactive', label: 'Implement Plan', recommended: true, permissionLevel: undefined },
-				{ id: 'autopilot_fleet', label: 'Implement with Autopilot Fleet', recommended: undefined, permissionLevel: undefined },
-				{ id: 'future_action', label: 'future_action', recommended: undefined, permissionLevel: undefined },
-			],
-			unchanged: true,
-		});
-	});
-
-	test('preserves host-authored labels and descriptions and does not invent a recommendation', () => {
-		const request = copilotRequest(['interactive']);
-		request.questions = [
-			request.questions![1],
-			{
-				id: 'selectedAction', kind: ChatInputQuestionKind.SingleSelect, message: 'How?', required: true,
-				options: [{ id: 'interactive', label: 'Host label', description: 'Host description' }],
-			},
-		];
-		assert.deepStrictEqual(readAgentPlanReview(request)?.review.actions, [
-			{ id: 'interactive', label: 'Host label', description: 'Host description' },
-		]);
-	});
-
 	const genericQuestions: ChatInputRequest[] = [
 		{ id: 'empty' },
 		{ ...copilotRequest(), url: 'https://example.com' },
@@ -165,21 +125,10 @@ suite('Agent plan review compatibility', () => {
 		assert.deepStrictEqual(requests.map(request => readAgentPlanReview(request)), malformed.map(() => undefined));
 	});
 
-	test('does not mistake unsubmitted Copilot answer drafts for the completed decision', () => {
-		const adapter = readAgentPlanReview(copilotRequest())!;
-		const drafts: Record<string, ChatInputAnswer> = {
-			selectedAction: { state: ChatInputAnswerState.Draft, value: { kind: ChatInputAnswerValueKind.Selected, value: 'autopilot' } },
-			feedback: { state: ChatInputAnswerState.Draft, value: { kind: ChatInputAnswerValueKind.Text, value: 'Unsubmitted feedback' } },
-		};
-		assert.deepStrictEqual([
-			adapter.fromInputCompletion(ChatInputResponseKind.Decline, drafts),
-			adapter.fromInputCompletion(ChatInputResponseKind.Accept, drafts),
-		], [{ rejected: true }, undefined]);
-	});
-
-	for (const dialect of ['VS Code', 'Copilot'] as const) {
-		const request = dialect === 'VS Code' ? vscodeRequest() : copilotRequest();
-		const questionId = dialect === 'VS Code' ? 'opaque-question' : 'selectedAction';
+	{
+		const dialect = 'VS Code';
+		const request = vscodeRequest();
+		const questionId = 'opaque-question';
 		const cases: { name: string; result: IAgentPlanReviewResult; response: ChatInputResponseKind; answers?: Record<string, ChatInputAnswer> }[] = [
 			{ name: 'approval', result: { rejected: false, actionId: 'interactive' }, response: ChatInputResponseKind.Accept, answers: { [questionId]: selected('interactive') } },
 			{ name: 'label-only approval', result: { rejected: false, action: 'Implement Plan' }, response: ChatInputResponseKind.Accept, answers: { [questionId]: selected('interactive') } },
@@ -188,22 +137,20 @@ suite('Agent plan review compatibility', () => {
 			{
 				name: 'revision feedback',
 				result: { rejected: false, feedback: ' Add tests ' },
-				response: dialect === 'VS Code' ? ChatInputResponseKind.Accept : ChatInputResponseKind.Decline,
-				answers: dialect === 'VS Code' ? { [questionId]: text('Add tests') } : { feedback: text('Add tests') },
+				response: ChatInputResponseKind.Accept,
+				answers: { [questionId]: text('Add tests') },
 			},
 			{
 				name: 'approval with feedback',
 				result: { rejected: false, actionId: 'interactive', feedback: 'Add tests' },
 				response: ChatInputResponseKind.Accept,
-				answers: dialect === 'VS Code'
-					? { [questionId]: selected('interactive', 'Add tests') }
-					: { [questionId]: selected('interactive'), feedback: text('Add tests') },
+				answers: { [questionId]: selected('interactive', 'Add tests') },
 			},
 			{
 				name: 'rejection with feedback',
 				result: { rejected: true, feedback: 'Add tests' },
-				response: dialect === 'VS Code' ? ChatInputResponseKind.Accept : ChatInputResponseKind.Decline,
-				answers: dialect === 'VS Code' ? { [questionId]: text('Add tests') } : { feedback: text('Add tests') },
+				response: ChatInputResponseKind.Accept,
+				answers: { [questionId]: text('Add tests') },
 			},
 		];
 		for (const entry of cases) {

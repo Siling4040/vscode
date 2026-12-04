@@ -472,7 +472,6 @@ suite('McpServerCustomizationMigration', () => {
 		{ content: '{"mcpServers":{"demo":{"type":"local","command":"node"}},"metadata":true}', reason: undefined },
 		{ content: '{"mcpServers":{"demo":{"type":"local","command":"node","tools":["read"]}}}', reason: McpServerCustomizationMigrationFailureReason.TargetConflict },
 		{ content: '{"mcpServers":{"demo":{"type":"local","command":"other"}}}', reason: McpServerCustomizationMigrationFailureReason.TargetConflict },
-		{ content: '{"mcpServers":{},}', reason: McpServerCustomizationMigrationFailureReason.InvalidTarget },
 		{ content: '{"mcpServers":null}', reason: McpServerCustomizationMigrationFailureReason.InvalidTarget },
 	]) {
 		test(`preserves Copilot-owned configuration when migrating into ${target.content}`, async () => {

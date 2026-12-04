@@ -38,14 +38,13 @@ import { AgentSandboxSettingId } from '../../../../../../../../platform/sandbox/
 import { IAgentHostConnectionsService } from '../../../../../../../../platform/agentHost/common/agentHostConnectionsService.js';
 import { ILogService } from '../../../../../../../../platform/log/common/log.js';
 import { IAgentHostEnablementService } from '../../../../../../../../platform/agentHost/common/agentHostEnablementService.js';
-import { AgentHostCustomTerminalToolEnabledSettingId } from '../../../../../../../../platform/agentHost/common/copilotCliConfig.js';
 import { SessionConfigKey } from '../../../../../../../../platform/agentHost/common/sessionConfigKeys.js';
 import type { ISessionSandboxPolicy } from '../../../../../../../../platform/agentHost/common/meta/agentSandboxPolicyMeta.js';
 import type { RootConfigState } from '../../../../../../../../platform/agentHost/common/state/protocol/state.js';
 import { ChatConfiguration, ChatPermissionLevel } from '../../../../../../chat/common/constants.js';
 import { AgentHostSessionSandbox } from '../../../browser/agentHostSessionSandbox.js';
 import { AgentHostPermissionPickerDelegate, isWellKnownAutoApproveSchema, isWellKnownClaudePermissionModeSchema, isWellKnownModeSchema, isWellKnownModeValue } from '../../../browser/agentHostPermissionPickerDelegate.js';
-import { getPermissionLevelMeta } from '../../../../copilotChatSessions/browser/permissionPicker.js';
+import { getPermissionLevelMeta } from '../../../browser/permissionPicker.js';
 import { IAgentHostSessionsProvider } from '../../../../../common/agentHostSessionsProvider.js';
 import { ISessionsProvidersChangeEvent, ISessionsProvidersService } from '../../../../../browser/sessionsProvidersService.js';
 import { ISessionsProvider } from '../../../../../common/sessionsProvider.js';
@@ -172,7 +171,6 @@ interface ITestRig {
 	readonly delegate: AgentHostPermissionPickerDelegate;
 	readonly provider: FakeProvider;
 	readonly activeSessionObs: ReturnType<typeof observableValue<ITestSessionWithChat | undefined>>;
-	readonly setCustomTerminalToolEnabled: (enabled: boolean) => void;
 	readonly setManagedSandboxEnforced: (enforced: boolean) => void;
 	readonly localManagedSandboxEnforced: ReturnType<typeof observableValue<boolean>>;
 	readonly localManagedSandboxAllowsBypass: ReturnType<typeof observableValue<boolean>>;
@@ -200,7 +198,6 @@ function setup(store: Pick<DisposableStore, 'add'>, activeSession: ITestSessionW
 	const activeSessionObs = observableValue<ITestSessionWithChat | undefined>('activeSession', activeSession);
 	const managedSandboxEnforced = observableValue('managedSandboxEnforced', false);
 	const managedSandboxAllowsBypass = observableValue('managedSandboxAllowsBypass', false);
-	let customTerminalToolEnabled = false;
 	const configurationService = configurationOverride ?? new class extends mock<IConfigurationService>() {
 		override readonly onDidChangeConfiguration = Event.None;
 		override getValue<T>(): T;
@@ -208,7 +205,7 @@ function setup(store: Pick<DisposableStore, 'add'>, activeSession: ITestSessionW
 		override getValue<T>(overrides: IConfigurationOverrides): T;
 		override getValue<T>(section: string, overrides: IConfigurationOverrides): T;
 		override getValue<T>(section?: string | IConfigurationOverrides): T {
-			return (section === AgentHostCustomTerminalToolEnabledSettingId ? customTerminalToolEnabled : undefined) as T;
+			return undefined as T;
 		}
 		override inspect<T>(): IConfigurationValue<T> {
 			return {};
@@ -262,7 +259,6 @@ function setup(store: Pick<DisposableStore, 'add'>, activeSession: ITestSessionW
 		activeSessionObs,
 		localManagedSandboxEnforced: managedSandboxEnforced,
 		localManagedSandboxAllowsBypass: managedSandboxAllowsBypass,
-		setCustomTerminalToolEnabled: enabled => customTerminalToolEnabled = enabled,
 		setManagedSandboxEnforced: enforced => {
 			provider.sandboxPolicies.set(activeSessionObs.get()!.sessionId, { enabled: enforced });
 			provider.fireChange();
@@ -699,7 +695,7 @@ suite('AgentHostPermissionPickerDelegate', () => {
 	});
 
 	test('offers the standalone sandbox toggle only for Copilot Agent Host sessions', async () => {
-		const { delegate, activeSessionObs, setCustomTerminalToolEnabled } = setup(store, makeActiveSession(), 'default');
+		const { delegate, activeSessionObs } = setup(store, makeActiveSession(), 'default');
 		await timeout(0);
 
 		assert.deepStrictEqual({
@@ -709,9 +705,6 @@ suite('AgentHostPermissionPickerDelegate', () => {
 			copilotApplicable: true,
 			sdkSetting: AgentSandboxSettingId.AgentSandboxEnabled,
 		});
-
-		setCustomTerminalToolEnabled(true);
-		assert.strictEqual(delegate.getSandboxToggleSettingId(), AgentSandboxSettingId.AgentSandboxEnabled);
 
 		activeSessionObs.set(makeActiveSession('claude'), undefined);
 		assert.deepStrictEqual({

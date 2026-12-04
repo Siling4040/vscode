@@ -18,7 +18,7 @@ import { IClaudeAgentSdkService } from './claudeAgentSdkService.js';
 import { buildClientToolMcpServer } from './clientTools/claudeClientToolMcpServer.js';
 import { toClaudeSdkModelId } from './claudeModelSelection.js';
 import type { IAgentHostNativeOTelConfig, IAgentHostTraceContext } from '../../common/otel/agentHostOTelService.js';
-import type { ClaudeTransport } from './claudeProxyService.js';
+import type { ClaudeTransport } from './claudeTransport.js';
 import { SessionClientToolsDiff } from './clientTools/claudeSessionClientToolsModel.js';
 import { McpServerType } from '../../../mcp/common/mcpPlatformTypes.js';
 import type { IMcpServerDefinition } from '../../../agentPlugins/common/pluginParsers.js';
@@ -118,27 +118,15 @@ export interface IBuildOptionsInput {
  */
 export async function buildOptions(
 	input: IBuildOptionsInput,
-	transport: ClaudeTransport,
+	_transport: ClaudeTransport,
 	logStderr: (data: string) => void,
 ): Promise<Options> {
-	const isProxy = transport.kind === 'proxy';
-	const subprocessEnv = buildSubprocessEnv(isProxy);
+	const subprocessEnv = buildSubprocessEnv(false);
 	const telemetryEnv = buildClaudeTelemetryEnv(input.telemetry, input.traceContext);
 	Object.assign(subprocessEnv, telemetryEnv);
 	const resolvedRgDiskPath = await rgDiskPath();
 	const settingsEnv: Record<string, string> = {
 		...telemetryEnv,
-		// Proxied (Copilot-routed) mode points the SDK at the local proxy on a
-		// per-session bearer. Native (BYO-Anthropic) mode omits both so the SDK
-		// uses its own credential resolution from the subprocess env
-		// (`ANTHROPIC_API_KEY`, or `CLAUDE_CODE_OAUTH_TOKEN` from `claude
-		// setup-token` — both forwarded by `buildSubprocessEnv`).
-		...(transport.kind === 'proxy'
-			? {
-				ANTHROPIC_BASE_URL: transport.handle.baseUrl,
-				ANTHROPIC_AUTH_TOKEN: `${transport.handle.nonce}.${input.sessionId}`,
-			}
-			: {}),
 		CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
 		USE_BUILTIN_RIPGREP: '0',
 		// Attribute the CLI's tool subprocesses (`gh`, …) to VS Code.

@@ -30,7 +30,6 @@ import {
 	type ChatErrorAction, type ChatToolCallCompleteAction, type ChatToolCallStartAction,
 } from '../../../../common/state/sessionActions.js';
 import type { AhpNotification } from '../../../../common/state/sessionProtocol.js';
-import { CopilotCliConfigKey } from '../../../../common/copilotCliConfig.js';
 import type { SessionMode } from '../../../../common/agentHostSchema.js';
 import { AgentHostSessionResidencyLimitEnvVar } from '../../../../common/agentService.js';
 import { CapiReplayMode, type ICapiReplayResponse, type IReplayVerificationOptions } from './capiReplayProxy.js';
@@ -354,7 +353,7 @@ export interface IAgentHostE2EProviderConfig {
 	readonly supportsWorktreeIsolation: boolean;
 	/**
 	 * Provider routes shell commands through the host-managed custom terminal
-	 * tool (gated by {@link CopilotCliConfigKey.EnableCustomTerminalTool}),
+	 * tool,
 	 * which exposes a terminal resource whose `cwd` / `pwd` output can be
 	 * asserted. Currently true only for Copilot — Codex and Claude run shell
 	 * commands inside their own SDK subprocess and never surface a host

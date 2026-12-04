@@ -19,7 +19,6 @@ import { createMarkdownCommandLink, MarkdownString } from '../../../../base/comm
 import { Disposable, DisposableStore, toDisposable } from '../../../../base/common/lifecycle.js';
 import { autorun, derived, derivedObservableWithCache, observableValue } from '../../../../base/common/observable.js';
 import { ThemeIcon } from '../../../../base/common/themables.js';
-import { basename } from '../../../../base/common/resources.js';
 import { hasKey, isDefined } from '../../../../base/common/types.js';
 import { URI, UriComponents } from '../../../../base/common/uri.js';
 import { Range } from '../../../../editor/common/core/range.js';
@@ -35,7 +34,6 @@ import { ConfigurationTarget, IConfigurationService } from '../../../../platform
 import { ContextKeyExpr } from '../../../../platform/contextkey/common/contextkey.js';
 import { IFileService } from '../../../../platform/files/common/files.js';
 import { IInstantiationService, ServicesAccessor } from '../../../../platform/instantiation/common/instantiation.js';
-import { ILabelService } from '../../../../platform/label/common/label.js';
 import { ILogService } from '../../../../platform/log/common/log.js';
 import { mcpAutoStartConfig, McpAutoStartValue } from '../../../../platform/mcp/common/mcpManagement.js';
 import { INotificationService } from '../../../../platform/notification/common/notification.js';
@@ -71,7 +69,6 @@ import { TEXT_FILE_EDITOR_ID } from '../../files/common/files.js';
 import { McpCommandIds } from '../common/mcpCommandIds.js';
 import { mcpWorkspaceRootConfig } from '../common/mcpConfiguration.js';
 import { McpContextKeys } from '../common/mcpContextKeys.js';
-import { IMcpCopilotGlobalConfigurationService } from '../common/mcpCopilotGlobalConfigurationService.js';
 import { IMcpRegistry } from '../common/mcpRegistryTypes.js';
 import { HasInstalledMcpServersContext, IMcpSamplingService, IMcpServer, IMcpServerStartOpts, IMcpService, IMcpWorkbenchService, InstalledMcpServersViewId, LazyCollectionState, McpCapability, McpCollectionDefinition, McpConnectionState, McpDefinitionReference, mcpOAuthClientSecretStorageKey, mcpPromptPrefix, McpServerCacheState, McpStartServerInteraction } from '../common/mcpTypes.js';
 import { startServerAndWaitForLiveTools } from '../common/mcpTypesUtils.js';
@@ -1556,7 +1553,6 @@ async function openMcpConfigurationFile(fileService: IFileService, editorService
 }
 
 const emptyVscodeMcpConfiguration = { servers: {} };
-const emptyCopilotGlobalMcpConfiguration = { mcpServers: {} };
 
 /** Options accepted by {@link McpCommandIds.OpenUserMcp}. */
 export interface IOpenUserMcpConfigurationOptions {
@@ -1575,61 +1571,11 @@ export class OpenUserMcpResourceCommand extends Action2 {
 		});
 	}
 
-	async run(accessor: ServicesAccessor, options?: IOpenUserMcpConfigurationOptions): Promise<void> {
+	async run(accessor: ServicesAccessor, _options?: IOpenUserMcpConfigurationOptions): Promise<void> {
 		const fileService = accessor.get(IFileService);
 		const editorService = accessor.get(IEditorService);
-		const quickInputService = accessor.get(IQuickInputService);
-		const labelService = accessor.get(ILabelService);
-		const commandService = accessor.get(ICommandService);
-		const copilotGlobalConfigurationService = accessor.get(IMcpCopilotGlobalConfigurationService);
 		const legacyResource = accessor.get(IUserDataProfileService).currentProfile.mcpResource;
-
-		const copilotGlobalResource = options?.legacy ? undefined : await copilotGlobalConfigurationService.getConfigurationResource();
-		if (!copilotGlobalResource) {
-			await openMcpConfigurationFile(fileService, editorService, legacyResource, emptyVscodeMcpConfiguration);
-			return;
-		}
-
-		const [hasCopilotGlobal, hasLegacy] = await Promise.all([fileService.exists(copilotGlobalResource), fileService.exists(legacyResource)]);
-		type UserConfigurationItem = IQuickPickItem & { readonly configuration?: { readonly resource: URI; readonly empty: object } };
-		const items: (UserConfigurationItem | IQuickPickSeparator)[] = [{
-			label: localize('mcp.userConfig.copilotGlobal', "Copilot Global"),
-			description: hasCopilotGlobal ? localize('mcp.userConfig.recommended', "Recommended") : localize('mcp.userConfig.recommendedNotExisting', "Recommended, not existing"),
-			detail: basename(copilotGlobalResource),
-			tooltip: labelService.getUriLabel(copilotGlobalResource),
-			configuration: { resource: copilotGlobalResource, empty: emptyCopilotGlobalMcpConfiguration },
-		}];
-		// The legacy file is only offered when it already exists, so new configuration goes to Copilot Global.
-		if (hasLegacy) {
-			items.push({
-				label: localize('mcp.userConfig.vscode', "VS Code User Configuration"),
-				description: localize('mcp.userConfig.legacy', "Legacy"),
-				detail: basename(legacyResource),
-				tooltip: labelService.getUriLabel(legacyResource),
-				configuration: { resource: legacyResource, empty: emptyVscodeMcpConfiguration },
-			});
-		}
-		items.push({
-			type: 'separator',
-		}, {
-			label: localize('mcp.userConfig.openCustomizations', "Open MCP Customizations"),
-			iconClass: ThemeIcon.asClassName(Codicon.settingsGear),
-		});
-
-		const selected = await quickInputService.pick(items, {
-			title: localize('mcp.userConfig.title', "Open User MCP Configuration"),
-			placeHolder: localize('mcp.userConfig.placeholder', "Select the configuration to open"),
-			matchOnDescription: true,
-			matchOnDetail: true,
-		});
-		if (!selected) {
-			return;
-		}
-		if (!selected.configuration) {
-			await commandService.executeCommand(AICustomizationManagementCommands.OpenEditor, AICustomizationManagementSection.McpServers);
-			return;
-		}
-		await openMcpConfigurationFile(fileService, editorService, selected.configuration.resource, selected.configuration.empty);
+		await openMcpConfigurationFile(fileService, editorService, legacyResource, emptyVscodeMcpConfiguration);
 	}
 }
 
@@ -1650,50 +1596,8 @@ export class OpenRemoteUserMcpResourceCommand extends Action2 {
 	async run(accessor: ServicesAccessor): Promise<void> {
 		const fileService = accessor.get(IFileService);
 		const editorService = accessor.get(IEditorService);
-		const quickInputService = accessor.get(IQuickInputService);
-		const labelService = accessor.get(ILabelService);
-		const copilotGlobalConfigurationService = accessor.get(IMcpCopilotGlobalConfigurationService);
 		const remoteProfile = await accessor.get(IRemoteUserDataProfilesService).getRemoteProfile(accessor.get(IUserDataProfileService).currentProfile);
-		const vscodeResource = remoteProfile.mcpResource;
-
-		// The service resolves against the connected remote's home directory, never the local one.
-		const copilotResource = await copilotGlobalConfigurationService.getConfigurationResource();
-		if (!copilotResource) {
-			await openMcpConfigurationFile(fileService, editorService, vscodeResource, emptyVscodeMcpConfiguration);
-			return;
-		}
-
-		const [hasCopilot, hasVscode] = await Promise.all([fileService.exists(copilotResource), fileService.exists(vscodeResource)]);
-		// The VS Code file is only offered when it already exists, so new configuration goes to Copilot; with nothing else to choose from, open it directly.
-		if (!hasVscode) {
-			await openMcpConfigurationFile(fileService, editorService, copilotResource, emptyCopilotGlobalMcpConfiguration);
-			return;
-		}
-
-		type RemoteConfigurationItem = IQuickPickItem & { readonly configuration: { readonly resource: URI; readonly empty: object } };
-		const items: RemoteConfigurationItem[] = [{
-			label: localize('mcp.remoteUserConfig.copilot', "Copilot Remote Configuration"),
-			description: hasCopilot ? localize('mcp.remoteUserConfig.recommended', "Recommended") : localize('mcp.remoteUserConfig.recommendedNotExisting', "Recommended, not existing"),
-			detail: labelService.getUriLabel(copilotResource),
-			tooltip: labelService.getUriLabel(copilotResource),
-			configuration: { resource: copilotResource, empty: emptyCopilotGlobalMcpConfiguration },
-		}, {
-			label: localize('mcp.remoteUserConfig.vscode', "VS Code Remote User Configuration"),
-			description: localize('mcp.remoteUserConfig.vscodeProfile', "VS Code profile"),
-			detail: labelService.getUriLabel(vscodeResource),
-			tooltip: labelService.getUriLabel(vscodeResource),
-			configuration: { resource: vscodeResource, empty: emptyVscodeMcpConfiguration },
-		}];
-
-		const selected = await quickInputService.pick(items, {
-			title: localize('mcp.remoteUserConfig.title', "Open Remote User MCP Configuration"),
-			placeHolder: localize('mcp.remoteUserConfig.placeholder', "Select the remote configuration to open"),
-			matchOnDescription: true,
-			matchOnDetail: true,
-		});
-		if (selected) {
-			await openMcpConfigurationFile(fileService, editorService, selected.configuration.resource, selected.configuration.empty);
-		}
+		await openMcpConfigurationFile(fileService, editorService, remoteProfile.mcpResource, emptyVscodeMcpConfiguration);
 	}
 }
 

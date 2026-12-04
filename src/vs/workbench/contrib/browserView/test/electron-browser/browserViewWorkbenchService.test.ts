@@ -23,8 +23,6 @@ import { IAgentNetworkFilterService } from '../../../../../platform/networkFilte
 import { IWorkspaceContextService } from '../../../../../platform/workspace/common/workspace.js';
 import { IWorkspaceTrustEnablementService, IWorkspaceTrustManagementService } from '../../../../../platform/workspace/common/workspaceTrust.js';
 import { INativeWorkbenchEnvironmentService } from '../../../../services/environment/electron-browser/environmentService.js';
-import { ICopilotHomeService } from '../../../../../platform/environment/common/copilotHome.js';
-import { TestCopilotHomeService } from '../../../../../platform/environment/test/common/testCopilotHomeService.js';
 import { EditorInput } from '../../../../common/editor/editorInput.js';
 import { IEditorOptions, IResourceEditorInput } from '../../../../../platform/editor/common/editor.js';
 import { reviveBrowserEditorViewState } from '../../common/browserEditorInput.js';
@@ -97,7 +95,6 @@ suite('BrowserViewWorkbenchService', () => {
 			userHome: URI.file('/home/test'),
 			remoteAuthority,
 		}));
-		instantiationService.stub(ICopilotHomeService, new TestCopilotHomeService(URI.file('/home/test')));
 		instantiationService.stub(IWorkspaceTrustEnablementService, upcastPartial<IWorkspaceTrustEnablementService>({
 			isWorkspaceTrustEnabled: () => false,
 		}));
@@ -894,7 +891,7 @@ suite('BrowserViewWorkbenchService', () => {
 		const { remoteNetworks, trustedLocalFileRoots, trustAllLocalFiles } = windowConfigurations.at(-1)!;
 		assert.deepStrictEqual({ remoteNetworks, trustedLocalFileRoots, trustAllLocalFiles }, {
 			remoteNetworks: { 'ssh-remote+host': { proxy: proxy(1), scheme: 'vscode-remote', trustedRoots: ['/repo'], trustAllFiles: true, caseSensitive: true } },
-			trustedLocalFileRoots: [URI.file('/home/test/.copilot').fsPath, instantiationService.get(IWorkspaceContextService).getWorkspace().folders[0].uri.fsPath, URI.file('/local').fsPath],
+			trustedLocalFileRoots: [instantiationService.get(IWorkspaceContextService).getWorkspace().folders[0].uri.fsPath, URI.file('/local').fsPath],
 			trustAllLocalFiles: true,
 		});
 	});

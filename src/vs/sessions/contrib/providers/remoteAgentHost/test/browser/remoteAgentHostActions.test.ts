@@ -15,7 +15,6 @@ import { CancellationError } from '../../../../../../base/common/errors.js';
 import { toDisposable } from '../../../../../../base/common/lifecycle.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../../base/test/common/utils.js';
 import { IRemoteAgentHostService, RemoteAgentHostConnectionStatus, RemoteAgentHostEntryType, RemoteAgentHostsEnabledSettingId } from '../../../../../../platform/agentHost/common/remoteAgentHostService.js';
-import { GitHubEnvironmentsAvailableContext, GitHubEnvironmentsEnabledSettingId } from '../../../../../../platform/agentHost/common/missionControlEnvironment.js';
 import { ISSHRemoteAgentHostService, SSHAuthMethod, type ISSHAgentHostConfig, type ISSHAgentHostConnection, type SSHAgentHostConnectionRequest } from '../../../../../../platform/agentHost/common/sshRemoteAgentHost.js';
 import { TestInstantiationService } from '../../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
 import { TestConfigurationService } from '../../../../../../platform/configuration/test/common/testConfigurationService.js';
@@ -39,13 +38,10 @@ import { IAgentHostSessionsProvider } from '../../../../../../workbench/contrib/
 import { SessionView } from '../../../../../../workbench/contrib/sessions/browser/parts/sessionView.js';
 import { ISessionWorkspace, SESSION_WORKSPACE_GROUP_REMOTE } from '../../../../../../workbench/services/sessions/common/session.js';
 import { SessionWorkspacePickerGroupContext } from '../../../../../../workbench/contrib/sessions/common/contextkeys.js';
-import { ConnectMissionControlEnvironmentCommand } from '../../../../../../workbench/contrib/chat/browser/remoteAgentHost/missionControlEnvironmentActions.js';
 import { TestNotificationService } from '../../../../../../platform/notification/test/common/testNotificationService.js';
 import { isIMenuItem, MenuRegistry } from '../../../../../../platform/actions/common/actions.js';
 import { MenuService } from '../../../../../../platform/actions/common/menuService.js';
 import { Menus } from '../../../../../../workbench/contrib/sessions/browser/menus.js';
-import '../../browser/missionControlAgentHost.contribution.js';
-import { getSessionCreationEnvironments } from '../../../../../../workbench/contrib/sessions/browser/chat/sessionEnvironmentPicker.js';
 import { IWSLRemoteAgentHostService } from '../../../../../../platform/agentHost/common/wslRemoteAgentHost.js';
 import { IQuickInputService, QuickInputHideReason, type IQuickPick, type IQuickPickItem, type QuickPickInput } from '../../../../../../platform/quickinput/common/quickInput.js';
 import { IOpenerService } from '../../../../../../platform/opener/common/opener.js';
@@ -64,7 +60,6 @@ suite('Remote Agent Host actions', () => {
 
 	test('remote connection picker labels end with an ellipsis', () => {
 		assert.deepStrictEqual([
-			RemoteAgentHostCommandIds.connectViaMissionControl,
 			RemoteAgentHostCommandIds.connectViaTunnel,
 			RemoteAgentHostCommandIds.connectViaSSH,
 			RemoteAgentHostCommandIds.connectViaWSL,
@@ -72,98 +67,28 @@ suite('Remote Agent Host actions', () => {
 			const command = MenuRegistry.getMenuItems(Menus.SessionWorkspaceManage).filter(isIMenuItem).find(item => item.command.id === id)?.command;
 			const title = command?.shortTitle ?? command?.title;
 			return typeof title === 'string' ? title : title?.value;
-		}), ['GitHub Environments...', 'Dev Tunnels...', 'SSH...', 'WSL...']);
+		}), ['Dev Tunnels...', 'SSH...', 'WSL...']);
 	});
 
-	for (const environmentsEnabled of [false, true]) {
-		test(`Remotes sections match the registered Environment picker order (environments: ${environmentsEnabled})`, () => {
-			const configuration = new TestConfigurationService({
-				[RemoteAgentHostsEnabledSettingId]: true,
-				[GitHubEnvironmentsEnabledSettingId]: environmentsEnabled,
-				'chat.disableAIFeatures': false,
-			});
-			store.add(configuration.onDidChangeConfigurationEmitter);
-			const context = store.add(new ContextKeyService(configuration));
-			ChatContextKeys.enabled.bindTo(context).set(true);
-			GitHubEnvironmentsAvailableContext.bindTo(context).set(environmentsEnabled);
-			SessionWorkspacePickerGroupContext.bindTo(context).set(SESSION_WORKSPACE_GROUP_REMOTE);
-			const menus = store.add(new MenuService(new class extends mock<ICommandService>() { }(), new MockKeybindingService(), store.add(new InMemoryStorageService())));
-			const kinds = new Map<string, RemoteKind>([
-				[RemoteAgentHostCommandIds.connectViaMissionControl, 'environment'],
-				[RemoteAgentHostCommandIds.connectViaTunnel, 'tunnel'],
-				[RemoteAgentHostCommandIds.connectViaWSL, 'wsl'],
-				[RemoteAgentHostCommandIds.connectViaSSH, 'ssh'],
-			]);
-			const pickerKinds = menus.getMenuActions(Menus.SessionWorkspaceManage, context)
-				.flatMap(([, actions]) => actions.flatMap(action => kinds.has(action.id) ? [kinds.get(action.id)!] : []));
-			assert.deepStrictEqual(getVisibleRemoteKinds(OS, environmentsEnabled), pickerKinds);
+	test('Remotes sections match the registered Environment picker order', () => {
+		const configuration = new TestConfigurationService({
+			[RemoteAgentHostsEnabledSettingId]: true,
+			'chat.disableAIFeatures': false,
 		});
-	}
-
-	for (const outcome of ['selected', 'cancelled-connection', 'cancelled-folder', 'missing-provider', 'empty-workspace'] as const) {
-		test(`Mission Control environment selection opens its folder picker: ${outcome}`, async () => {
-			const instantiation = store.add(new TestInstantiationService());
-			const folder = URI.parse('vscode-agent-host://cloudsandbox__environment/c:/Users/test/code/project');
-			const calls: object[] = [];
-			const errors: string[] = [];
-			const visible = observableValue('visible', false);
-			const provider = upcastPartial<IAgentHostSessionsProvider>({
-				id: 'agenthost-environment',
-				label: 'Environment', icon: Codicon.remote, environment: { id: 'remote', label: 'Remote' },
-				connectionStatus: observableValue('connected', RemoteAgentHostConnectionStatus.connected),
-				isVisibleInEnvironmentPicker: visible,
-				showInEnvironmentPicker: () => { visible.set(true, undefined); calls.push({ show: true }); },
-				remoteAddress: 'cloudsandbox:environment',
-				browseActions: [{
-					label: 'Folders', icon: Codicon.folder, providerId: 'agenthost-environment',
-					run: async () => {
-						calls.push({ browse: true });
-						return outcome === 'cancelled-folder' ? undefined : upcastPartial<ISessionWorkspace>({
-							folders: outcome === 'empty-workspace' ? [] : [{ root: folder, workingDirectory: folder, name: 'Project', description: undefined }],
-						});
-					},
-				}],
-			});
-			instantiation.stub(ICommandService, {}, 'executeCommand', async (id: string, onBack?: () => void) => {
-				calls.push({ command: id, onBack });
-				return outcome === 'cancelled-connection' ? undefined : 'environment';
-			});
-			instantiation.stub(INotificationService, new class extends TestNotificationService {
-				override error(message: Parameters<TestNotificationService['error']>[0]) {
-					errors.push(String(message));
-					return super.error(message);
-				}
-			}());
-			instantiation.stub(ISessionsProvidersService, { getProviders: () => outcome === 'missing-provider' ? [] : [provider] });
-			instantiation.stub(ISessionsService, upcastPartial<ITestSessionsService>({
-				activeSession: observableValue<ITestSessionWithChat | undefined>('activeSession', undefined),
-				openNewSession: async () => {
-					calls.push({ openNewSession: true });
-					return { session: undefined, trustDeclined: false };
-				},
-			}));
-			instantiation.stub(ISessionsPartService, {
-				getActiveSessionView: () => upcastPartial<SessionView>({
-					selectWorkspace: (uri, options) => {
-						assert.strictEqual(getSessionCreationEnvironments([provider])[0]?.id, provider.id);
-						calls.push({ selected: uri.toString(), providerId: options?.providerId });
-						return 'applied';
-					},
-				}),
-			});
-			const onBack = () => { };
-			await instantiation.invokeFunction(accessor => CommandsRegistry.getCommand(RemoteAgentHostCommandIds.connectViaMissionControl)!.handler(accessor, onBack));
-			assert.deepStrictEqual({ calls, errors, visible: visible.get() }, {
-				calls: [
-					{ command: ConnectMissionControlEnvironmentCommand, onBack },
-					...(outcome === 'selected' || outcome === 'cancelled-folder' || outcome === 'empty-workspace' ? [{ browse: true }] : []),
-					...(outcome === 'selected' ? [{ show: true }, { openNewSession: true }, { selected: folder.toString(), providerId: provider.id }] : []),
-				],
-				errors: outcome === 'missing-provider' ? ['Error: The connected environment is not available for folder browsing.'] : [],
-				visible: outcome === 'selected',
-			});
-		});
-	}
+		store.add(configuration.onDidChangeConfigurationEmitter);
+		const context = store.add(new ContextKeyService(configuration));
+		ChatContextKeys.enabled.bindTo(context).set(true);
+		SessionWorkspacePickerGroupContext.bindTo(context).set(SESSION_WORKSPACE_GROUP_REMOTE);
+		const menus = store.add(new MenuService(new class extends mock<ICommandService>() { }(), new MockKeybindingService(), store.add(new InMemoryStorageService())));
+		const kinds = new Map<string, RemoteKind>([
+			[RemoteAgentHostCommandIds.connectViaTunnel, 'tunnel'],
+			[RemoteAgentHostCommandIds.connectViaWSL, 'wsl'],
+			[RemoteAgentHostCommandIds.connectViaSSH, 'ssh'],
+		]);
+		const pickerKinds = menus.getMenuActions(Menus.SessionWorkspaceManage, context)
+			.flatMap(([, actions]) => actions.flatMap(action => kinds.has(action.id) ? [kinds.get(action.id)!] : []));
+		assert.deepStrictEqual(getVisibleRemoteKinds(OS), pickerKinds);
+	});
 
 	test('WSL selection reveals the host and awaits the new session before selecting its workspace', async () => {
 		const instantiation = store.add(new TestInstantiationService());

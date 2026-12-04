@@ -13,7 +13,6 @@ export const RemoteAgentHostCommandIds = {
 	addNewSSHHost: 'workbench.action.sessions.addNewSSHHost',
 	configureSSHHosts: 'workbench.action.sessions.configureSSHHosts',
 	connectViaTunnel: 'workbench.action.sessions.connectViaTunnel',
-	connectViaMissionControl: 'workbench.action.sessions.connectViaMissionControl',
 	connectViaWSL: 'workbench.action.sessions.connectViaWSL',
 	updateRemoteAgentHost: 'workbench.action.sessions.updateRemoteAgentHost',
 } as const;

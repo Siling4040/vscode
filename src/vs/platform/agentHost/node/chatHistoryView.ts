@@ -7,11 +7,11 @@ import { generateUuid } from '../../../base/common/uuid.js';
 import { ActionType } from '../common/state/sessionActions.js';
 import { JsonRpcErrorCodes, ProtocolError } from '../common/state/sessionProtocol.js';
 import type { Turn } from '../common/state/sessionState.js';
-import { DEFAULT_MAX_REASSEMBLY_BYTES } from '../common/webPubSub/chunking.js';
+export const MAX_RELAY_PAYLOAD_BYTES = 32 * 1024 * 1024;
 
 const pageBytes = 4 * 1024 * 1024;
 // Includes room for the JSON-RPC envelope, sequence, and cursor.
-const maximumBytes = DEFAULT_MAX_REASSEMBLY_BYTES - 1024;
+const maximumBytes = MAX_RELAY_PAYLOAD_BYTES - 1024;
 
 /** A connection's boundary between retained and displayed turns. Never stored in authoritative state. */
 export class ChatHistoryView {

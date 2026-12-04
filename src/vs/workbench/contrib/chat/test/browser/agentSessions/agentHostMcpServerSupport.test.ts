@@ -20,10 +20,9 @@ import { McpServerType } from '../../../../../../platform/mcp/common/mcpPlatform
 import { McpResourceFormat } from '../../../../../../platform/mcp/common/mcpWorkspaceConfiguration.js';
 import { COPILOT_STRICT_PLUGIN_ONLY_CUSTOMIZATION_CONFIG } from '../../../../../../platform/policy/common/copilotManagedSettings.js';
 import { StorageScope } from '../../../../../../platform/storage/common/storage.js';
-import { AgentHostMcpServerApplicability, AgentHostMcpServerDelivery, AgentHostMcpServerEnablementState, AgentHostMcpServerSourceKind, AgentHostMcpSupportReason, assessMcpServersForCopilotAgentHost, COPILOT_CHAT_GITHUB_MCP_COLLECTION_ID, IAgentHostInstalledMcpServer, IAgentHostMcpServerSupport, IAgentHostMcpServerSupportSnapshot, mergeInstalledMcpServersIntoAgentHostSupportAssessment, resolveMcpServersForAgentHostDelivery } from '../../../browser/agentSessions/agentHost/agentHostMcpServerSupport.js';
+import { AgentHostMcpServerApplicability, AgentHostMcpServerDelivery, AgentHostMcpServerEnablementState, AgentHostMcpServerSourceKind, AgentHostMcpSupportReason, assessMcpServersForCopilotAgentHost, COPILOT_CHAT_GITHUB_MCP_COLLECTION_ID, IAgentHostInstalledMcpServer, IAgentHostMcpServerSupport, IAgentHostMcpServerSupportSnapshot, mergeInstalledMcpServersIntoAgentHostSupportAssessment } from '../../../browser/agentSessions/agentHost/agentHostMcpServerSupport.js';
 import { AgentHostMcpServerSupportScope, createCustomizationMcpServerCompatibilityScope, getMcpCompatibilityDetail, IAgentHostMcpServerSupportScope } from '../../../browser/agentSessions/agentHost/agentHostMcpServerSupportScope.js';
 import { ContributionEnablementState } from '../../../common/enablement.js';
-import { AICustomizationSources } from '../../../common/aiCustomizationWorkspaceService.js';
 import { ExternalDiscoverySource } from '../../../../mcp/common/mcpConfiguration.js';
 import { IMcpConfigPath, IMcpServer, IMcpService, IMcpWorkbenchService, IWorkbenchMcpServer, LazyCollectionState, McpCollectionDefinition, McpCollectionProvenance, McpServerDefinition, McpServerEnablementState, McpServerLaunch, McpServerTransportStdio, McpServerTransportType, McpServerTrust } from '../../../../mcp/common/mcpTypes.js';
 import { IConfigurationResolverService } from '../../../../../services/configurationResolver/common/configurationResolver.js';
@@ -258,39 +257,6 @@ suite('agentHostMcpServerSupport', () => {
 			{ name: 'github', source: AgentHostMcpServerSourceKind.Extension, delivery: AgentHostMcpServerDelivery.ProviderBuiltIn, compatibility: 'supported' },
 		]);
 	});
-
-	for (const windowRemoteAuthority of [null, 'ssh-remote+devbox']) {
-		for (const sessionType of ['agent-host-copilotcli', 'remote-ssh-remote+devbox-copilotcli', 'agent-host-claude']) {
-			test(`Copilot-home delivery for ${sessionType} in window ${windowRemoteAuthority}`, async () => {
-				const isRuntimeDiscovered = (remoteAuthority: string | null) => sessionType === 'agent-host-copilotcli' && remoteAuthority === windowRemoteAuthority;
-				const authorities = [null, 'ssh-remote+devbox', 'ssh-remote+other'];
-				const servers = authorities.map(remoteAuthority => makeMcpServer({
-					id: `copilot.${remoteAuthority}.server`,
-					collectionId: `copilot.${remoteAuthority}`,
-					provenance: McpCollectionProvenance.ExternalConfiguration,
-					discoverySource: ExternalDiscoverySource.Copilot,
-					remoteAuthority,
-					collectionOrigin: URI.file('/custom/copilot/mcp-config.json'),
-				}));
-
-				const result = await resolveMcpServersForAgentHostDelivery(servers, makeConfigurationResolverService(), sessionType, [], windowRemoteAuthority);
-
-				assert.deepStrictEqual(result.map(({ source, delivery, compatibility }) => ({
-					kind: source.kind,
-					group: source.group,
-					remoteAuthority: source.remoteAuthority,
-					delivery,
-					compatibility,
-				})), authorities.map(remoteAuthority => ({
-					kind: AgentHostMcpServerSourceKind.CopilotHome,
-					group: AICustomizationSources.user,
-					remoteAuthority,
-					delivery: isRuntimeDiscovered(remoteAuthority) ? AgentHostMcpServerDelivery.RuntimeDiscovered : AgentHostMcpServerDelivery.NotDelivered,
-					compatibility: isRuntimeDiscovered(remoteAuthority) ? { kind: 'supported' } : { kind: 'unsupported', reasons: [AgentHostMcpSupportReason.CopilotHomeNotForwarded] },
-				})));
-			});
-		}
-	}
 
 	test('does not deliver unsupported configurations', async () => {
 		const root = URI.file('/workspace');

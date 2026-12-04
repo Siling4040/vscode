@@ -240,7 +240,7 @@ steps:
           env:
             VSCODE_SMOKE_TEST_POLICY: '1'
             # Keep the smoke test data dir (user-data, extensions, workspace and the
-            # Copilot CLI session state under `os.tmpdir()`) on the large work volume
+            # agent session state under `os.tmpdir()`) on the large work volume
             # instead of the small OS root disk (`/tmp`), which has filled up and
             # crashed the agent worker with "No space left on device".
             TMPDIR: $(Agent.TempDirectory)
@@ -286,11 +286,6 @@ steps:
       displayName: Diagnostics after smoke test run (disk space, processes, max_user_watches, number of opened file handles)
       continueOnError: true
       condition: succeededOrFailed()
-
-  - ${{ if containsValue(parameters.VSCODE_TEST_IDS, 'copilot') }}:
-    - template: ../../copilot/product-test-steps.yml@self
-      parameters:
-        OS: linux
 
   - script: node build/azure-pipelines/common/testCheckpoint.ts collect-results
     displayName: Check test output availability

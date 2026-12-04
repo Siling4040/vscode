@@ -40,8 +40,7 @@ import { NotificationTelemetryId, type NotificationTelemetry } from '../../../..
 import { IProgressService, Progress, ProgressLocation } from '../../../../../../platform/progress/common/progress.js';
 import { URI } from '../../../../../../base/common/uri.js';
 import { CustomizationInstallationConfigurationService, ICustomizationInstallationConfigurationService } from '../../../browser/agentSessions/agentHost/customizationInstallationConfigurationService.js';
-import { AICustomizationManagementEditor, CopilotConnectorDetailOpenResult, isCurrentConnectorDetailNavigation, isCurrentPluginContributionNavigation } from '../../../browser/aiCustomization/aiCustomizationManagementEditor.js';
-import { ICopilotConnector, ICopilotConnectorsService } from '../../../browser/aiCustomization/copilotConnectorsService.js';
+import { AICustomizationManagementEditor, isCurrentConnectorDetailNavigation, isCurrentPluginContributionNavigation } from '../../../browser/aiCustomization/aiCustomizationManagementEditor.js';
 import { IAICustomizationListItem } from '../../../browser/aiCustomization/aiCustomizationItemSource.js';
 import { AgentPluginItemKind, IAgentPluginItem } from '../../../browser/agentPluginEditor/agentPluginItems.js';
 import { ChatConfiguration } from '../../../common/constants.js';
@@ -128,50 +127,6 @@ suite('aiCustomizationManagementEditor', () => {
 			['Customizations', undefined],
 			['Customizations', undefined],
 		]);
-	});
-
-	test('opens a Copilot connector detail by display name', async () => {
-		const input = store.add(new AICustomizationManagementEditorInput());
-		const connector: ICopilotConnector = {
-			name: 'connector-catalog-entry-7f3a',
-			displayName: 'Linear',
-			description: 'Triage your open issues in Linear',
-			tags: [],
-			keywords: [],
-			capabilities: [],
-			representativeQueries: [],
-			connectionStatus: 'not_connected',
-			scopes: [],
-			mcpServers: [],
-		};
-		const opened: ICopilotConnector[] = [];
-		const selectedSections: AICustomizationManagementSection[] = [];
-		const harness = {
-			contentNavigationGeneration: 1,
-			input,
-			copilotConnectorsService: {
-				getConnectors: async () => [connector],
-			} as Pick<ICopilotConnectorsService, 'getConnectors'>,
-			selectSectionById: (section: AICustomizationManagementSection) => selectedSections.push(section),
-			showEmbeddedConnectorDetail: (candidate: ICopilotConnector) => opened.push(candidate),
-		};
-		const showCopilotConnectorDetail = Reflect.get(AICustomizationManagementEditor.prototype, 'showCopilotConnectorDetail') as (
-			this: typeof harness,
-			connectorName: string,
-			connectorDisplayName?: string,
-		) => Promise<CopilotConnectorDetailOpenResult>;
-
-		const result = await showCopilotConnectorDetail.call(harness, 'linear', 'Linear');
-
-		assert.deepStrictEqual({
-			result,
-			selectedSections,
-			opened: opened.map(candidate => candidate.name),
-		}, {
-			result: CopilotConnectorDetailOpenResult.Opened,
-			selectedSections: [AICustomizationManagementSection.McpServers],
-			opened: ['connector-catalog-entry-7f3a'],
-		});
 	});
 
 	test('rejects stale plugin contribution navigation', () => {
@@ -446,8 +401,8 @@ suite('aiCustomizationManagementEditor', () => {
 				},
 			},
 			mcpListWidget: {
-				revealAndSelectServer: (serverId: string | undefined, name: string, connectorName?: string) => {
-					calls.push(`mcp:${serverId}:${name}:${connectorName}`);
+				revealAndSelectServer: (serverId: string | undefined, name: string) => {
+					calls.push(`mcp:${serverId}:${name}`);
 					return true;
 				},
 			},
@@ -464,7 +419,6 @@ suite('aiCustomizationManagementEditor', () => {
 		await skillNavigation;
 		await revealInstalledCustomization.call(editor, { section: AICustomizationManagementSection.Plugins, name: 'Security plugin', uri: pluginUri });
 		await revealInstalledCustomization.call(editor, { section: AICustomizationManagementSection.McpServers, name: 'Security server', mcpServerId: 'security-server' });
-		await revealInstalledCustomization.call(editor, { section: AICustomizationManagementSection.McpServers, name: 'Mail', mcpConnectorName: 'mail' });
 
 		assert.deepStrictEqual({
 			beforeSectionLoaded,
@@ -477,9 +431,7 @@ suite('aiCustomizationManagementEditor', () => {
 				`section:${AICustomizationManagementSection.Plugins}`,
 				'plugin:/plugins/security',
 				`section:${AICustomizationManagementSection.McpServers}`,
-				'mcp:security-server:Security server:undefined',
-				`section:${AICustomizationManagementSection.McpServers}`,
-				'mcp:undefined:Mail:mail',
+				'mcp:security-server:Security server',
 			],
 		});
 	});
@@ -932,7 +884,6 @@ suite('aiCustomizationManagementEditor', () => {
 		group: { id: number };
 		closeCustomizationEditor(): Promise<boolean>;
 		runMarketplacePrompt(prompt: string): Promise<void>;
-		createCanvas(): Promise<void>;
 	};
 
 	type MutableConfigurationInspection = {
@@ -1265,26 +1216,7 @@ suite('aiCustomizationManagementEditor', () => {
 		);
 	});
 
-	test('starts Canvas creation in a new Agents Window chat', async () => {
-		const editor = createTestEditor();
-		store.add(editor.editorPreviewDisposables);
-		const calls: { commandId: string; args: readonly unknown[] }[] = [];
-		editor.workspaceService.isSessionsWindow = true;
-		editor.commandService = {
-			executeCommand: async (commandId, ...args) => {
-				calls.push({ commandId, args });
-			},
-		};
-
-		await editor.createCanvas();
-
-		assert.deepStrictEqual(calls, [{
-			commandId: 'workbench.action.sessions.newChat',
-			args: [{ prompt: '/create-canvas ', prefillPrompt: true, noWorkspace: true }],
-		}]);
-	});
-
-	test('runs marketplace prompts in a new Copilot sidebar session outside the Agents Window', async () => {
+	test('runs marketplace prompts in a new chat outside the Agents Window', async () => {
 		const editor = createTestEditor();
 		store.add(editor.editorPreviewDisposables);
 		const calls: { commandId: string; args: readonly unknown[] }[] = [];
@@ -1308,11 +1240,11 @@ suite('aiCustomizationManagementEditor', () => {
 
 		assert.deepStrictEqual({ calls, inputValues, focused }, {
 			calls: [{
-				commandId: 'workbench.action.chat.openNewSessionSidebar.agent-host-copilotcli',
-				args: [],
+				commandId: 'workbench.action.chat.open',
+				args: [{ query: 'Review this change', isPartialQuery: true }],
 			}],
-			inputValues: ['Review this change'],
-			focused: true,
+			inputValues: [],
+			focused: false,
 		});
 	});
 
@@ -2135,9 +2067,10 @@ suite('aiCustomizationManagementEditor', () => {
 			sections: [{ id: section }],
 			sectionContextKey: { set() { } },
 			mcpListWidget: { setVisible() { }, focusSearch() { } },
+			mcpDetailDisposables: { clear() { } },
 		});
 		editor.selectedSection = section;
-		editor.viewMode = 'connectorDetail';
+		editor.viewMode = 'mcpDetail';
 		const selectInSidebar = (browserEvent?: UIEvent) => editor.onDidChangeSidebarSelection({ elements: [{ id: section }], indexes: [0], browserEvent });
 
 		selectInSidebar();
@@ -2145,7 +2078,7 @@ suite('aiCustomizationManagementEditor', () => {
 		selectInSidebar(new MouseEvent('click'));
 
 		assert.deepStrictEqual({ afterProgrammaticSelection, afterUserSelection: editor.viewMode, selected: editor.selectedSection }, {
-			afterProgrammaticSelection: 'connectorDetail',
+			afterProgrammaticSelection: 'mcpDetail',
 			afterUserSelection: 'list',
 			selected: section,
 		});

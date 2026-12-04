@@ -42,10 +42,8 @@ import { IAgentSdkDownloader } from '../../../node/agentSdkDownloader.js';
 import { CodexAgent } from '../../../node/codex/codexAgent.js';
 import { codexRetainedCommandOutputContent } from '../../../node/codex/codexTerminalOutput.js';
 import { ICodexAppServerClient, ClientRequestMethod, ClientRequestParams } from '../../../node/codex/codexAppServerClient.js';
-import { ICodexProxyHandle, ICodexProxyService } from '../../../node/codex/codexProxyService.js';
 import { Thread } from '../../../node/codex/protocol/generated/v2/Thread.js';
 import type { Turn as CodexTurn } from '../../../node/codex/protocol/generated/v2/Turn.js';
-import { ICopilotApiService } from '../../../node/shared/copilotApiService.js';
 import { IAgentHostWorktreeIsolation, NullAgentHostWorktreeIsolation } from '../../../node/shared/worktreeIsolation.js';
 import { createSessionDataService, TestSessionDatabase } from '../../common/sessionTestHelpers.js';
 import { createTestAgentHostProxyResolver } from '../agentServiceTestUtils.js';
@@ -73,7 +71,6 @@ interface ITestCodexAgent {
 		kind: 'ready';
 		client: ICodexAppServerClient;
 		codexHome: URI;
-		proxyHandle: ICodexProxyHandle;
 		child: ChildProcessWithoutNullStreams;
 	};
 }
@@ -175,8 +172,6 @@ function createHarness(store: DisposableStore, sessionData = createSessionDataSe
 	instantiation.stub(IAgentConfigurationService, config);
 	instantiation.stub(ISessionDataService, sessionData);
 	instantiation.stub(IAgentHostFileEditCoordinator, store.add(new AgentHostFileEditCoordinator()));
-	instantiation.stub(ICopilotApiService, { models: async () => [] });
-	instantiation.stub(ICodexProxyService, {});
 	instantiation.stub(IAgentHostCheckpointService, NULL_CHECKPOINT_SERVICE);
 	instantiation.stub(IAgentSdkDownloader, downloader);
 	instantiation.stub(IAgentHostWorktreeIsolation, new NullAgentHostWorktreeIsolation());
@@ -198,7 +193,6 @@ function createHarness(store: DisposableStore, sessionData = createSessionDataSe
 	internal._connection = {
 		kind: 'ready', client,
 		codexHome,
-		proxyHandle: new class extends mock<ICodexProxyHandle>() { override dispose(): void { } },
 		child: new class extends mock<ChildProcessWithoutNullStreams>() { override kill(): boolean { return true; } },
 	};
 	const events: (readonly IAgentDiscoveredChat[])[] = [];

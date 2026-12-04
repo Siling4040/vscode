@@ -34,7 +34,7 @@ import { isAgentHostTelemetryService } from './agentHostTelemetryService.js';
 import { toCopilotTelemetryData } from './shared/copilotSkuTelemetry.js';
 import { getCodexAccountTelemetryData, type CodexAccountTelemetryClassification } from './codex/codexAccountTelemetry.js';
 import { groupAgentHostProviderTimings, sanitizeAgentHostProviderTiming, type AgentHostProviderTimingMeasurement, type AgentHostProviderTimingMeasurements, type IAgentHostProviderTiming } from '../common/agentHostProviderTiming.js';
-import { redactMcpRoutingProxyToolName, toTelemetryToolId } from './agentHostToolTelemetryId.js';
+import { toTelemetryToolId } from './agentHostToolTelemetryId.js';
 
 type ScopedChatTelemetry = () => Promise<IAgentHostRestrictedTelemetryContext | undefined>;
 
@@ -2174,8 +2174,8 @@ export class AgentHostTelemetryReporter {
 			...toCopilotTelemetryData(report.telemetryContext),
 			responseType: report.responseType,
 			...(report.model ? { model: report.model } : {}),
-			toolCounts: countTools(redactMcpRoutingProxyToolName),
-			availableTools: JSON.stringify(report.availableTools.map(redactMcpRoutingProxyToolName)),
+			toolCounts: countTools(name => name),
+			availableTools: JSON.stringify(report.availableTools),
 		});
 		const measurements = {
 			numRequests: report.numRequests,

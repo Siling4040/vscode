@@ -253,11 +253,8 @@ import './contrib/sessions/browser/agentsView/agentHostWorktreeChatResolver.cont
 import './contrib/chat/browser/contextContrib/chatContext.contribution.js';
 import './contrib/imageCarousel/browser/imageCarousel.contribution.js';
 import './contrib/sessions/browser/chatView/chatViewSessionsList.contribution.js';
-// Continue on > Web and Mobile for cloud and local sessions
-import './contrib/sessions/browser/openOn/sessionOpenOn.contribution.js';
-// Forwarded ports of the cloud sandbox a chat runs in
+// Forwarded ports of a chat
 import './contrib/sessions/browser/sessionPorts/editorWindowSessionPorts.contribution.js';
-import './contrib/sessions/providers/remoteAgentHost/browser/editorCloudSandboxPorts.contribution.js';
 
 // Screenshot Tool
 import './contrib/screenshotTool/browser/screenshotTool.contribution.js';
@@ -423,7 +420,6 @@ import './contrib/welcomeViews/common/viewsWelcome.contribution.js';
 import './contrib/welcomeViews/common/newFile.contribution.js';
 
 // Welcome Onboarding
-import './contrib/welcomeOnboarding/browser/welcomeOnboarding.contribution.js';
 
 // Onboarding (scenario engine)
 import './contrib/onboarding/browser/onboarding.contribution.js';

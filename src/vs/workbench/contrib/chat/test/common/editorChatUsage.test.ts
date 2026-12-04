@@ -84,12 +84,12 @@ suite('EditorChatUsage', () => {
 	test('normalizes remote authorities and unknown providers, and clamps clock skew', () => {
 		const storage = disposables.add(new InMemoryStorageService());
 		const usage = new EditorChatUsage(storage);
-		for (const provider of ['remote-private-host-copilotcli', 'remote-cloudsandbox_private-environment-copilot', 'remote-private-host-claude', 'remote-private-host-codex', 'private-extension']) {
+		for (const provider of ['remote-private-host-claude', 'remote-private-host-codex', 'private-extension']) {
 			usage.recordSubmission(provider, true, false, false, 5000);
 		}
 		assert.deepStrictEqual(usage.getTelemetry(4000), {
-			editorSessionsByProvider: '{"remoteCopilot":2,"remoteClaude":1,"remoteCodex":1,"other":1}',
-			editorMessages: 5,
+			editorSessionsByProvider: '{"remoteClaude":1,"remoteCodex":1,"other":1}',
+			editorMessages: 3,
 			editorMessagesWithOtherSessionInProgress: 0,
 			editorMessagesWithOtherSessionInProgressAcrossWindows: 0,
 			editorLastMessageSecondsAgo: 0,
@@ -100,13 +100,13 @@ suite('EditorChatUsage', () => {
 		const usage = new EditorChatUsage(disposables.add(new InMemoryStorageService()));
 		for (const provider of [
 			SessionType.AgentHostCopilot, SessionType.AgentHostClaude, SessionType.AgentHostCodex,
-			'remote-host-copilotcli', 'remote-host-claude', 'remote-host-codex',
-			SessionType.Local, SessionType.CopilotCLI, SessionType.CopilotCloud, SessionType.Codex, 'private-extension',
+			'remote-host-claude', 'remote-host-codex',
+			SessionType.Local, SessionType.CopilotCloud, SessionType.Codex, 'private-extension',
 		]) {
 			usage.recordSubmission(provider, true, false, false, 1000);
 			usage.recordSubmission(provider, false, false, false, 2000);
 		}
-		assert.strictEqual(usage.agentHostSessionCount, 6);
+		assert.strictEqual(usage.agentHostSessionCount, 5);
 	});
 
 	test('uses the authoritative invitation counter once initialized, including zero', () => {

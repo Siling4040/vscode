@@ -38,7 +38,6 @@ import { ServiceCollection } from '../../../../../../platform/instantiation/comm
 import { TestInstantiationService } from '../../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
 import { MockContextKeyService } from '../../../../../../platform/keybinding/test/common/mockKeybindingService.js';
 import { ILogService, NullLogService } from '../../../../../../platform/log/common/log.js';
-import { CloudSandboxSessionTrace } from '../../../common/cloudSandboxSessionTrace.js';
 import { IStorageService, StorageScope, WillSaveStateReason } from '../../../../../../platform/storage/common/storage.js';
 import { ITelemetryService } from '../../../../../../platform/telemetry/common/telemetry.js';
 import { NullTelemetryService, NullTelemetryServiceShape } from '../../../../../../platform/telemetry/common/telemetryUtils.js';
@@ -701,77 +700,6 @@ suite('ChatService', () => {
 		}
 		await service.sendRequest(model.sessionResource, 'queued', { queue: ChatRequestQueueKind.Queued, pauseQueue: true, agentHostMessageOrigin: { kind: MessageKind.Tool } });
 		assert.deepStrictEqual(accepted, [undefined, { kind: MessageKind.Agent }, { kind: MessageKind.Tool }]);
-	});
-
-	async function createSurveySession(sessionType: string, provider?: string) {
-		const sessions = new MockChatSessionsService();
-		sessions.setContributions([{ type: sessionType, name: 'Test', displayName: 'Test', description: '', agentHostProviderId: provider }]);
-		testDisposables.add(sessions.registerChatSessionContentProvider(sessionType, {
-			provideChatSessionContent: async resource => ({ sessionResource: resource, history: [], onWillDispose: Event.None, dispose() { } }),
-		}));
-		instantiationService.stub(IChatSessionsService, sessions);
-		const commands = stub(instantiationService.get(ICommandService), 'executeCommand').resolves(undefined);
-		testDisposables.add(toDisposable(() => commands.restore()));
-		const service = createChatService();
-		const model = sessionType === SessionType.Local ? startSessionModel(service).object
-			: await getOrRestoreModel(service, URI.from({ scheme: sessionType, path: '/survey' }));
-		assert.ok(model);
-		assert.strictEqual(commands.callCount, 0);
-		return { service, model, commands };
-	}
-
-	for (const { sessionType, provider, signals } of [
-		{ sessionType: SessionType.AgentHostCopilot, provider: 'copilotcli', signals: true },
-		{ sessionType: 'remote-ssh-machine-copilot', provider: 'copilot', signals: true },
-		{ sessionType: 'opaque-host-session', provider: 'copilot', signals: true },
-		{ sessionType: SessionType.CloudSandbox, provider: 'copilot', signals: true },
-		{ sessionType: SessionType.CopilotCLI, provider: undefined, signals: false },
-		{ sessionType: SessionType.Local, provider: undefined, signals: false },
-		{ sessionType: SessionType.AgentHostClaude, provider: 'claude', signals: false },
-		{ sessionType: SessionType.AgentHostCodex, provider: 'codex', signals: false },
-		{ sessionType: 'remote-unknown-copilotcli', provider: undefined, signals: false },
-	]) {
-		test(`survey usage filters by registered provider: ${sessionType}`, async () => {
-			const { service, model, commands } = await createSurveySession(sessionType, provider);
-			const sent = await service.sendRequest(model.sessionResource, 'hello');
-			ChatSendResult.assertSent(sent);
-			await sent.data.responseCompletePromise;
-			assert.deepStrictEqual(commands.args, signals ? [['github.copilot.survey.signalUsage', 'agent.copilot']] : []);
-		});
-	}
-
-	test('survey usage counts accepted Agent Host submissions, not retries, system messages or queue drains', async () => {
-		const { service, model, commands } = await createSurveySession(SessionType.AgentHostCopilot, 'copilotcli');
-		await service.sendRequest(model.sessionResource, '');
-		const first = await service.sendRequest(model.sessionResource, 'first');
-		ChatSendResult.assertSent(first);
-		await first.data.responseCompletePromise;
-		await service.resendRequest(model.getRequests()[0]);
-		for (const options of [{ isSystemInitiated: true }, { hideFromTranscript: true }]) {
-			const sent = await service.sendRequest(model.sessionResource, 'background', options);
-			ChatSendResult.assertSent(sent);
-			await sent.data.responseCompletePromise;
-		}
-		await service.sendRequest(model.sessionResource, 'queued', { queue: ChatRequestQueueKind.Queued, pauseQueue: true });
-		await service.sendRequest(model.sessionResource, 'steering', { queue: ChatRequestQueueKind.Steering, pauseQueue: true });
-		service.processPendingRequests(model.sessionResource);
-		await timeout(10);
-		assert.deepStrictEqual(commands.args, Array.from({ length: 3 }, () => ['github.copilot.survey.signalUsage', 'agent.copilot']));
-	});
-
-	test('survey usage bridge failure is logged without failing or retrying the submission', async () => {
-		const { service, model, commands } = await createSurveySession(SessionType.AgentHostCopilot, 'copilotcli');
-		const error = new Error('Extension unavailable');
-		commands.rejects(error);
-		const warning = spy(instantiationService.get(ILogService), 'warn');
-		testDisposables.add(toDisposable(() => warning.restore()));
-		const sent = await service.sendRequest(model.sessionResource, 'hello');
-		ChatSendResult.assertSent(sent);
-		await sent.data.responseCompletePromise;
-		assert.deepStrictEqual({
-			calls: commands.callCount,
-			logged: warning.calledWith('[CopilotSurvey] Failed to signal Copilot harness usage', error),
-		}, { calls: 1, logged: true });
 	});
 
 	test('only the first accepted message starts a session even when queued or removed', async () => {
@@ -5935,10 +5863,6 @@ suite('ChatService', () => {
 		});
 
 		test('promotes recorded history to a live turn without replacing the model, input, or unchanged requests', async () => {
-			const traceMessages: string[] = [];
-			const loadTrace = testDisposables.add(new CloudSandboxSessionTrace(new class extends NullLogService {
-				override info(message: string): void { traceMessages.push(message); }
-			}()));
 			const historyChanges = testDisposables.add(new Emitter<readonly IChatSessionHistoryItem[]>());
 			const serverRequests = testDisposables.add(new Emitter<IChatSessionServerRequest>());
 			const progressObs = observableValue<IChatProgress[]>('progress', []);
@@ -5949,13 +5873,12 @@ suite('ChatService', () => {
 				{ type: 'response', parts: [{ kind: 'markdownContent', content: new MarkdownString('Finished') }], participant: remoteScheme },
 			];
 			const active: IChatSessionHistoryItem = { id: 'active', type: 'request', prompt: 'Continue', participant: remoteScheme };
-			const { resource, provided, resolutionCount } = setupRemoteProvider({
+			const { resource, resolutionCount } = setupRemoteProvider({
 				history: [...first, active, { type: 'response', parts: [{ kind: 'markdownContent', content: new MarkdownString('Recorded prefix') }], participant: remoteScheme }],
 				onDidChangeHistory: historyChanges.event, onDidStartServerRequest: serverRequests.event,
 				progressObs, isCompleteObs, isReadOnly, interruptActiveResponseCallback: async () => true,
 				preserveHistoryItemIdentity: true,
 			});
-			loadTrace.associate(provided);
 			const service = createChatServiceWithFrozenHistoryClock();
 			instantiationService.stub(IChatService, service);
 			const ref = testDisposables.add((await service.acquireOrLoadSession(resource, ChatAgentLocation.Chat, CancellationToken.None))!);
@@ -5976,14 +5899,11 @@ suite('ChatService', () => {
 			const reopened = testDisposables.add((await service.acquireOrLoadSession(resource, ChatAgentLocation.Chat, CancellationToken.None))!);
 			assert.deepStrictEqual({
 				sameModel: reopened.object === model, sameInput: model.inputModel === input,
-				sameTrace: CloudSandboxSessionTrace.get(model) === loadTrace,
-				modelReadyEvents: traceMessages.filter(message => message.includes('event=modelReady')).length,
 				sameFirstRequest: model.getRequests()[0] === firstRequest, resolutions: resolutionCount(),
 				draft: input.state.get()?.inputText, readOnly: model.isReadOnly.get(),
 				requests: model.getRequests().map(request => [request.id, request.response?.response.toString()]),
 			}, {
 				sameModel: true, sameInput: true, sameFirstRequest: true, resolutions: 1,
-				sameTrace: true, modelReadyEvents: 1,
 				draft: 'Unsent draft', readOnly: false,
 				requests: [['first', 'Finished'], ['active', 'Recorded prefix and live continuation']],
 			});
@@ -6754,8 +6674,8 @@ suite('ChatService', () => {
 					const historyStatus = ref.object.historyStatus?.get();
 					assert.deepStrictEqual({ kind: historyStatus?.kind, message: historyStatus?.message, action: historyStatus?.action?.label }, {
 						kind: 'history',
-						message: 'Your organization has disabled this agent. This conversation is read-only. Continue in Copilot to copy the conversation and keep the original.',
-						action: 'Continue in Copilot',
+						message: 'Your organization has disabled this agent. This conversation is read-only.',
+						action: undefined,
 					});
 					assert.deepStrictEqual(await service.sendRequest(resource, 'Do not send'), { kind: 'rejected', reason: 'Session is read-only' });
 				});

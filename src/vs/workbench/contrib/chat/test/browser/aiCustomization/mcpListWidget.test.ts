@@ -94,7 +94,6 @@ import {
 } from '../../../browser/aiCustomization/mcpListWidget.js';
 import { registerMcpInlineButtonAction, registerMcpSignInButtonAction, renderMcpServerSignInButton } from '../../../browser/aiCustomization/mcpServerSignInButton.js';
 import { ActiveSessionMcpServerMatcher, getEffectiveMcpServerCount, getEffectiveMcpServerCounts, getRuntimeServerMatchKeys } from '../../../browser/aiCustomization/mcpServerCount.js';
-import { ICopilotConnector, ICopilotConnectorsService } from '../../../browser/aiCustomization/copilotConnectorsService.js';
 import { IWorkspaceContextService, IWorkspaceFolder } from '../../../../../../platform/workspace/common/workspace.js';
 import { testIWorkspace } from '../../../../../../platform/workspace/test/common/testWorkspace.js';
 
@@ -197,9 +196,6 @@ type McpAccessTestWidget = {
 	policyAccess: McpAccessValue | undefined;
 	configurationService: IConfigurationService;
 	productService: IProductService;
-	connectorsCancellation: MutableDisposable<{ cancel(): void; dispose(): void }>;
-	connectorActionCancellation: MutableDisposable<CancellationTokenSource>;
-	connectorsCancelCount: number;
 	searchInput: { hideMessage(): void };
 	disabledIcon: HTMLElement;
 	disabledMessage: HTMLElement;
@@ -212,13 +208,11 @@ type McpAccessTestWidget = {
 	hovers: string[];
 	supportUrl: string | undefined;
 	refreshCount: number;
-	refreshConnectorsCount: number;
 	refresh(): Promise<void>;
-	refreshConnectors(): Promise<void>;
 	updateAccessState(): void;
 };
 
-function createMcpAccessTestWidget(access: McpAccessValue, policyAccess: McpAccessValue | undefined, store: Pick<DisposableStore, 'add'>, galleryDiscoveryEnabled = false, connectorsEnabled = false): McpAccessTestWidget {
+function createMcpAccessTestWidget(access: McpAccessValue, policyAccess: McpAccessValue | undefined, store: Pick<DisposableStore, 'add'>, galleryDiscoveryEnabled = false): McpAccessTestWidget {
 	const widget = Object.create(McpListWidget.prototype) as McpAccessTestWidget;
 	widget.element = document.createElement('div');
 	widget.mcpAccessEnabled = false;
@@ -236,9 +230,7 @@ function createMcpAccessTestWidget(access: McpAccessValue, policyAccess: McpAcce
 			? galleryDiscoveryEnabled
 			: key === mcpGalleryServiceEnablementConfig
 				? true
-				: key === CustomizationMarketplaceConfiguration.CopilotConnectorsEnabled
-					? connectorsEnabled
-					: undefined,
+				: undefined,
 		inspect: (key: string) => key === mcpAccessConfig ? {
 			value: widget.access,
 			defaultValue: McpAccessValue.All,
@@ -246,9 +238,6 @@ function createMcpAccessTestWidget(access: McpAccessValue, policyAccess: McpAcce
 		} : undefined,
 	} as unknown as IConfigurationService;
 	widget.productService = {} as IProductService;
-	widget.connectorsCancelCount = 0;
-	widget.connectorsCancellation = store.add(new MutableDisposable());
-	widget.connectorActionCancellation = store.add(new MutableDisposable());
 	widget.searchInput = { hideMessage() { } };
 	widget.disabledIcon = document.createElement('div');
 	widget.disabledMessage = document.createElement('div');
@@ -267,9 +256,7 @@ function createMcpAccessTestWidget(access: McpAccessValue, policyAccess: McpAcce
 		},
 	};
 	widget.refreshCount = 0;
-	widget.refreshConnectorsCount = 0;
 	widget.refresh = async () => { widget.refreshCount++; };
-	widget.refreshConnectors = async () => { widget.refreshConnectorsCount++; };
 	return widget;
 }
 
@@ -327,91 +314,6 @@ suite('mcpListWidget', () => {
 			revealed: widget.revealAndSelectServer('security-server', 'Security server'),
 			calls,
 		}, {
-			revealed: true,
-			calls: ['reveal', 'focus', 'select', 'dom-focus'],
-		});
-	});
-
-	test('reveals a Connector by its stable Connector name', () => {
-		const sameNameEntry = {
-			type: 'server-item' as const,
-			server: { id: 'other-server', label: 'Mail' },
-		};
-		const connectorEntry = {
-			type: 'connector-item' as const,
-			id: 'copilot-connector:mail:mail-mcp',
-			label: 'mail-mcp',
-			description: 'Connector: Mail',
-			connector: {
-				id: 'mail:mail-mcp',
-				connector: { name: 'mail', displayName: 'Mail' },
-				serverName: 'mail-mcp',
-			},
-		};
-		const calls: string[] = [];
-		const widget = Object.assign(Object.create(McpListWidget.prototype), {
-			searchQuery: '',
-			currentTreeGroups: [{
-				element: { type: 'group-header' },
-				children: [sameNameEntry, connectorEntry],
-			}],
-			list: {
-				getParentElement: () => null,
-				reveal: (entry: object) => calls.push(entry === connectorEntry ? 'reveal' : 'reveal-other'),
-				setFocus: (entries: readonly object[]) => calls.push(entries[0] === connectorEntry ? 'focus' : 'focus-other'),
-				setSelection: (entries: readonly object[]) => calls.push(entries[0] === connectorEntry ? 'select' : 'select-other'),
-				domFocus: () => calls.push('dom-focus'),
-			},
-		}) as McpListWidget;
-
-		assert.deepStrictEqual({
-			revealed: widget.revealAndSelectServer(undefined, 'Mail', 'mail'),
-			calls,
-		}, {
-			revealed: true,
-			calls: ['reveal', 'focus', 'select', 'dom-focus'],
-		});
-	});
-
-	test('identifies a Connector row by its server name rather than its display label', () => {
-		const connectorEntry = {
-			type: 'connector-item' as const,
-			id: 'copilot-connector:mail:mail-mcp',
-			label: 'Mail',
-			description: 'Connector',
-			connector: {
-				id: 'mail:mail-mcp',
-				connector: { name: 'mail', displayName: 'Mail' },
-				serverName: 'mail-mcp',
-			},
-		};
-		const calls: string[] = [];
-		const widget = Object.assign(Object.create(McpListWidget.prototype), {
-			searchQuery: '',
-			installedEntries: [{ entry: connectorEntry }],
-			galleryServers: [
-				{ id: 'mail-mcp', name: 'mail-mcp', label: 'mail-mcp', installState: McpServerInstallState.Uninstalled },
-				{ id: 'other-mcp', name: 'other-mcp', label: 'Other', installState: McpServerInstallState.Uninstalled },
-			],
-			currentTreeGroups: [{
-				element: { type: 'group-header' },
-				children: [connectorEntry],
-			}],
-			list: {
-				getParentElement: () => null,
-				reveal: () => calls.push('reveal'),
-				setFocus: () => calls.push('focus'),
-				setSelection: () => calls.push('select'),
-				domFocus: () => calls.push('dom-focus'),
-			},
-		}) as Pick<McpListWidget, 'revealAndSelectServer'> & { getAvailableGalleryServers(): IWorkbenchMcpServer[] };
-
-		assert.deepStrictEqual({
-			available: widget.getAvailableGalleryServers().map(server => server.id),
-			revealed: widget.revealAndSelectServer(undefined, 'mail-mcp'),
-			calls,
-		}, {
-			available: ['other-mcp'],
 			revealed: true,
 			calls: ['reveal', 'focus', 'select', 'dom-focus'],
 		});
@@ -478,7 +380,7 @@ suite('mcpListWidget', () => {
 			localServer: {
 				...local,
 				definition: { ...server, label: configured.name },
-				readDefinitions: () => constObservable({ server, collection: { ...collection, discoverySource: ExternalDiscoverySource.Copilot, remoteAuthority: null } }),
+				readDefinitions: () => constObservable({ server, collection: { ...collection, discoverySource: ExternalDiscoverySource.ClaudeDesktop, remoteAuthority: null } }),
 			},
 		};
 		const resource: ICustomizationMarketplaceResource = {
@@ -625,85 +527,6 @@ suite('mcpListWidget', () => {
 		});
 	});
 
-	test('observes Connector changes only while the experiment is enabled', () => {
-		let enabled = false;
-		const changes = disposables.add(new Emitter<void>());
-		const widget = Object.create(McpListWidget.prototype) as {
-			connectorChangeListener: MutableDisposable<{ dispose(): void }>;
-			connectorsService: ICopilotConnectorsService;
-			visible: boolean;
-			isConnectorsEnabled(): boolean;
-			refreshConnectors(): Promise<void>;
-			updateConnectorChangeListener(): void;
-		};
-		widget.connectorChangeListener = disposables.add(new MutableDisposable());
-		widget.connectorsService = new class extends mock<ICopilotConnectorsService>() {
-			override readonly onDidChange = changes.event;
-		}();
-		widget.visible = false;
-		widget.isConnectorsEnabled = () => enabled;
-		widget.refreshConnectors = async () => { };
-
-		widget.updateConnectorChangeListener();
-		const disabled = changes.hasListeners();
-		enabled = true;
-		widget.updateConnectorChangeListener();
-		const enabledState = changes.hasListeners();
-		enabled = false;
-		widget.updateConnectorChangeListener();
-
-		assert.deepStrictEqual({ disabled, enabled: enabledState, disabledAgain: changes.hasListeners() }, {
-			disabled: false,
-			enabled: true,
-			disabledAgain: false,
-		});
-	});
-
-	test('renders Connector controls in the installed MCP row without an enablement toggle', () => {
-		const connector: ICopilotConnector = {
-			name: 'mail',
-			displayName: 'Mail',
-			description: 'Search mail',
-			tags: [],
-			keywords: [],
-			capabilities: [],
-			representativeQueries: [],
-			connectionStatus: 'connected',
-			scopes: [],
-			mcpServers: [{ name: 'mail-mcp', type: 'http' }],
-		};
-		const entry: IMcpInstalledEntry = {
-			type: 'connector-item',
-			id: 'copilot-connector:mail:mail-mcp',
-			label: 'mail-mcp',
-			description: 'Connector: Mail',
-			connector: { id: 'mail:mail-mcp', connector, serverName: 'mail-mcp' },
-		};
-		const opened: string[] = [];
-		const widget = Object.create(McpListWidget.prototype) as {
-			showConnectorActions(connector: ICopilotConnector, anchor: HTMLElement): void;
-			renderMcpListActions(getEntry: () => IMcpInstalledEntry | undefined, actions: HTMLElement, disposables: DisposableStore, updateTabbability: () => void): void;
-		};
-		widget.showConnectorActions = selected => opened.push(selected.name);
-		const actions = DOM.$('.actions');
-		const store = disposables.add(new DisposableStore());
-
-		widget.renderMcpListActions(() => entry, actions, store, () => { });
-		const more = actions.querySelector<HTMLButtonElement>('.plugin-card-icon-button');
-		assert.ok(more);
-		more.click();
-
-		assert.deepStrictEqual({
-			hasToggle: actions.querySelector('[role="switch"]') !== null,
-			moreAriaLabel: more.getAttribute('aria-label'),
-			opened,
-		}, {
-			hasToggle: false,
-			moreAriaLabel: 'More actions for mail-mcp',
-			opened: ['mail'],
-		});
-	});
-
 	test('preserves installed row order across enablement refreshes', () => {
 		const order = new Map<string, number>();
 		const first = { entry: { type: 'session-server-item' as const, server: createAgentHostServer({ id: 'first', name: 'First', enabled: true }) } };
@@ -729,31 +552,16 @@ suite('mcpListWidget', () => {
 			type: 'server-item',
 			server: { id: scope, local: { scope } as IWorkbenchLocalMcpServer } as IWorkbenchMcpServer,
 		});
-		const connector: ICopilotConnector = {
-			name: 'kusto',
-			displayName: 'Azure Data Explorer',
-			description: 'Query Azure Data Explorer.',
-			tags: [],
-			keywords: [],
-			capabilities: [],
-			representativeQueries: [],
-			connectionStatus: 'connected',
-			scopes: [],
-			mcpServers: [{ name: 'kusto', type: 'http' }],
-		};
-
 		assert.deepStrictEqual([
 			getMcpEntryGroup(localEntry(LocalMcpServerScope.User)),
 			getMcpEntryGroup(localEntry(LocalMcpServerScope.Workspace)),
 			getMcpEntryGroup({ type: 'builtin-item', id: 'plugin', label: 'Plugin', description: '', collectionId: `${MCP_PLUGIN_COLLECTION_ID_PREFIX}plugin` }),
-			getMcpEntryGroup({ type: 'connector-item', id: 'connector', label: 'kusto', description: '', connector: { id: 'kusto:kusto', connector, serverName: 'kusto' } }),
 			getMcpEntryGroup({ type: 'builtin-item', id: 'extension', label: 'Extension', description: '', extensionId: new ExtensionIdentifier('publisher.extension') }),
 			getMcpEntryGroup({ type: 'builtin-item', id: 'copilot', label: 'GitHub', description: '', extensionId: new ExtensionIdentifier('GitHub.copilot-chat') }),
 			getMcpEntryGroup(createBuiltinActiveSessionMcpEntries([createAgentHostServer()])[0]),
 		], [
 			'user',
 			'workspace',
-			'user',
 			'user',
 			'user',
 			'application',
@@ -1254,7 +1062,6 @@ suite('mcpListWidget', () => {
 			marketplaceInstallService: new class extends mock<ICustomizationMarketplaceInstallService>() {
 				override readonly installations = constObservable(emptyCustomizationMarketplaceInstallationSnapshot);
 			}(),
-			isConnectorsEnabled: () => false,
 		});
 		widgetStore.add({ dispose: () => widget.galleryCts?.dispose(true) });
 		return { widget, widgetStore, storage, enablement, localServers, hostServer, readKeys };
@@ -1827,51 +1634,14 @@ suite('mcpListWidget', () => {
 		assert.deepStrictEqual({
 			queryCount: widget.queryCount,
 			refreshCount: widget.refreshCount,
-			refreshConnectorsCount: widget.refreshConnectorsCount,
 		}, {
 			queryCount: 1,
 			refreshCount: 0,
-			refreshConnectorsCount: 0,
 		});
 	});
 
-	test('cancels in-flight connector work when access is revoked', () => {
-		const widget = createMcpAccessTestWidget(McpAccessValue.All, undefined, disposables);
-		widget.updateAccessState();
-		widget.connectorsCancellation.value = {
-			cancel: () => widget.connectorsCancelCount++,
-			dispose() { },
-		};
-
-		widget.access = McpAccessValue.None;
-		widget.updateAccessState();
-
-		assert.deepStrictEqual({
-			accessEnabled: widget.mcpAccessEnabled,
-			connectorsCancelCount: widget.connectorsCancelCount,
-		}, {
-			accessEnabled: false,
-			connectorsCancelCount: 1,
-		});
-	});
-
-	test('hiding MCP servers cancels an in-flight connector action', () => {
-		const widget = createMcpAccessTestWidget(McpAccessValue.All, undefined, disposables);
-		widget.visible = true;
-		widget.connectorActionCancellation.value = new CancellationTokenSource();
-		const token = widget.connectorActionCancellation.value.token;
-		const instance = widget as McpAccessTestWidget & { setVisible(visible: boolean): void; clearMcpServerCompatibilityScope(): void };
-		instance.clearMcpServerCompatibilityScope = () => { };
-		instance.setVisible(false);
-
-		assert.deepStrictEqual({
-			cancelled: token.isCancellationRequested,
-			active: widget.connectorActionCancellation.value,
-		}, { cancelled: true, active: undefined });
-	});
-
-	test('refreshes installed servers and connectors when access is restored', () => {
-		const widget = createMcpAccessTestWidget(McpAccessValue.None, undefined, disposables, false, true);
+	test('refreshes installed servers when access is restored', () => {
+		const widget = createMcpAccessTestWidget(McpAccessValue.None, undefined, disposables);
 		widget.visible = true;
 		widget.updateAccessState();
 
@@ -1880,10 +1650,8 @@ suite('mcpListWidget', () => {
 
 		assert.deepStrictEqual({
 			refreshCount: widget.refreshCount,
-			refreshConnectorsCount: widget.refreshConnectorsCount,
 		}, {
 			refreshCount: 1,
-			refreshConnectorsCount: 1,
 		});
 	});
 
@@ -2881,50 +2649,6 @@ suite('mcpListWidget', () => {
 				darkIcon: { image: 'https://example.com/mcp-dark.png', fallbackDisplay: 'none', visibleChildren: 1 },
 				lightIcon: { image: 'https://example.com/mcp-light.png', fallbackDisplay: 'none', visibleChildren: 1 },
 				detailIcon: 'https://example.com/mcp-dark.png',
-			});
-		});
-
-		test('renders a connected Connector catalog icon', () => {
-			const ctx = createRenderer(createAgentHostServer(), false);
-			disposables.add(ctx.store);
-			const icon = URI.parse('https://example.com/connector.png');
-			const connector: ICopilotConnector = {
-				name: 'mail',
-				displayName: 'Mail',
-				description: 'Search mail',
-				icon,
-				tags: [],
-				keywords: [],
-				capabilities: [],
-				representativeQueries: [],
-				connectionStatus: 'connected',
-				scopes: [],
-				mcpServers: [{ name: 'mail-mcp', type: 'http' }],
-			};
-			const entry: Entry = {
-				type: 'connector-item',
-				id: 'copilot-connector:mail:mail-mcp',
-				label: 'mail-mcp',
-				description: 'Connector: Mail',
-				connector: { id: 'mail:mail-mcp', connector, serverName: 'mail-mcp' },
-			};
-
-			ctx.render(entry);
-
-			assert.deepStrictEqual({
-				icon: ctx.readIcon(),
-				rowKey: getMcpRowKey(entry),
-				isBuiltin: ctx.templateData.container.classList.contains('builtin'),
-				hasDetail: ctx.templateData.container.classList.contains('has-detail'),
-			}, {
-				icon: {
-					image: icon.toString(),
-					fallbackDisplay: 'none',
-					visibleChildren: 1,
-				},
-				rowKey: 'connector:copilot-connector:mail:mail-mcp',
-				isBuiltin: false,
-				hasDetail: true,
 			});
 		});
 

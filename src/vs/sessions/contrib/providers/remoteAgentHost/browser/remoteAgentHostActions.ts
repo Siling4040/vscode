@@ -7,7 +7,6 @@ import { localize, localize2 } from '../../../../../nls.js';
 import { Action2, registerAction2 } from '../../../../../platform/actions/common/actions.js';
 import { toAction } from '../../../../../base/common/actions.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
-import { cloudSandboxAddress } from '../../../../../platform/agentHost/common/cloudSandboxAgentHost.js';
 import { isCancellationError } from '../../../../../base/common/errors.js';
 import { toErrorMessage } from '../../../../../base/common/errorMessage.js';
 import { DisposableStore } from '../../../../../base/common/lifecycle.js';
@@ -48,9 +47,6 @@ import { confirmTunnelDeletion, getRemoteHostUpgradeMethod, runServerUpgrade } f
 import { IConnectionDiagnosticsService } from '../../../../../workbench/contrib/sessions/providers/remoteAgentHost/browser/connectionDiagnostics.js';
 import { SESSION_WORKSPACE_GROUP_REMOTE } from '../../../../../workbench/services/sessions/common/session.js';
 import { ISessionsPartService } from '../../../../../workbench/services/sessions/browser/sessionsPartService.js';
-import { ConnectMissionControlEnvironmentCommand } from '../../../../../workbench/contrib/chat/browser/remoteAgentHost/missionControlEnvironmentActions.js';
-import { GitHubEnvironmentsAvailableContext, GitHubEnvironmentsEnabledSettingId } from '../../../../../platform/agentHost/common/missionControlEnvironment.js';
-import { ChatContextKeys } from '../../../../../workbench/contrib/chat/common/actions/chatContextKeys.js';
 import { RemoteAgentHostCommandIds } from '../../../../../workbench/contrib/sessions/providers/remoteAgentHost/browser/remoteAgentHostCommandIds.js';
 
 registerAction2(class extends Action2 {
@@ -123,35 +119,6 @@ registerAction2(class extends Action2 {
 			await remoteAgentHostService.waitForConnection(parsed.parsed.address);
 		} catch {
 			notificationService.error(localize('addRemoteFailed', "Failed to connect to remote agent host {0}.", parsed.parsed.address));
-		}
-	}
-});
-
-registerAction2(class extends Action2 {
-	constructor() {
-		super({
-			id: RemoteAgentHostCommandIds.connectViaMissionControl,
-			title: localize2('connectMissionControlHost', "GitHub Environments..."),
-			icon: Codicon.remote,
-			precondition: ContextKeyExpr.and(ChatContextKeys.enabled, ContextKeyExpr.not('config.chat.disableAIFeatures'), ContextKeyExpr.equals(`config.${RemoteAgentHostsEnabledSettingId}`, true), ContextKeyExpr.equals(`config.${GitHubEnvironmentsEnabledSettingId}`, true), GitHubEnvironmentsAvailableContext),
-		});
-	}
-
-	override async run(accessor: ServicesAccessor, onBack?: () => void): Promise<void> {
-		const commandService = accessor.get(ICommandService);
-		const notificationService = accessor.get(INotificationService);
-		const sessionsProvidersService = accessor.get(ISessionsProvidersService);
-		const sessionsService = accessor.get(ISessionsService);
-		const sessionsPartService = accessor.get(ISessionsPartService);
-		try {
-			const environmentId = await commandService.executeCommand<string | undefined>(ConnectMissionControlEnvironmentCommand, onBack);
-			if (environmentId) {
-				await promptForRemoteFolder(cloudSandboxAddress(environmentId), sessionsProvidersService, sessionsService, sessionsPartService);
-			}
-		} catch (error) {
-			if (!isCancellationError(error)) {
-				notificationService.error(error);
-			}
 		}
 	}
 });

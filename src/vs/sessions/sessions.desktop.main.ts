@@ -29,7 +29,6 @@ registerOpenAgentsWindowCommand();
 import './contrib/layout/browser/sessions.layout.contribution.js';
 import './contrib/canvases/electron-browser/sessionCanvases.contribution.js';
 import '../workbench/contrib/sessions/electron-browser/sessionDiskSpace.contribution.js';
-import '../workbench/contrib/sessions/electron-browser/shareThisComputer.contribution.js';
 
 //#endregion
 
@@ -274,11 +273,8 @@ import './contrib/providers/remoteAgentHost/electron-browser/remotes.contributio
 // Change Preferred Remote Agent Location (Chat: ... command)
 import './contrib/providers/remoteAgentHost/electron-browser/remoteAgentHostLocationPreferenceCommand.js';
 import './contrib/providers/remoteAgentHost/electron-browser/forgetSSHHostKeyCommand.js';
-// Copilot cloud sandbox connections (copilot-developer-cli) over a Web PubSub AHP relay
-import './contrib/providers/remoteAgentHost/browser/cloudSandboxAgentHost.contribution.js';
-// Ports panel of the session, and the forwarded ports of cloud sandboxes
+// Ports panel of the session
 import './contrib/sessionPorts/browser/sessionPorts.contribution.js';
-import './contrib/providers/remoteAgentHost/browser/cloudSandboxPorts.contribution.js';
 // Chat
 import './contrib/agentFeedback/browser/agentFeedback.contribution.js';
 import './contrib/chat/electron-browser/chat.contribution.js';

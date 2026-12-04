@@ -159,21 +159,6 @@ suite('SessionsChatAccessibilityHelp', () => {
 		});
 	});
 
-	test('only includes remote environment discovery navigation when available', () => {
-		assert.deepStrictEqual([
-			{ enabled: true, disabled: false, hidden: false },
-			{ enabled: false, disabled: false, hidden: false },
-			{ enabled: true, disabled: true, hidden: false },
-			{ enabled: true, disabled: false, hidden: true },
-		].map(({ enabled, disabled, hidden }) => {
-			const help = getHelp(new TestConfigurationService({
-				[RemoteAgentHostsEnabledSettingId]: enabled,
-				'chat.disableAIFeatures': disabled,
-			}), false, hidden);
-			return help.includes('Tab reaches Refresh Environments');
-		}), [true, false, false, false]);
-	});
-
 	test('keeps comparison reading and launch navigation only while comparisons are enabled', () => {
 		assert.deepStrictEqual([false, true].map(enabled => {
 			const help = getHelp(new TestConfigurationService({ [COMPARE_AGENTS_ENABLED_SETTING]: enabled }));

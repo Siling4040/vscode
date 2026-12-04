@@ -112,7 +112,7 @@ variables:
     value: ${{ parameters.VSCODE_QUALITY }}
   # Builds of branches other than main and release/* are dev builds. They neither sign nor publish, so the
   # shared templates drop every step and job that needs a signing, publishing or release service connection
-  # (see sdk-validation-build.yml), and those connections can be restricted to the main and release branches.
+  # and those connections stay restricted to the main and release branches.
   - name: VSCODE_PRIVILEGED_CONNECTIONS
     value: ${{ or(eq(variables['Build.SourceBranch'], 'refs/heads/main'), startsWith(variables['Build.SourceBranch'], 'refs/heads/release/')) }}
   - name: VSCODE_BUILD_STAGE_LINUX
@@ -161,10 +161,6 @@ variables:
       value: 1es-ubuntu-22.04-x64
   - name: VSCODE_SCHEDULEDBUILD
     value: ${{ eq(variables['Build.Reason'], 'Schedule') }}
-  - name: VSCODE_PUBLISH_COUNTER_PREFIX
-    value: $[format('{0:yyyyMMdd}-{1}-{2}-{3}', pipeline.startTime, variables['VSCODE_QUALITY'], variables['VSCODE_PUBLISH'], variables['Build.SourceBranch'])]
-  - name: VSCODE_PUBLISH_COUNTER
-    value: $[counter(variables['VSCODE_PUBLISH_COUNTER_PREFIX'], 1)]
   # Derived as an explicit lowercase string literal so downloadNotice.ts's
   # case-sensitive JS check (process.env['VSCODE_OVERWRITE_TPN'] === 'false')
   # works. ${{ eq(...) }} would emit 'True'/'False' (capitalized) and silently
@@ -367,19 +363,6 @@ extends:
                 VSCODE_JOB_DISPLAY_NAME: Smoke Tests (Electron)
                 VSCODE_TEST_IDS:
                   - smoke-electron
-                  - smoke-wsl-kerberos-proxy
-                  - smoke-wsl-basic-proxy
-                  - smoke-wsl-basic-pac-proxy
-                VSCODE_LINUX_X64_COMPILATION_ARTIFACT: ${{ eq(variables['VSCODE_BUILD_STAGE_LINUX_X64'], true) }}
-            - template: build/azure-pipelines/win32/product-build-win32-test.yml@self
-              parameters:
-                VSCODE_ARCH: x64
-                VSCODE_CIBUILD: ${{ variables.VSCODE_CIBUILD }}
-                VSCODE_JOB_NAME: Copilot
-                VSCODE_JOB_DISPLAY_NAME: Copilot Tests
-                VSCODE_TEST_IDS:
-                  - copilot
-
       - ${{ if eq(variables['VSCODE_BUILD_STAGE_WINDOWS_ARM64'], true) }}:
         - stage: WindowsARM64
           displayName: Windows ARM64
@@ -478,15 +461,6 @@ extends:
                 VSCODE_JOB_DISPLAY_NAME: Smoke Tests (Electron)
                 VSCODE_TEST_IDS:
                   - smoke-electron
-            - template: build/azure-pipelines/linux/product-build-linux-test.yml@self
-              parameters:
-                NPM_ARCH: x64
-                VSCODE_ARCH: x64
-                VSCODE_JOB_NAME: Copilot
-                VSCODE_JOB_DISPLAY_NAME: Copilot Tests
-                VSCODE_TEST_IDS:
-                  - copilot
-
       - ${{ if eq(variables['VSCODE_BUILD_STAGE_LINUX_ARM64'], true) }}:
         - stage: LinuxARM64
           displayName: Linux ARM64
@@ -662,9 +636,6 @@ extends:
                 VSCODE_JOB_DISPLAY_NAME: Smoke Tests (Electron)
                 VSCODE_TEST_IDS:
                   - smoke-electron
-                  - smoke-agents-pac-proxy
-                  - smoke-agents-kerberos-pac-proxy
-                  - smoke-agents-basic-proxy
 
       # The universal job waits for the unsigned x64 and arm64 client artifacts
       # instead of depending on their stages, so that it runs in parallel.

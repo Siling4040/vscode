@@ -195,20 +195,12 @@ suite('getRemoteTroubleshootingGuide', () => {
 		});
 	});
 
-	test('GitHub environments and extension remotes point to where they are managed', () => {
+	test('extension remotes point to where they are managed', () => {
 		const extension = remote('extension', { contributedBy: { extensionId: 'publisher.jobs', displayName: 'Job Runner' }, lastConnectionError: 'connect ECONNREFUSED' });
 		assert.deepStrictEqual({
-			offline: summarize(remote('environment', { canRemove: true, availability: 'offline', reportedSessionCount: 2 })),
-			denied: summarize(remote('environment', { availability: 'online', lastConnectionError: 'The environment is shared by a different GitHub account.' })),
-			failed: summarize(remote('environment', { availability: 'online', lastConnectionError: 'Connection closed' })).guidance,
 			extension: summarize(extension, { extension: { version: '1.4.2', issuesUrl: 'https://github.com/publisher/jobs/issues' } }),
 			extensionWithoutIssues: summarize(extension, { extension: {} }).actions,
 		}, {
-			offline: {
-				primary: undefined, actions: ['refresh', 'openEnvironmentSettings', 'removeEnvironment'], guidance: ['This environment is offline'], facts: { 'Reported sessions': '2' },
-			},
-			denied: { primary: 'retry', actions: ['refresh', 'openEnvironmentSettings'], guidance: ['GitHub didn\'t allow this connection'] },
-			failed: ['Check that the application that shares this environment is running on that computer, and that you\'re signed in to GitHub with an account that can use it'],
 			extension: {
 				primary: 'retry', actions: ['showExtension', 'reportExtensionIssue'], guidance: ['The Job Runner extension provides this environment and manages its connection'],
 				facts: { 'Provided by': 'Job Runner 1.4.2' },

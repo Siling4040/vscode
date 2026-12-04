@@ -9,7 +9,7 @@ import { createMarkdownCommandLink, MarkdownString } from '../../../../base/comm
 import { findNodeAtLocation, Node, parseTree } from '../../../../base/common/json.js';
 import { Disposable, DisposableStore, dispose, IDisposable, MutableDisposable } from '../../../../base/common/lifecycle.js';
 import { IObservable } from '../../../../base/common/observable.js';
-import { basename, isEqual } from '../../../../base/common/resources.js';
+import { isEqual } from '../../../../base/common/resources.js';
 import { URI } from '../../../../base/common/uri.js';
 import { Range } from '../../../../editor/common/core/range.js';
 import { CodeLens, CodeLensList, CodeLensProvider, InlayHint, InlayHintList } from '../../../../editor/common/languages.js';
@@ -34,8 +34,7 @@ import { IAgentHostCustomizationService } from '../../chat/browser/agentSessions
 import { IChatWidgetService } from '../../chat/browser/chat.js';
 import { isContributionDisabled } from '../../chat/common/enablement.js';
 import { McpCommandIds } from '../common/mcpCommandIds.js';
-import { ExternalDiscoverySource, mcpConfigurationSection } from '../common/mcpConfiguration.js';
-import { IMcpCopilotGlobalConfigurationService } from '../common/mcpCopilotGlobalConfigurationService.js';
+import { mcpConfigurationSection } from '../common/mcpConfiguration.js';
 import { countRunningMcpServersInOtherSessions, getActiveAgentHostMcpSessionResource, IMcpEditorAgentHostServer, type IMcpEditorAgentHostSessionServers } from '../common/mcpEditorAffordanceState.js';
 import { IMcpRegistry } from '../common/mcpRegistryTypes.js';
 import { IMcpConfigPath, IMcpServerStartOpts, IMcpService, IMcpWorkbenchService, isMcpOAuthClientSecretStorageKey, McpConnectionState, mcpOAuthClientSecretStorageKey } from '../common/mcpTypes.js';
@@ -47,8 +46,6 @@ type ConfigDescriptor = Pick<IMcpConfigPath, 'section' | 'scope' | 'target'> & {
 	/** Set for files read by other clients, which expand `${VAR}` environment references instead of VS Code variables. */
 	expandsEnvironmentVariables?: boolean;
 };
-
-const copilotGlobalConfigFileName = 'mcp-config.json';
 
 type AgentHostMcpServer = ReturnType<IAgentHostCustomizationService['getMcpServers']>[number];
 
@@ -66,7 +63,6 @@ export class McpLanguageFeatures extends Disposable implements IWorkbenchContrib
 		@IMarkerService private readonly _markerService: IMarkerService,
 		@IConfigurationResolverService private readonly _configurationResolverService: IConfigurationResolverService,
 		@ISecretStorageService private readonly _secretStorageService: ISecretStorageService,
-		@IMcpCopilotGlobalConfigurationService private readonly _copilotGlobalConfigurationService: IMcpCopilotGlobalConfigurationService,
 	) {
 		super();
 
@@ -74,7 +70,6 @@ export class McpLanguageFeatures extends Disposable implements IWorkbenchContrib
 			{ pattern: '**/mcp.json' },
 			{ pattern: '**/.mcp.json' },
 			{ pattern: '**/workspace.json' },
-			{ pattern: `**/${copilotGlobalConfigFileName}` },
 		];
 
 		const onDidChangeCodeLens = this._register(new Emitter<CodeLensProvider>());
@@ -137,9 +132,7 @@ export class McpLanguageFeatures extends Disposable implements IWorkbenchContrib
 		const uri = model.uri;
 		const inConfig: ConfigDescriptor | undefined = uri.path.endsWith('/.mcp.json')
 			? { scope: StorageScope.WORKSPACE, target: ConfigurationTarget.WORKSPACE_FOLDER, serversKey: 'mcpServers' }
-			: basename(uri) === copilotGlobalConfigFileName
-				? (await this._isCopilotGlobalConfig(uri) ? { scope: StorageScope.PROFILE, target: ConfigurationTarget.USER, serversKey: 'mcpServers', expandsEnvironmentVariables: true } : undefined)
-				: await this._mcpWorkbenchService.getMcpConfigPath(model.uri);
+			: await this._mcpWorkbenchService.getMcpConfigPath(model.uri);
 		if (!inConfig || model.isDisposed()) {
 			return undefined;
 		}
@@ -161,15 +154,6 @@ export class McpLanguageFeatures extends Disposable implements IWorkbenchContrib
 				dispose(listeners);
 			}
 		};
-	}
-
-	/** Whether the resource is the Copilot CLI's user configuration, which VS Code discovers and the agent host runs. */
-	private async _isCopilotGlobalConfig(uri: URI): Promise<boolean> {
-		if (this._mcpRegistry.collections.get().some(c => c.discoverySource === ExternalDiscoverySource.Copilot && isEqual(c.presentation?.origin, uri))) {
-			return true;
-		}
-		const resource = await this._copilotGlobalConfigurationService.getConfigurationResource();
-		return !!resource && isEqual(resource, uri);
 	}
 
 	private _addDiagnostics(tm: ITextModel, value: string, tree: Node, inConfig: ConfigDescriptor) {

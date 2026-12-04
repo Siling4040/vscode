@@ -4,12 +4,12 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
-import { isCopilotAgentHostProvider, parseRemoteAgentHostHarness } from '../../../../platform/agentHost/common/agentHostSessionType.js';
+import { parseRemoteAgentHostHarness } from '../../../../platform/agentHost/common/agentHostSessionType.js';
 import { SessionType } from './chatSessionsService.js';
 import { EDITOR_AGENT_HOST_SESSIONS_STORAGE_KEY } from '../../../../platform/chat/common/agentsWindowInvitation.js';
 
 const storagePrefix = 'chat.editorUsage.';
-const providers = ['local', 'copilotcli', 'cloud', 'copilot', 'claude', 'codex', 'codexExtension', 'growth', 'remoteCopilot', 'remoteClaude', 'remoteCodex', 'other'] as const;
+const providers = ['local', 'cloud', 'copilot', 'claude', 'codex', 'codexExtension', 'growth', 'remoteClaude', 'remoteCodex', 'other'] as const;
 
 export interface IEditorChatUsageTelemetry {
 	editorSessionsByProvider: string;
@@ -22,7 +22,6 @@ export interface IEditorChatUsageTelemetry {
 function getProvider(sessionType: string): typeof providers[number] {
 	switch (sessionType) {
 		case SessionType.Local: return 'local';
-		case SessionType.CopilotCLI: return 'copilotcli';
 		case SessionType.CopilotCloud: return 'cloud';
 		case SessionType.AgentHostCopilot: return 'copilot';
 		case SessionType.AgentHostClaude: return 'claude';
@@ -31,9 +30,6 @@ function getProvider(sessionType: string): typeof providers[number] {
 		case SessionType.Growth: return 'growth';
 	}
 	const remoteProvider = parseRemoteAgentHostHarness(sessionType);
-	if (isCopilotAgentHostProvider(remoteProvider)) {
-		return 'remoteCopilot';
-	}
 	switch (remoteProvider) {
 		case 'claude': return 'remoteClaude';
 		case 'codex': return 'remoteCodex';
@@ -47,7 +43,7 @@ export class EditorChatUsage {
 
 	get agentHostSessionCount(): number {
 		return this.storageService.getNumber(EDITOR_AGENT_HOST_SESSIONS_STORAGE_KEY, StorageScope.APPLICATION)
-			?? ['copilot', 'claude', 'codex', 'remoteCopilot', 'remoteClaude', 'remoteCodex'].reduce((total, provider) => total + this.getNumber(`sessions.${provider}`), 0);
+			?? ['copilot', 'claude', 'codex', 'remoteClaude', 'remoteCodex'].reduce((total, provider) => total + this.getNumber(`sessions.${provider}`), 0);
 	}
 
 	/** When the user last sent an editor chat message, or `undefined` if no message was recorded. */

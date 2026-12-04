@@ -69,8 +69,8 @@ import { createChatPhoneInputSessionContext } from '../../../browser/chatPhoneIn
 import { ISessionsService } from '../../../browser/sessionsService.js';
 import type { ISessionsProvider } from '../../../common/sessionsProvider.js';
 import { type IAgentHostSessionsProvider, isAgentHostProvider, LOCAL_AGENT_HOST_PROVIDER_ID, REMOTE_AGENT_HOST_PROVIDER_RE } from '../../../common/agentHostSessionsProvider.js';
-import { PermissionPicker } from '../../copilotChatSessions/browser/permissionPicker.js';
-import { MobilePermissionPicker } from '../../copilotChatSessions/browser/mobilePermissionPicker.js';
+import { PermissionPicker } from './permissionPicker.js';
+import { MobilePermissionPicker } from './mobilePermissionPicker.js';
 import { isPhoneLayout } from '../../../../../browser/parts/sessions/mobileLayout.js';
 import { showMobilePickerSheet, IMobilePickerSheetItem, IMobilePickerSheetSearchSource, MOBILE_PICKER_SHEET_CONFIRM } from '../../../browser/mobile/mobilePickerSheet.js';
 import { AgentHostModePicker } from './agentHostModePicker.js';

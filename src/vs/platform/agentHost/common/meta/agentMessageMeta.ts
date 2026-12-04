@@ -4,8 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import type { Message } from '../state/protocol/state.js';
-import { isCopilotMessageInternal, withCopilotMessageInternal } from './copilotd/copilotdMetadataReader.js';
-import { hasMessagePresentation, readMessagePresentation, readMessageReplacedTurn, withMessageHiddenFromTranscript, withMessageReplacedTurn, withMessageRequestHiddenFromTranscript as withVSCodeRequestHidden, withMessageSystemInitiatedLabel } from './vscode/agentMessageMeta.js';
+import { readMessagePresentation, readMessageReplacedTurn, withMessageHiddenFromTranscript, withMessageReplacedTurn, withMessageRequestHiddenFromTranscript as withVSCodeRequestHidden, withMessageSystemInitiatedLabel } from './vscode/agentMessageMeta.js';
 
 export interface IAgentMessagePresentation {
 	readonly hiddenFromTranscript: boolean;
@@ -14,11 +13,7 @@ export interface IAgentMessagePresentation {
 }
 
 export function readAgentMessagePresentation(message: Message): IAgentMessagePresentation {
-	return hasMessagePresentation(message) ? readMessagePresentation(message) : {
-		hiddenFromTranscript: false,
-		requestHiddenFromTranscript: isCopilotMessageInternal(message),
-		systemInitiatedLabel: undefined,
-	};
+	return readMessagePresentation(message);
 }
 
 export function isMessageHiddenFromTranscript(message: Message): boolean {
@@ -36,10 +31,9 @@ export function readMessageSystemInitiatedLabel(message: Message): string | unde
 export { readMessageReplacedTurn, withMessageHiddenFromTranscript, withMessageReplacedTurn, withMessageSystemInitiatedLabel };
 
 export function withMessageRequestHiddenFromTranscript(message: Message, hidden: boolean | undefined): Message {
-	const result = withVSCodeRequestHidden(message, hidden);
-	return result === message ? result : withCopilotMessageInternal(result);
+	return withVSCodeRequestHidden(message, hidden);
 }
 
-export function readAgentMessageRoundTripMetadata(message: Pick<Message, '_meta'>): Record<string, unknown> | undefined {
-	return message._meta && Object.keys(message._meta).some(key => key.startsWith('copilot.')) ? message._meta : undefined;
+export function readAgentMessageRoundTripMetadata(_message: Pick<Message, '_meta'>): Record<string, unknown> | undefined {
+	return undefined;
 }

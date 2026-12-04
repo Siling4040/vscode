@@ -44,8 +44,8 @@ import { IAgentHostSessionsProvider } from '../../../../../../workbench/contrib/
 import { AgentHostModePicker } from '../../../../../../workbench/contrib/sessions/providers/agentHost/browser/agentHostModePicker.js';
 import { AgentHostPermissionPickerActionItem } from '../../../../../../workbench/contrib/sessions/providers/agentHost/browser/agentHostPermissionPickerActionItem.js';
 import { AgentHostPermissionPickerDelegate } from '../../../../../../workbench/contrib/sessions/providers/agentHost/browser/agentHostPermissionPickerDelegate.js';
-import { PermissionPicker } from '../../../../../../workbench/contrib/sessions/providers/copilotChatSessions/browser/permissionPicker.js';
-import { MobilePermissionPicker } from '../../../../../../workbench/contrib/sessions/providers/copilotChatSessions/browser/mobilePermissionPicker.js';
+import { PermissionPicker } from '../../../../../../workbench/contrib/sessions/providers/agentHost/browser/permissionPicker.js';
+import { MobilePermissionPicker } from '../../../../../../workbench/contrib/sessions/providers/agentHost/browser/mobilePermissionPicker.js';
 import { ISessionsProvidersService } from '../../../../../../workbench/contrib/sessions/browser/sessionsProvidersService.js';
 import { IChat } from '../../../../../../workbench/services/sessions/common/session.js';
 import { ISessionsProvider } from '../../../../../../workbench/contrib/sessions/common/sessionsProvider.js';

@@ -8,7 +8,7 @@ import { Event } from '../../../../../../base/common/event.js';
 import { DisposableStore } from '../../../../../../base/common/lifecycle.js';
 import { Schemas } from '../../../../../../base/common/network.js';
 import { autorun, constObservable, IObservable, observableFromEvent, runOnChange } from '../../../../../../base/common/observable.js';
-import { basename, dirname, isEqualOrParent, joinPath, relativePath } from '../../../../../../base/common/resources.js';
+import { basename, dirname } from '../../../../../../base/common/resources.js';
 import { ThemeIcon } from '../../../../../../base/common/themables.js';
 import { URI } from '../../../../../../base/common/uri.js';
 import { localize } from '../../../../../../nls.js';
@@ -18,29 +18,25 @@ import { AMBIENT_AGENT_HOST_AUTHORITY, IAgentHostConnectionsService } from '../.
 import { affectsAgentHostProviderPreference, getPolicyUnavailableLocalAgentHostProviders, isLocalAgentHostProviderDisabledByPolicy, IAgentConnection, IAgentHostService, shouldSurfaceLocalAgentHostProvider } from '../../../../../../platform/agentHost/common/agentService.js';
 import { workspacelessScratchDir } from '../../../../../../platform/agentHost/common/workspacelessScratchDir.js';
 import { findDevContainerSample, getDevContainerSampleUrl } from '../../../../../../platform/agentHost/common/devContainerSamples.js';
-import { type ISessionGitState, readSessionEhcliAdoptable } from '../../../../../../platform/agentHost/common/state/sessionState.js';
+import { type ISessionGitState } from '../../../../../../platform/agentHost/common/state/sessionState.js';
 import { IConfigurationService } from '../../../../../../platform/configuration/common/configuration.js';
 import { IInstantiationService } from '../../../../../../platform/instantiation/common/instantiation.js';
 import { ILabelService } from '../../../../../../platform/label/common/label.js';
 import { ILogService } from '../../../../../../platform/log/common/log.js';
 import { IStorageService } from '../../../../../../platform/storage/common/storage.js';
-import { ITelemetryService } from '../../../../../../platform/telemetry/common/telemetry.js';
 import { IUriIdentityService } from '../../../../../../platform/uriIdentity/common/uriIdentity.js';
 import { IDialogService } from '../../../../../../platform/dialogs/common/dialogs.js';
 import { IWorkspaceTrustManagementService, IWorkspaceTrustRequestService } from '../../../../../../platform/workspace/common/workspaceTrust.js';
-import { ISessionsProviderAutomations, type SessionResourceResolveReason } from '../../../common/sessionsProvider.js';
+import { ISessionsProviderAutomations } from '../../../common/sessionsProvider.js';
 import { IAgentHostActiveClientService } from '../../../../chat/browser/agentSessions/agentHost/agentHostActiveClientService.js';
 import { IAgentHostMcpAppToolsService } from '../../../../chat/browser/agentSessions/agentHost/agentHostMcpAppToolsService.js';
 import { IChatWidgetService } from '../../../../chat/browser/chat.js';
-import { buildLocalSessionStateUri, getCopilotCliSessionRawId, migratedCopilotCliResource } from '../../../../chat/browser/copilotCliEventsUri.js';
-import { adoptLegacyCopilotCliResource, canOpenLegacyCopilotCliResource, LEGACY_MIGRATION_RESTORE_TIMEOUT_MS, LEGACY_MIGRATION_TIMEOUT_MS, reportLegacyMigrationOpen } from '../../../../chat/browser/agentSessions/agentHost/agentHostLegacyMigration.js';
 import { IChatService } from '../../../../chat/common/chatService/chatService.js';
 import { IChatSessionsService } from '../../../../chat/common/chatSessionsService.js';
 import { ILanguageModelsService } from '../../../../chat/common/languageModels.js';
 import { IWorkbenchEnvironmentService } from '../../../../../services/environment/common/environmentService.js';
 import { LOCAL_AGENT_HOST_PROVIDER_ID } from '../../../common/agentHostSessionsProvider.js';
 import { IPathService } from '../../../../../services/path/common/pathService.js';
-import { ICopilotHomeService } from '../../../../../services/environment/common/copilotHomeService.js';
 import { buildAgentHostSessionWorkspace, readBranchProtectionPatterns } from '../../../common/agentHostSessionWorkspace.js';
 import { areDevContainerSamplesEnabled, IDevContainerAgentHostService } from '../../../common/devContainerAgentHostService.js';
 import { IGitHubInfo, ISession, ISessionWorkspace, ISessionWorkspaceBrowseAction, SESSION_WORKSPACE_GROUP_LOCAL } from '../../../../../services/sessions/common/session.js';
@@ -48,7 +44,6 @@ import { IFocusedSessionHostService, ISessionHostService } from '../../../../../
 import { ISessionsRecentWorkspacesService } from '../../../browser/sessionsRecentWorkspacesService.js';
 import { ISessionsProvidersService } from '../../../browser/sessionsProvidersService.js';
 import { IGitHubService } from '../../../browser/github/githubService.js';
-import { CopilotCLISessionType } from './baseAgentHostSessionsProvider.js';
 import { DevContainerAgentHostSessionsProvider } from './devContainerAgentHostSessionsProvider.js';
 import { ReconnectableAgentHostAutomationStore } from './reconnectableAgentHostAutomationStore.js';
 import { IChatViewSessionsListService } from '../../../../chat/common/chatViewSessionsListService.js';
@@ -100,80 +95,6 @@ export class LocalAgentHostSessionsProvider extends DevContainerAgentHostSession
 		return session;
 	}
 
-	/**
-	 * Redirects a legacy extension-host Copilot CLI resource to its agent-host
-	 * twin, adopting it on the way.
-	 *
-	 * Subscribing to the twin is what performs adoption: the host restores the
-	 * session, which runs its own provenance and working-directory checks. A
-	 * session that is not ours to adopt fails that subscribe, and the caller falls
-	 * back to the legacy resource, so an external session is never worse off.
-	 *
-	 * Local-only by definition: `copilotcli:` and `agent-host-copilotcli:` name
-	 * sessions on this machine, so a remote host must never claim or probe them.
-	 */
-	async resolveSessionResource(resource: URI, reason?: SessionResourceResolveReason): Promise<URI | undefined> {
-		// An un-adopted row of this list opens as itself: the host adopts it when the open subscribes, with no probe.
-		if (this._reportAdoptableRowOpen(resource, reason, this._telemetryService)) {
-			return undefined;
-		}
-		const twin = migratedCopilotCliResource(resource);
-		const rawId = getCopilotCliSessionRawId(twin);
-		// An un-adopted legacy chat still carries the adoptable marker and must take
-		// the migration probe; only a surfaced external / already-adopted session
-		// short-circuits, since opening its twin is a plain (non-migrating) open.
-		const sessionKey = rawId ? AgentSession.uri('copilotcli', rawId).toString() : undefined;
-		const adoptable = sessionKey ? readSessionEhcliAdoptable(this._getSessionMetadataByKey(sessionKey)) : false;
-		if (sessionKey && this._sessionCache.has(sessionKey) && !adoptable) {
-			return twin; // already surfaced and not an un-adopted legacy chat; no round-trip
-		}
-		// Startup restore reopens persisted slots against a cold host, where the
-		// first catalog pass is far slower than an interactive open.
-		const timeoutMs = reason === 'restore' ? LEGACY_MIGRATION_RESTORE_TIMEOUT_MS : LEGACY_MIGRATION_TIMEOUT_MS;
-		const adopted = await adoptLegacyCopilotCliResource(this.connection, resource, this._logService, this._telemetryService, reason ?? 'open', timeoutMs);
-		if (sessionKey && !this._sessionCache.has(sessionKey)) {
-			await this._refreshSessions();
-		}
-		if (adopted) {
-			const surfaced = !!(sessionKey && this._sessionCache.has(sessionKey));
-			reportLegacyMigrationOpen(this._telemetryService, reason ?? 'open', adopted, surfaced);
-			if (rawId && sessionKey && !this._sessionCache.has(sessionKey)) {
-				const now = Date.now();
-				this._ensureSessionInCache({
-					session: AgentSession.uri('copilotcli', rawId),
-					provider: 'copilotcli',
-					startTime: now,
-					modifiedTime: now,
-				});
-			}
-			return adopted;
-		}
-		// On decline or timeout, redirect only a non-adoptable (external /
-		// already-adopted) session to its surfaced twin so it opens as-is instead
-		// of the extension-host resource. An adoptable session that failed to adopt
-		// keeps the original `undefined` behavior while the extension-host provider
-		// is still registered; once retired, seed and redirect to the twin so it still resolves.
-		const isStillAdoptable = sessionKey ? readSessionEhcliAdoptable(this._getSessionMetadataByKey(sessionKey)) : adoptable;
-		const needsTwinSeed = !!(twin && rawId && sessionKey && !this._sessionCache.has(sessionKey));
-		const legacyProviderRegistered = (isStillAdoptable || needsTwinSeed) && await canOpenLegacyCopilotCliResource(this._chatSessionsService, resource);
-		if (isStillAdoptable && legacyProviderRegistered) {
-			return undefined;
-		}
-		if (needsTwinSeed && rawId) {
-			if (legacyProviderRegistered) {
-				return undefined;
-			}
-			const now = Date.now();
-			this._ensureSessionInCache({
-				session: AgentSession.uri('copilotcli', rawId),
-				provider: 'copilotcli',
-				startTime: now,
-				modifiedTime: now,
-			});
-		}
-		return twin;
-	}
-
 	constructor(
 		@IAgentHostService private readonly _agentHostService: IAgentHostService,
 		@IChatSessionsService chatSessionsService: IChatSessionsService,
@@ -182,7 +103,6 @@ export class LocalAgentHostSessionsProvider extends DevContainerAgentHostSession
 		@ILanguageModelsService languageModelsService: ILanguageModelsService,
 		@ILabelService private readonly _labelService: ILabelService,
 		@IConfigurationService private readonly _configurationService: IConfigurationService,
-		@ITelemetryService private readonly _telemetryService: ITelemetryService,
 		@ILogService logService: ILogService,
 		@IGitHubService gitHubService: IGitHubService,
 		@IInstantiationService instantiationService: IInstantiationService,
@@ -198,7 +118,6 @@ export class LocalAgentHostSessionsProvider extends DevContainerAgentHostSession
 		@IDevContainerAgentHostService devContainerAgentHostService: IDevContainerAgentHostService,
 		@ISessionsProvidersService sessionsProvidersService: ISessionsProvidersService,
 		@IPathService pathService: IPathService,
-		@ICopilotHomeService copilotHomeService: ICopilotHomeService,
 		@ISessionsRecentWorkspacesService recentWorkspacesService: ISessionsRecentWorkspacesService,
 		@IUriIdentityService uriIdentityService: IUriIdentityService,
 		@IAgentHostConnectionsService private readonly _connectionsService: IAgentHostConnectionsService,
@@ -241,25 +160,11 @@ export class LocalAgentHostSessionsProvider extends DevContainerAgentHostSession
 		const updateResourceLabelHomes = () => {
 			const homes = this.getResourceLabelHomes();
 			const userHome = pathService.userHome({ preferLocal: true });
-			const sessionStateRoot = buildLocalSessionStateUri(copilotHomeService.home);
 			for (const session of this.getKnownSessions()) {
 				const rawId = AgentSession.id(session.resource);
 				const label = this.getResourceLabelHomeLabel(session);
-				if (session.isQuickChat?.get() && (session.sessionType === 'copilotcli' || session.sessionType === 'claude')) {
+				if (session.isQuickChat?.get() && session.sessionType === 'claude') {
 					homes.push({ uri: workspacelessScratchDir(userHome, rawId), label });
-				}
-
-				if (session.sessionType === 'copilotcli') {
-					homes.push({ uri: joinPath(sessionStateRoot, rawId), label });
-					for (const artifact of session.artifacts?.get() ?? []) {
-						if (!artifact.uri || !isEqualOrParent(artifact.uri, sessionStateRoot)) {
-							continue;
-						}
-						const artifactSessionId = relativePath(sessionStateRoot, artifact.uri)?.split('/')[0];
-						if (artifactSessionId) {
-							homes.push({ uri: joinPath(sessionStateRoot, artifactSessionId), label });
-						}
-					}
 				}
 			}
 
@@ -400,7 +305,6 @@ export class LocalAgentHostSessionsProvider extends DevContainerAgentHostSession
 	protected _adapterOptions(agentProvider: string) {
 		return {
 			readOnly: observableFromEvent(this, this._configurationService.onDidChangeConfiguration, () => this._isAgentDisabledByPolicy(agentProvider)),
-			supportsCanvasPresentation: (agentProvider: string) => agentProvider === CopilotCLISessionType.id,
 			// The local host is this build's, which takes chat folder changes from the Agents window only
 			supportsChatFolders: this._environmentService.isSessionsWindow,
 			servesFolderScopes: true,

@@ -24,9 +24,7 @@ import { ServiceCollection } from '../../../../../../platform/instantiation/comm
 import { IMarkdownRenderer, openLinkFromMarkdown } from '../../../../../../platform/markdown/browser/markdownRenderer.js';
 import { IOpenerService } from '../../../../../../platform/opener/common/opener.js';
 import { ChatContextKeys } from '../../../common/actions/chatContextKeys.js';
-import { CHAT_SETUP_ACTION_ID } from '../../actions/chatActions.js';
 import { IChatTip, IChatTipService } from '../../chatTipService.js';
-import { ChatEntitlement, IChatEntitlementService } from '../../../../../services/chat/common/chatEntitlementService.js';
 import { ChatInputNoticeVariant, ChatInputNoticeWidget } from '../input/chatInputNoticeWidget.js';
 
 const $ = dom.$;
@@ -59,8 +57,6 @@ export class ChatTipContentPart extends Disposable {
 		@IContextKeyService contextKeyService: IContextKeyService,
 		@IInstantiationService instantiationService: IInstantiationService,
 		@IOpenerService private readonly _openerService: IOpenerService,
-		@ICommandService private readonly _commandService: ICommandService,
-		@IChatEntitlementService private readonly _chatEntitlementService: IChatEntitlementService,
 	) {
 		super();
 
@@ -165,28 +161,9 @@ export class ChatTipContentPart extends Disposable {
 	}
 
 	private async _handleTipAction(link: string, mdStr: IMarkdownString): Promise<void> {
-		if (link.startsWith('command:') && this._shouldTriggerSetup()) {
-			const setupSucceeded = await this._commandService.executeCommand<boolean | undefined>(CHAT_SETUP_ACTION_ID);
-			if (!setupSucceeded) {
-				return;
-			}
-		}
-
 		await openLinkFromMarkdown(this._openerService, link, mdStr.isTrusted);
 	}
 
-	private _shouldTriggerSetup(): boolean {
-		if (this._chatEntitlementService.hasByokModels) {
-			return false;
-		}
-
-		const sentiment = this._chatEntitlementService.sentiment;
-		if (!sentiment?.completed) {
-			return true;
-		}
-
-		return this._chatEntitlementService.entitlement === ChatEntitlement.Unknown;
-	}
 }
 
 //#region Tip toolbar actions

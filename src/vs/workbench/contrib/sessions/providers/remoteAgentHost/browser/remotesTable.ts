@@ -77,7 +77,7 @@ export interface IRemoteTableRow {
 }
 
 type RemoteColumn = 'name' | 'type' | 'system' | 'status' | 'sessions' | 'activity' | 'sandboxProfile' | 'actions';
-export type RemoteRowAction = 'toggleGroup' | 'toggleVisibility' | 'configure' | 'documentation' | 'connect' | 'newSession' | 'createDevContainer' | 'rename' | 'copyAddress' | 'locationPreference' | 'troubleshoot' | 'githubEnvironment' | 'showExtension' | 'updateServer' | 'restartDistribution' | 'delete' | 'signIn';
+export type RemoteRowAction = 'toggleGroup' | 'toggleVisibility' | 'configure' | 'documentation' | 'connect' | 'newSession' | 'createDevContainer' | 'rename' | 'copyAddress' | 'locationPreference' | 'troubleshoot' | 'showExtension' | 'updateServer' | 'restartDistribution' | 'delete' | 'signIn';
 
 type RemoteCellTemplate = {
 	readonly container: HTMLElement;
@@ -85,7 +85,7 @@ type RemoteCellTemplate = {
 	readonly elementDisposables: DisposableStore;
 	row?: IRemoteTableRow;
 } & (
-		| { readonly column: 'name'; readonly content: HTMLElement; readonly chevron: HTMLElement; readonly nameRow: HTMLElement; readonly icon: HTMLElement; readonly label: HTMLElement; readonly detail: HTMLElement; readonly indicators: HTMLElement; readonly gitHubEnvironment: HTMLElement; readonly serverUpdate: HTMLElement; readonly pickerHidden: HTMLElement; readonly count: HTMLElement; readonly countBadge: CountBadge; readonly warning: HTMLElement; readonly description: HTMLElement; readonly links: HTMLElement; readonly actionContainer: HTMLElement; actionLink?: Link; actionProgress?: HTMLElement; link?: Link }
+		| { readonly column: 'name'; readonly content: HTMLElement; readonly chevron: HTMLElement; readonly nameRow: HTMLElement; readonly icon: HTMLElement; readonly label: HTMLElement; readonly detail: HTMLElement; readonly indicators: HTMLElement; readonly serverUpdate: HTMLElement; readonly pickerHidden: HTMLElement; readonly count: HTMLElement; readonly countBadge: CountBadge; readonly warning: HTMLElement; readonly description: HTMLElement; readonly links: HTMLElement; readonly actionContainer: HTMLElement; actionLink?: Link; actionProgress?: HTMLElement; link?: Link }
 		| { readonly column: 'type' | 'system' | 'status' | 'sessions' | 'activity'; readonly label: HTMLElement }
 		| { readonly column: 'sandboxProfile'; readonly select: SelectBox; readonly picker: HTMLElement; readonly sync: ButtonWithIcon; options: readonly SandboxProfileOption[]; syncProfile: ISandboxProfile | undefined; syncTooltip: string }
 		| { readonly column: 'actions'; readonly connect: ButtonWithIcon; readonly newSession: ButtonWithIcon; readonly newSessionAction: Action; readonly toolbar: WorkbenchToolBar; primary: IRemoteRowActionState | undefined; actionLayout: string }
@@ -108,12 +108,9 @@ const remoteKindIcons: Record<RemoteKind, ThemeIcon> = {
 	ssh: Codicon.remote,
 	wsl: Codicon.terminalLinux,
 	tunnel: Codicon.globe,
-	environment: Codicon.github,
 	extension: Codicon.extensions,
 	devContainer: Codicon.vm,
 };
-
-const connectionProgressIcon = ThemeIcon.modify(Codicon.loading, 'spin');
 
 /** An entry of a host's Sandbox Profile dropdown. */
 type SandboxProfileOption =
@@ -134,28 +131,6 @@ export const remoteStatusGroups = [
 	{ key: 'offline', label: localize('remotes.offline', "Offline"), icon: Codicon.circleSlashCompact, description: localize('remotes.offline.detail', "No reachable endpoint was found at the last check. Bring the environment online, then refresh.") },
 ] as const;
 
-function getGitHubEnvironmentState(remote: ICustomizationRemote): { readonly label: string; readonly icon: ThemeIcon; readonly error: boolean } | undefined {
-	const share = remote.gitHubEnvironment;
-	switch (share?.state) {
-		case undefined: return undefined;
-		case 'connecting': return { label: localize('remotes.gitHubEnvironmentSharing', "Sharing as a GitHub environment..."), icon: connectionProgressIcon, error: false };
-		case 'error': return { label: localize('remotes.gitHubEnvironmentError', "Couldn't share as a GitHub environment: {0}", share.error ?? ''), icon: Codicon.warning, error: true };
-		case 'unavailable': return {
-			label: share.unavailableReason === 'host'
-				? localize('remotes.gitHubEnvironmentSharedByHost', "Shared as a GitHub environment by the remote itself.")
-				: localize('remotes.gitHubEnvironmentSharedByAccount', "Shared as a GitHub environment by another GitHub account."),
-			icon: Codicon.github,
-			error: false,
-		};
-		default: return { label: localize('remotes.gitHubEnvironmentShared', "Shared as a GitHub environment for other apps signed in with your GitHub account."), icon: Codicon.github, error: false };
-	}
-}
-
-/** Describes GitHub environment sharing for the row's accessible label. */
-export function getGitHubEnvironmentLabel(remote: ICustomizationRemote): string | undefined {
-	return getGitHubEnvironmentState(remote)?.label;
-}
-
 /** Describes an available server update for a connected remote, shown next to its name and in the row's accessible label. */
 export function getServerUpdateLabel(remote: ICustomizationRemote): string | undefined {
 	return RemoteAgentHostConnectionStatus.isConnected(remote.connectionStatus) && remote.canUpdateServer
@@ -166,8 +141,7 @@ export function getServerUpdateLabel(remote: ICustomizationRemote): string | und
 export const remoteAgentRunBehaviorDescription = localize('remotes.runBehaviorDescription', "Choose how agents run on this remote computer. Keep it awake and online while they work.");
 
 export function getRemoteTypeLabel(kind: RemoteKind): string {
-	return kind === 'environment' ? localize('remotes.githubType', "GitHub Environment (Preview)")
-		: kind === 'tunnel' ? localize('remotes.tunnelType', "Dev Tunnel") : remoteKindLabels[kind];
+	return kind === 'tunnel' ? localize('remotes.tunnelType', "Dev Tunnel") : remoteKindLabels[kind];
 }
 
 export function getRemoteAddressLabel(remote: ICustomizationRemote): string {
@@ -350,12 +324,11 @@ function getGroupPrimaryAction(entry: RemoteGroupEntry): IRemoteRowActionState |
 		// Stays enabled while a Dev Container starts, so more can be created in parallel.
 		return { id: 'remotes.createDevContainer', kind: 'createDevContainer', label: localize('remotes.createDevContainerInGroup', "Create Dev Container"), icon: Codicon.add, enabled: true };
 	}
-	if (entry.kind === 'ssh' || entry.kind === 'tunnel' || entry.kind === 'environment') {
+	if (entry.kind === 'ssh' || entry.kind === 'tunnel') {
 		return {
 			id: 'remotes.actions', kind: 'configure',
 			label: entry.kind === 'ssh' ? localize('remotes.openSSHConfig', "Open SSH Configuration")
-				: entry.kind === 'environment' ? localize('remotes.openEnvironmentSettings', "Open GitHub Environments Settings")
-					: localize('remotes.openTunnelSettings', "Open Dev Tunnels Settings"),
+				: localize('remotes.openTunnelSettings', "Open Dev Tunnels Settings"),
 			icon: Codicon.settingsGear, enabled: true,
 		};
 	}
@@ -414,9 +387,7 @@ export function getRemoteRowMenuActions(entry: RemoteTableEntry, onAction: (entr
 	// Any installed WSL distribution can be restarted; a stopped one offers Start Distribution, which connects and so starts it.
 	const showDistribution = remote.kind === 'wsl' && canConnectToRemote(remote);
 	const distributionStopped = showDistribution && getRemoteStatusGroup(remote) === 'stopped';
-	const share = remote.gitHubEnvironment;
-	const showGitHubEnvironment = (remote.kind === 'ssh' || remote.kind === 'wsl' || remote.kind === 'tunnel') && (!!remote.canShareAsGitHubEnvironment || !!share);
-	const showDelete = remote.kind === 'environment' && remote.canRemove || (remote.kind === 'tunnel' || remote.kind === 'ssh' || remote.kind === 'devContainer') && !!remote.canDelete;
+	const showDelete = (remote.kind === 'tunnel' || remote.kind === 'ssh' || remote.kind === 'devContainer') && !!remote.canDelete;
 	const offerShowInPicker = !!remote.pickerUnavailableReason || !!remote.hidden;
 	// A folder's Dev Container is an option of its folder rather than an entry of its own in the environment picker.
 	const showVisibility = !remote.devContainerFolder;
@@ -434,16 +405,6 @@ export function getRemoteRowMenuActions(entry: RemoteTableEntry, onAction: (entr
 			})] : []),
 			...(remote.canCreateDevContainer ? [item({ id: 'remotes.createDevContainer', kind: 'createDevContainer', label: localize('remotes.createDevContainer', "Create Dev Container"), icon: Codicon.add, enabled: ready })] : []),
 		],
-		showGitHubEnvironment ? [item({
-			id: 'remotes.githubEnvironment', kind: 'githubEnvironment',
-			label: share?.state === 'connecting' || share?.state === 'unavailable'
-				? getGitHubEnvironmentLabel(remote) ?? ''
-				: share
-					? localize('remotes.stopSharingAsGitHubEnvironment', "Stop Sharing as GitHub Environment")
-					: localize('remotes.shareAsGitHubEnvironment', "Share as GitHub Environment"),
-			icon: share?.state === 'connecting' ? connectionProgressIcon : Codicon.github,
-			enabled: ready && share?.state !== 'connecting' && share?.state !== 'unavailable',
-		})] : [],
 		showVisibility ? [item({
 			id: 'remotes.visibility', kind: 'toggleVisibility',
 			label: offerShowInPicker ? localize('remotes.showInPicker', "Show in Environment Picker") : localize('remotes.hideFromPicker', "Hide from Environment Picker"),
@@ -470,8 +431,7 @@ export function getRemoteRowMenuActions(entry: RemoteTableEntry, onAction: (entr
 				id: 'remotes.delete', kind: 'delete',
 				label: remote.kind === 'tunnel' ? localize('remotes.deleteTunnel', "Delete Dev Tunnel...")
 					: remote.kind === 'ssh' ? localize('remotes.forgetSSH', "Forget SSH Connection...")
-						: remote.kind === 'devContainer' ? localize('remotes.deleteDevContainer', "Delete Dev Container...")
-							: localize('remotes.removeEnvironment', "Remove Environment..."),
+						: localize('remotes.deleteDevContainer', "Delete Dev Container..."),
 				icon: Codicon.trash, enabled: ready,
 			})] : []),
 		],
@@ -559,7 +519,6 @@ export class RemotesTableRenderer implements ITableRenderer<IRemoteTableRow, Rem
 				template = {
 					...base, column: this.column, content, chevron, nameRow,
 					icon, label, count, detail, indicators,
-					gitHubEnvironment: dom.append(indicators, dom.$('.remotes-github-environment')),
 					serverUpdate: dom.append(indicators, dom.$('.remotes-server-update')),
 					pickerHidden: dom.append(indicators, dom.$('.remotes-picker-hidden')),
 					countBadge: disposables.add(new CountBadge(count, {}, {
@@ -808,17 +767,6 @@ export class RemotesTableRenderer implements ITableRenderer<IRemoteTableRow, Rem
 				template.label.textContent = entry.type === 'remote' ? entry.remote.name : entry.label;
 				template.label.classList.toggle('remotes-empty-label', entry.type === 'empty');
 				template.countBadge.setCount(entry.type === 'group' ? entry.count : 0);
-				dom.clearNode(template.gitHubEnvironment);
-				const gitHubEnvironment = entry.type === 'remote' ? getGitHubEnvironmentState(entry.remote) : undefined;
-				template.gitHubEnvironment.hidden = !gitHubEnvironment;
-				template.gitHubEnvironment.classList.toggle('remotes-github-environment-error', !!gitHubEnvironment?.error);
-				if (gitHubEnvironment) {
-					// The row's accessible label already includes this state.
-					dom.append(template.gitHubEnvironment, renderIcon(gitHubEnvironment.icon)).setAttribute('aria-hidden', 'true');
-					template.elementDisposables.add(this.hoverService.setupDelayedHover(template.gitHubEnvironment, {
-						content: gitHubEnvironment.label, style: HoverStyle.Pointer,
-					}, { groupId: this.hoverGroupId }));
-				}
 				dom.clearNode(template.serverUpdate);
 				const serverUpdate = entry.type === 'remote' ? getServerUpdateLabel(entry.remote) : undefined;
 				template.serverUpdate.hidden = !serverUpdate;
@@ -841,7 +789,7 @@ export class RemotesTableRenderer implements ITableRenderer<IRemoteTableRow, Rem
 						content: hiddenDetail, style: HoverStyle.Pointer,
 					}, { groupId: this.hoverGroupId }));
 				}
-				template.indicators.hidden = template.gitHubEnvironment.hidden && template.serverUpdate.hidden && template.pickerHidden.hidden;
+				template.indicators.hidden = template.serverUpdate.hidden && template.pickerHidden.hidden;
 				template.count.hidden = entry.type !== 'group';
 				dom.clearNode(template.warning);
 				if (entry.type === 'group' && entry.warning) {

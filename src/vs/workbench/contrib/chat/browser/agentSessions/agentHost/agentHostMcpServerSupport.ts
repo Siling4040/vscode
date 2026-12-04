@@ -18,7 +18,7 @@ import { ExternalDiscoverySource } from '../../../../mcp/common/mcpConfiguration
 import { CURSOR_WORKSPACE_MCP_COLLECTION_ID_PREFIX, extensionMcpCollectionPrefix, extensionPrefixedIdentifier, getMcpCollectionProvenance, IMcpConfigPath, IMcpServer, LazyCollectionState, MCP_CONFIGURATION_COLLECTION_ID_PREFIX, MCP_PLUGIN_COLLECTION_ID_PREFIX, McpCollectionDefinition, McpCollectionProvenance, McpServerDefinition, McpServerEnablementState, McpServerLaunch, McpServerTransportType, WORKSPACE_DOT_MCP_COLLECTION_ID_PREFIX } from '../../../../mcp/common/mcpTypes.js';
 import { IConfigurationResolverService } from '../../../../../services/configurationResolver/common/configurationResolver.js';
 import { ConfigurationResolverExpression } from '../../../../../services/configurationResolver/common/configurationResolverExpression.js';
-import { AGENT_HOST_COPILOT_CLI_SESSION_TYPE, isCopilotCliSessionType } from './agentHostToolSetEnablementService.js';
+import { isCopilotCliSessionType } from './agentHostToolSetEnablementService.js';
 
 const COPILOT_CHAT_EXTENSION_ID = 'github.copilot-chat';
 const LOCAL_AGENT_HOST_SESSION_TYPE_PREFIX = 'agent-host-';
@@ -57,7 +57,6 @@ export const enum AgentHostMcpServerSourceKind {
 	WorkspaceConfiguration = 'workspaceConfiguration',
 	WorkspaceDotMcp = 'workspaceDotMcp',
 	ClaudeDesktop = 'claudeDesktop',
-	CopilotHome = 'copilotHome',
 	Windsurf = 'windsurf',
 	CursorUser = 'cursorUser',
 	CursorWorkspace = 'cursorWorkspace',
@@ -68,7 +67,6 @@ export const enum AgentHostMcpServerSourceKind {
 
 export const enum AgentHostMcpSupportReason {
 	UnsupportedSourceLocation = 'unsupportedSourceLocation',
-	CopilotHomeNotForwarded = 'copilotHomeNotForwarded',
 	RequiresUserInteraction = 'requiresUserInteraction',
 	UnresolvedConfiguration = 'unresolvedConfiguration',
 	LaunchNotRepresentable = 'launchNotRepresentable',
@@ -269,15 +267,6 @@ async function resolveMcpServerForAgentHostDelivery(
 		);
 	}
 
-	if (source.kind === AgentHostMcpServerSourceKind.CopilotHome) {
-		// Only the window's own Copilot runtime is known to read the same machine's Copilot-home config.
-		if (sessionType === AGENT_HOST_COPILOT_CLI_SESSION_TYPE && collection?.remoteAuthority === windowRemoteAuthority) {
-			return createResolution(server, definition, source, applicability, AgentHostMcpServerDelivery.RuntimeDiscovered, supported());
-		}
-		// Copilot-home discovery is on by default and its servers may hold literal credentials, so never copy them to another provider or host.
-		return createResolution(server, definition, source, applicability, AgentHostMcpServerDelivery.NotDelivered, unsupported([AgentHostMcpSupportReason.CopilotHomeNotForwarded]));
-	}
-
 	if (collection && McpCollectionDefinition.isWorkspaceDiscovered(collection) && !McpCollectionDefinition.isVscodeMcpJson(collection)) {
 		return createResolution(
 			server,
@@ -421,8 +410,6 @@ function getExternalConfigurationSourceKind(discoverySource: ExternalDiscoverySo
 	switch (discoverySource) {
 		case ExternalDiscoverySource.ClaudeDesktop:
 			return AgentHostMcpServerSourceKind.ClaudeDesktop;
-		case ExternalDiscoverySource.Copilot:
-			return AgentHostMcpServerSourceKind.CopilotHome;
 		case ExternalDiscoverySource.Windsurf:
 			return AgentHostMcpServerSourceKind.Windsurf;
 		case ExternalDiscoverySource.CursorGlobal:
@@ -439,7 +426,6 @@ function getMcpServerSourceGroup(kind: AgentHostMcpServerSourceKind): AICustomiz
 		case AgentHostMcpServerSourceKind.UserProfile:
 		case AgentHostMcpServerSourceKind.RemoteUser:
 		case AgentHostMcpServerSourceKind.ClaudeDesktop:
-		case AgentHostMcpServerSourceKind.CopilotHome:
 		case AgentHostMcpServerSourceKind.Windsurf:
 		case AgentHostMcpServerSourceKind.CursorUser:
 			return AICustomizationSources.user;

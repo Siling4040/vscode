@@ -10,7 +10,6 @@ import 'mocha';
 import { ChatContext, ChatRequest, ChatRequestTurn, ChatRequestTurn2, ChatResult, Disposable, env, Event, EventEmitter, chat, commands, lm, UIKind } from 'vscode';
 import { DeferredPromise, asPromise, assertNoRpc, closeAllEditors, delay, disposeAll } from '../utils';
 
-// TODO: this now became flaky with built-in copilot
 suite('chat', () => {
 
 	let disposables: Disposable[] = [];
@@ -18,7 +17,7 @@ suite('chat', () => {
 		disposables = [];
 
 		// Register a dummy default model which is required for a participant request to go through
-		disposables.push(lm.registerLanguageModelChatProvider('copilot', {
+		disposables.push(lm.registerLanguageModelChatProvider('test-lm-vendor', {
 			async provideLanguageModelChatInformation(_options, _token) {
 				return [{
 					id: 'test-lm',
@@ -59,9 +58,6 @@ suite('chat', () => {
 		return emitter.event;
 	}
 
-	// Chat participants are a Local-harness feature, but the panel defaults to
-	// Agent Host Copilot when the agent host is enabled. `newLocalChat` opens the
-	// view directly into a Local session (from cold), so these tests run it first.
 	test('participant and slash command history', async () => {
 		const onRequest = setupParticipant();
 		await commands.executeCommand('workbench.action.chat.newLocalChat');
@@ -228,7 +224,6 @@ suite('chat', () => {
 	});
 
 	test('can access node-pty module', async function () {
-		// Required for copilot cli in chat extension.
 		if (env.uiKind === UIKind.Web) {
 			this.skip();
 		}

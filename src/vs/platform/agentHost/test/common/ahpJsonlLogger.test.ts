@@ -15,7 +15,7 @@ import { InMemoryFileSystemProvider } from '../../../files/common/inMemoryFilesy
 import { createInMemoryFileService } from '../../../files/test/common/inMemoryFileService.js';
 import { NullLogService } from '../../../log/common/log.js';
 import { AhpJsonlLogger, AhpJsonlLogRetention, getAhpLogByteLength, isAhpJsonlLoggingEnabled, isAhpLogFileFor, stringifyAhpLogEntry } from '../../common/ahpJsonlLogger.js';
-import { AnswerShellAuthenticationExtensionMethod, RegisterGitHubEnvironmentExtensionMethod } from '../../common/agentHostExtensionProtocol.js';
+import { AnswerShellAuthenticationExtensionMethod } from '../../common/agentHostExtensionProtocol.js';
 import { ClientForwardingDataNotification, ClientGitCredentialExtensionMethod } from '../../common/clientForwardingProtocol.js';
 
 suite('AhpJsonlLogger', () => {
@@ -346,7 +346,7 @@ suite('AhpJsonlLogger', () => {
 			{ logsHome: URI.file('/logs'), logId: 'github-environment', connectionId: 'client', transport: 'websocket' },
 			fileService, new NullLogService(),
 		));
-		const request = { jsonrpc: '2.0', id: 1, method: RegisterGitHubEnvironmentExtensionMethod, params: { accountId: '42', credential: 'private-credential' } };
+		const request = { jsonrpc: '2.0', id: 1, method: 'vscode/registerGitHubEnvironment', params: { accountId: '42', credential: 'private-credential' } };
 		logger.log(request, 'c2s');
 		logger.log({ ...request, id: 2, params: { ...request.params, extra: 'x'.repeat(2 * 1024 * 1024) } }, 'c2s');
 		await logger.flush();

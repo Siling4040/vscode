@@ -8,7 +8,6 @@ import { URI } from '../../../../../../base/common/uri.js';
 import { localize } from '../../../../../../nls.js';
 import type { IAgentConnection } from '../../../../../../platform/agentHost/common/agentService.js';
 import { canStopBackgroundWork } from '../../../../../../platform/agentHost/common/meta/agentHostBackgroundWorkStopMeta.js';
-import { readCopilotShellAttachment, readCopilotShellId } from '../../../../../../platform/agentHost/common/meta/copilotBackgroundWorkMeta.js';
 import { BackgroundWorkKind, TerminalLifecycleStatus, type BackgroundWork, type TerminalState } from '../../../../../../platform/agentHost/common/state/protocol/state.js';
 import { StateComponents } from '../../../../../../platform/agentHost/common/state/sessionState.js';
 import type { ChatBackgroundShellOutput, IChatBackgroundShell } from '../../../../../common/chatBackgroundShell.js';
@@ -21,15 +20,11 @@ export function toChatBackgroundShells(work: readonly BackgroundWork[] | undefin
 		if (entry.kind !== BackgroundWorkKind.Shell) {
 			continue;
 		}
-		const shellId = readCopilotShellId(entry);
-		const attachmentMode = readCopilotShellAttachment(entry);
 		shells.push({
 			id: entry.id,
-			...(shellId !== undefined ? { shellId } : {}),
 			description: entry.label,
 			command: entry.command,
 			startedAt: entry.startedAt,
-			...(attachmentMode ? { attachmentMode } : {}),
 			...(entry.terminal && getOutput ? { output: getOutput(entry.terminal) } : {}),
 			...(getStop && canStopBackgroundWork(entry) ? { stop: getStop(entry.id) } : {}),
 		});

@@ -27,7 +27,6 @@ import { URI } from '../../../../../base/common/uri.js';
 import { localize } from '../../../../../nls.js';
 import { ModelRouterSkillName } from '../../../../../platform/agentHost/common/modelRouterConfig.js';
 import { ModelRouterSwitching } from '../../../../../platform/agentHost/common/modelRouter.js';
-import { COPILOT_CLI_AGENT_PROVIDER_ID } from '../../../../../platform/agentHost/common/agent.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IContextMenuService, IContextViewService } from '../../../../../platform/contextview/browser/contextView.js';
 import { IHoverService } from '../../../../../platform/hover/browser/hover.js';
@@ -37,8 +36,8 @@ import { INotificationService } from '../../../../../platform/notification/commo
 import { defaultButtonStyles, getInputBoxStyle } from '../../../../../platform/theme/browser/defaultStyles.js';
 import { IWorkbenchEnvironmentService } from '../../../../services/environment/common/environmentService.js';
 import { settingsTextInputBorder } from '../../../preferences/common/settingsEditorColorRegistry.js';
-import { startCopilotChatWithPrompt } from '../agentSessions/copilotChatPrompt.js';
-import { IChatWidgetService } from '../chat.js';
+import { INewSessionInAgentsWindowOptions, NEW_SESSION_IN_AGENTS_WINDOW_COMMAND_ID } from '../../common/chatSessionsService.js';
+import { CHAT_OPEN_ACTION_ID } from '../actions/chatActions.js';
 import { getRouteSettingsLabel } from '../widget/input/modelPicker/modelPickerRouterDetails.js';
 import { ModelRouterForm } from './modelRouterForm.js';
 import { IOpenedModelRouter, IModelRouterItem, ModelRoutersViewModel } from './modelRoutersViewModel.js';
@@ -336,7 +335,6 @@ export class ModelRoutersWidget extends Disposable {
 		@IContextMenuService private readonly contextMenuService: IContextMenuService,
 		@IHoverService hoverService: IHoverService,
 		@ICommandService private readonly commandService: ICommandService,
-		@IChatWidgetService private readonly chatWidgetService: IChatWidgetService,
 		@INotificationService private readonly notificationService: INotificationService,
 		@IWorkbenchEnvironmentService private readonly environmentService: IWorkbenchEnvironmentService,
 	) {
@@ -577,8 +575,12 @@ export class ModelRoutersWidget extends Disposable {
 	/** Starts a chat with the model router skill, followed by `request` when there is one. */
 	private async runModelRouterSkill(request: string): Promise<void> {
 		if (await this.host.beforeNavigate()) {
-			// The routers are this window's own Copilot agent's, whichever agent the session that is showing has.
-			await startCopilotChatWithPrompt(`/${ModelRouterSkillName} ${request}`, !!this.environmentService.isSessionsWindow, this.commandService, this.chatWidgetService, COPILOT_CLI_AGENT_PROVIDER_ID);
+			const prompt = `/${ModelRouterSkillName} ${request}`;
+			if (this.environmentService.isSessionsWindow) {
+				await this.commandService.executeCommand(NEW_SESSION_IN_AGENTS_WINDOW_COMMAND_ID, { prompt, prefillPrompt: true, noWorkspace: true } satisfies INewSessionInAgentsWindowOptions);
+			} else {
+				await this.commandService.executeCommand(CHAT_OPEN_ACTION_ID, { query: prompt, isPartialQuery: true });
+			}
 		}
 	}
 

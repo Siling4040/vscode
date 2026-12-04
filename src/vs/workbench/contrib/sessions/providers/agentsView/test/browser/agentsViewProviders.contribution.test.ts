@@ -18,7 +18,7 @@ suite('AgentsViewProvidersService', () => {
 
 	const disposables = ensureNoDisposablesAreLeakedInTestSuite();
 	// The composer controls come and go with the providers whose sessions they act on
-	const providers = isWeb ? ['registerAgentsViewComposerControls', 'registerCopilotChatSessionsProviders'] : ['registerAgentsViewComposerControls', 'registerLocalAgentHostSessionsProvider', 'registerCopilotChatSessionsProviders'];
+	const providers = isWeb ? ['registerAgentsViewComposerControls'] : ['registerAgentsViewComposerControls', 'registerLocalAgentHostSessionsProvider'];
 
 	function createService(composer: { open: boolean; idle: boolean }, events: string[]) {
 		// Records the providers registered and released, instead of starting them

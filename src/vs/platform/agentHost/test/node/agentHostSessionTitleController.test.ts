@@ -3,8 +3,6 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import type Anthropic from '@anthropic-ai/sdk';
-import type { CCAModel } from '@vscode/copilot-api';
 import assert from 'assert';
 import * as sinon from 'sinon';
 import { DeferredPromise, timeout } from '../../../../base/common/async.js';
@@ -31,7 +29,8 @@ import { AgentHostPeerChatStore } from '../../node/agentHostPeerChatStore.js';
 import { AgentHostSessionTitleController, type AutomaticTitleGenerationStrategy } from '../../node/agentHostSessionTitleController.js';
 import { AgentHostStateManager, creationTimeChatStorageResource } from '../../node/agentHostStateManager.js';
 import { AgentHostUtilityModelUnavailableError, AgentHostUtilityModelUnavailableReason, type IAgentHostUtilityModelContext, type IAgentHostUtilityModelService } from '../../node/agentHostUtilityModelService.js';
-import { type ICopilotApiService, type ICopilotApiServiceRequestOptions, type ICopilotUtilityChatCompletionRequest } from '../../node/shared/copilotApiService.js';
+import { type IAgentHostUtilityChatCompletionRequest } from '../../node/agentHostUtilityModelService.js';
+import { type ITestUtilityCompletionRecorder, type ITestUtilityRequestOptions } from './agentServiceTestUtils.js';
 import { AGENT_HOST_TITLE_SOURCE_AGENT, AGENT_HOST_TITLE_SOURCE_AUTO, AGENT_HOST_TITLE_SOURCE_USER, SESSION_CUSTOM_TITLE_SOURCE_KEY, customChatTitleMetadataKey, customChatTitleSourceMetadataKey } from '../../node/shared/persistSessionMetadata.js';
 import { sessionServerToolDefinitions } from '../../node/shared/sessionServerTools.js';
 import { chatTurnComplete, chatTurnStarted } from '../common/chatActionBuilders.js';
@@ -41,10 +40,10 @@ import { createLiveChatOwnership, createTestChatOwnershipService, noOlderBuildCo
 import { createTestGitHubEndpointService } from './testGitHubEndpointService.js';
 import { createTestGitHubIssue } from './testGitHubService.js';
 
-class TestCopilotApiService implements ICopilotApiService {
+class TestCopilotApiService implements ITestUtilityCompletionRecorder {
 	declare readonly _serviceBrand: undefined;
 
-	readonly utilityCalls: { token: string; request: ICopilotUtilityChatCompletionRequest; options?: ICopilotApiServiceRequestOptions }[] = [];
+	readonly utilityCalls: { token: string; request: IAgentHostUtilityChatCompletionRequest; options?: ITestUtilityRequestOptions }[] = [];
 	response = 'Generated title';
 	responsePromise: Promise<string> | undefined;
 	error: Error | undefined;
@@ -53,17 +52,7 @@ class TestCopilotApiService implements ICopilotApiService {
 	/** Fires after each recorded {@link utilityCalls} entry. */
 	readonly onDidRequestUtility = this._onDidRequestUtility.event;
 
-	messages(_githubToken: string, _request: Anthropic.MessageCreateParamsStreaming, _options?: ICopilotApiServiceRequestOptions): AsyncGenerator<Anthropic.MessageStreamEvent>;
-	messages(_githubToken: string, _request: Anthropic.MessageCreateParamsNonStreaming, _options?: ICopilotApiServiceRequestOptions): Promise<Anthropic.Message>;
-	messages(): AsyncGenerator<Anthropic.MessageStreamEvent> | Promise<Anthropic.Message> {
-		throw new Error('not used');
-	}
-	async countTokens(): Promise<Anthropic.MessageTokensCount> { throw new Error('not used'); }
-	async models(): Promise<CCAModel[]> { return []; }
-	async responses(): Promise<Response> { throw new Error('not used'); }
-	async resolveRestrictedTelemetryContext() { return { restrictedTelemetryEnabled: false, trackingId: undefined, telemetryEndpoint: undefined }; }
-	async resolveApiEndpoint() { return undefined; }
-	async utilityChatCompletion(githubToken: string, request: ICopilotUtilityChatCompletionRequest, options?: ICopilotApiServiceRequestOptions): Promise<string> {
+	async utilityChatCompletion(githubToken: string, request: IAgentHostUtilityChatCompletionRequest, options?: ITestUtilityRequestOptions): Promise<string> {
 		this.utilityCalls.push({ token: githubToken, request, options });
 		this._onDidRequestUtility.fire();
 		if (this.error) {
@@ -82,7 +71,7 @@ function createUtilityModelService(copilotApiService: TestCopilotApiService, get
 		chatCompletion: async (_context, request, options) => {
 			const token = getGitHubCopilotToken();
 			if (!token) {
-				throw new AgentHostUtilityModelUnavailableError(AgentHostUtilityModelUnavailableReason.CopilotSignInRequired);
+				throw new AgentHostUtilityModelUnavailableError(AgentHostUtilityModelUnavailableReason.NotConfigured);
 			}
 			const lifetime = new DisposableStore();
 			try {

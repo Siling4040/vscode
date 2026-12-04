@@ -171,8 +171,6 @@ suite('Agent Host timing OTel', () => {
 			AgentHostClientConnectionKind.SSH,
 			AgentHostClientConnectionKind.WSL,
 			AgentHostClientConnectionKind.RemoteExtensionHost,
-			AgentHostClientConnectionKind.WebPubSub,
-			AgentHostClientConnectionKind.MissionControl,
 			AgentHostClientConnectionKind.Unknown,
 		];
 		for (const connectionKind of connectionKinds) {

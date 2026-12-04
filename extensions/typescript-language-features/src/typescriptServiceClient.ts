@@ -101,8 +101,6 @@ export const emptyAuthority = 'ts-nul-authority';
 
 export const inMemoryResourcePrefix = '^';
 
-export const copilotChatExtensionId = 'github.copilot-chat';
-
 interface WatchEvent {
 	updated?: Set<string>;
 	created?: Set<string>;
@@ -669,8 +667,7 @@ export default class TypeScriptServiceClient extends Disposable implements IType
 			let startService = true;
 
 			const plugins = this.pluginManager.plugins;
-			const pluginsForCrashPrompt = plugins.filter(plugin => plugin.extension.id.toLowerCase() !== copilotChatExtensionId);
-			const pluginExtensionList = [...new Set(pluginsForCrashPrompt.map(plugin => plugin.extension.id))].join(', ');
+			const pluginExtensionList = [...new Set(plugins.map(plugin => plugin.extension.id))].join(', ');
 			const reportIssueItem: vscode.MessageItem = {
 				title: vscode.l10n.t("Report Issue"),
 			};
@@ -682,12 +679,11 @@ export default class TypeScriptServiceClient extends Disposable implements IType
 			if (this.recentCrashTimes.length >= 5) {
 				startService = false;
 				this.hasServerFatallyCrashedTooManyTimes = true;
-				// Always tell the user, also when Copilot Chat's plugin is the only one, which is never blamed for a crash
 				if (outOfMemory) {
 					prompt = vscode.window.showErrorMessage(
 						vscode.l10n.t("The JS/TS language service crashed 5 times in the last hour. The service will not be restarted.\nIt ran out of memory. Increase the memory limit, currently {0} MB, to start it again.", this._configuration.maxTsServerMemory),
 						configureMemoryItem);
-				} else if (pluginsForCrashPrompt.length) {
+				} else if (plugins.length) {
 					prompt = vscode.window.showErrorMessage<vscode.MessageItem>(
 						vscode.l10n.t("The JS/TS language service crashed 5 times in the last hour. The service will not be restarted.\nThis may be caused by a plugin contributed by one of these extensions: {0}.\nPlease try disabling these extensions before filing an issue against VS Code.", pluginExtensionList));
 				} else {
@@ -715,10 +711,10 @@ export default class TypeScriptServiceClient extends Disposable implements IType
 			} else if (['vscode-insiders', 'code-oss'].includes(vscode.env.uriScheme)) {
 				// Prompt after a single restart
 				if (!this._isPromptingAfterCrash) {
-					if (pluginsForCrashPrompt.length) {
+					if (plugins.length) {
 						prompt = vscode.window.showWarningMessage<vscode.MessageItem>(
 							vscode.l10n.t("The JS/TS language service crashed.\nThis may be caused by a plugin contributed by one of these extensions: {0}.\nPlease try disabling these extensions before filing an issue against VS Code.", pluginExtensionList));
-					} else if (!plugins.length) {
+					} else {
 						prompt = vscode.window.showWarningMessage(
 							vscode.l10n.t("The JS/TS language service crashed."),
 							reportIssueItem);

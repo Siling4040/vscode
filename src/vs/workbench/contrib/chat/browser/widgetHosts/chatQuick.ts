@@ -9,9 +9,7 @@ import { disposableTimeout, raceCancellationError } from '../../../../../base/co
 import { CancellationTokenSource } from '../../../../../base/common/cancellation.js';
 import { CancellationError, isCancellationError } from '../../../../../base/common/errors.js';
 import { Emitter, Event } from '../../../../../base/common/event.js';
-import { MarkdownString } from '../../../../../base/common/htmlContent.js';
 import { Disposable, DisposableStore, IDisposable, MutableDisposable } from '../../../../../base/common/lifecycle.js';
-import { autorun } from '../../../../../base/common/observable.js';
 import { isEqual } from '../../../../../base/common/resources.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { Selection } from '../../../../../editor/common/core/selection.js';
@@ -22,16 +20,13 @@ import { IConfigurationService } from '../../../../../platform/configuration/com
 import { IContextKeyService } from '../../../../../platform/contextkey/common/contextkey.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { ServiceCollection } from '../../../../../platform/instantiation/common/serviceCollection.js';
-import { IMarkdownRendererService } from '../../../../../platform/markdown/browser/markdownRenderer.js';
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
 import { IManagedSettingsService, requiresCopilotAgentHost } from '../../../../../platform/policy/common/copilotManagedSettings.js';
-import product from '../../../../../platform/product/common/product.js';
 import { IQuickInputService, IQuickWidget } from '../../../../../platform/quickinput/common/quickInput.js';
 import { IStorageService } from '../../../../../platform/storage/common/storage.js';
 import { editorBackground, inputBackground, quickInputBackground, quickInputForeground } from '../../../../../platform/theme/common/colorRegistry.js';
 import { IWorkspaceContextService } from '../../../../../platform/workspace/common/workspace.js';
 import { EDITOR_DRAG_AND_DROP_BACKGROUND } from '../../../../common/theme.js';
-import { IChatEntitlementService } from '../../../../services/chat/common/chatEntitlementService.js';
 import { IWorkbenchLayoutService } from '../../../../services/layout/browser/layoutService.js';
 import { IAccountPolicyGateService, whenAccountPolicySettled } from '../../../../services/policies/common/accountPolicyService.js';
 import { ChatMode } from '../../common/chatModes.js';
@@ -206,8 +201,6 @@ export class QuickChat extends Disposable {
 		@IChatService private readonly chatService: IChatService,
 		@IWorkbenchLayoutService private readonly layoutService: IWorkbenchLayoutService,
 		@IChatWidgetService private readonly chatWidgetService: IChatWidgetService,
-		@IChatEntitlementService private readonly chatEntitlementService: IChatEntitlementService,
-		@IMarkdownRendererService private readonly markdownRendererService: IMarkdownRendererService,
 		@IConfigurationService private readonly configurationService: IConfigurationService,
 		@IChatSessionsService private readonly chatSessionsService: IChatSessionsService,
 		@IStorageService private readonly storageService: IStorageService,
@@ -331,30 +324,7 @@ export class QuickChat extends Disposable {
 		this.widget.setDynamicChatTreeItemLayout(2, this.maxHeight);
 		this.initializeModel();
 		this.sash = this._register(new Sash(parent, { getHorizontalSashTop: () => parent.offsetHeight }, { orientation: Orientation.HORIZONTAL }));
-		this.setupDisclaimer(parent);
 		this.registerListeners(parent);
-	}
-
-	private setupDisclaimer(parent: HTMLElement): void {
-		const disclaimerElement = dom.append(parent, dom.$('.disclaimer.hidden'));
-		const disposables = this._store.add(new DisposableStore());
-
-		this._register(autorun(reader => {
-			disposables.clear();
-			dom.reset(disclaimerElement);
-
-			const sentiment = this.chatEntitlementService.sentimentObs.read(reader);
-			const anonymous = this.chatEntitlementService.anonymousObs.read(reader);
-			const requestInProgress = this.chatService.requestInProgressObs.read(reader);
-
-			const showDisclaimer = !sentiment.completed && anonymous && !requestInProgress;
-			disclaimerElement.classList.toggle('hidden', !showDisclaimer);
-
-			if (showDisclaimer) {
-				const renderedMarkdown = disposables.add(this.markdownRendererService.render(new MarkdownString(localize({ key: 'termsDisclaimer', comment: ['{Locked="]({2})"}', '{Locked="]({3})"}'] }, "By continuing with {0} Copilot, you agree to {1}'s [Terms]({2}) and [Privacy Statement]({3})", product.defaultChatAgent?.provider?.default?.name ?? '', product.defaultChatAgent?.provider?.default?.name ?? '', product.defaultChatAgent?.termsStatementUrl ?? '', product.defaultChatAgent?.privacyStatementUrl ?? ''), { isTrusted: true })));
-				disclaimerElement.appendChild(renderedMarkdown.element);
-			}
-		}));
 	}
 
 	private get maxHeight(): number {

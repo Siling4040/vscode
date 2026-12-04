@@ -9,25 +9,20 @@ import { CancellationToken, CancellationTokenSource } from '../../../../../../..
 import { Emitter, Event } from '../../../../../../../base/common/event.js';
 import { COPILOT_TEMPORARY_ALLOW_LOCAL_HARNESS_KEY, IManagedSettingsService, NullManagedSettingsService } from '../../../../../../../platform/policy/common/copilotManagedSettings.js';
 import { AccountPolicyGateState, IAccountPolicyGateService } from '../../../../../../services/policies/common/accountPolicyService.js';
-import { DisposableStore, IReference, MutableDisposable } from '../../../../../../../base/common/lifecycle.js';
+import { DisposableStore, MutableDisposable } from '../../../../../../../base/common/lifecycle.js';
 import { Schemas } from '../../../../../../../base/common/network.js';
 import { constObservable } from '../../../../../../../base/common/observable.js';
 import { isEqual } from '../../../../../../../base/common/resources.js';
 import { URI } from '../../../../../../../base/common/uri.js';
-import { mock, mockObject, upcastPartial } from '../../../../../../../base/test/common/mock.js';
+import { mockObject, upcastPartial } from '../../../../../../../base/test/common/mock.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../../../base/test/common/utils.js';
 import { IConfigurationService } from '../../../../../../../platform/configuration/common/configuration.js';
 import { TestConfigurationService } from '../../../../../../../platform/configuration/test/common/testConfigurationService.js';
 import { ConfirmResult, IDialogService } from '../../../../../../../platform/dialogs/common/dialogs.js';
-import { IAgentHostConnectionsService } from '../../../../../../../platform/agentHost/common/agentHostConnectionsService.js';
-import { IAgentConnection, AgentHostClaudeAgentEnabledSettingId } from '../../../../../../../platform/agentHost/common/agentService.js';
-import { IAgentSubscription } from '../../../../../../../platform/agentHost/common/state/agentSubscription.js';
+import { AgentHostClaudeAgentEnabledSettingId } from '../../../../../../../platform/agentHost/common/agentService.js';
 import { IInstantiationService } from '../../../../../../../platform/instantiation/common/instantiation.js';
 import { TestInstantiationService } from '../../../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
 import { ILogService, NullLogService } from '../../../../../../../platform/log/common/log.js';
-import { NullTelemetryService } from '../../../../../../../platform/telemetry/common/telemetryUtils.js';
-import { ITelemetryService } from '../../../../../../../platform/telemetry/common/telemetry.js';
-import { IProgressService } from '../../../../../../../platform/progress/common/progress.js';
 import { IStorageService } from '../../../../../../../platform/storage/common/storage.js';
 import { IWorkspaceContextService } from '../../../../../../../platform/workspace/common/workspace.js';
 import { isResourceEditorInput } from '../../../../../../common/editor.js';
@@ -169,7 +164,7 @@ suite('ChatEditorInput', () => {
 			const createInput = (sessionResource: URI) => disposables.add(new ChatEditorInput(sessionResource, {}, chatService,
 				upcastPartial<IDialogService>({}), configurationService, sessions, instantiationService, disposables.add(new TestStorageService()), new NullLogService(), new TestContextService(),
 				{ _serviceBrand: undefined, enabled: constObservable(true), managedSandboxEnforced: constObservable(false), managedSandboxAllowsBypass: constObservable(false) },
-				upcastPartial<IAgentHostConnectionsService>({}), NullTelemetryService, upcastPartial<IProgressService>({}), new NullManagedSettingsService(), settledPolicyGate, upcastPartial<ILocalChatAvailabilityService>({ hidden: constObservable(false) })));
+				new NullManagedSettingsService(), settledPolicyGate, upcastPartial<ILocalChatAvailabilityService>({ hidden: constObservable(false) })));
 			const input = createInput(resource);
 			input.updateModel(oldModel);
 			const editor = disposables.add(instantiationService.createInstance(ChatEditor, upcastPartial<IEditorGroup>({ id: 1 })));
@@ -290,7 +285,6 @@ suite('ChatEditorInput', () => {
 					upcastPartial<IDialogService>({}), new TestConfigurationService(), new MockChatSessionsService(),
 					upcastPartial<IInstantiationService>({}), disposables.add(new TestStorageService()), new NullLogService(), new TestContextService(),
 					{ _serviceBrand: undefined, enabled: constObservable(!unavailable), managedSandboxEnforced: constObservable(false), managedSandboxAllowsBypass: constObservable(false) },
-					upcastPartial<IAgentHostConnectionsService>({}), NullTelemetryService, upcastPartial<IProgressService>({}),
 					new class extends NullManagedSettingsService {
 						override getManagedSettingValue(key: string) { return key === policyKey ? rules : undefined; }
 						override getManagedSettings() { return rules === undefined ? {} : { [policyKey]: rules }; }
@@ -331,7 +325,6 @@ suite('ChatEditorInput', () => {
 					upcastPartial<IDialogService>({}), new TestConfigurationService(), new MockChatSessionsService(),
 					upcastPartial<IInstantiationService>({}), disposables.add(new TestStorageService()), new NullLogService(), new TestContextService(),
 					{ _serviceBrand: undefined, enabled: constObservable(false), managedSandboxEnforced: constObservable(false), managedSandboxAllowsBypass: constObservable(false) },
-					upcastPartial<IAgentHostConnectionsService>({}), NullTelemetryService, upcastPartial<IProgressService>({}),
 					new NullManagedSettingsService(),
 					{ ...settledPolicyGate, whenInitialized: () => { entered.complete(); return ready.p; } },
 					upcastPartial<ILocalChatAvailabilityService>({ hidden: constObservable(false) }),
@@ -362,70 +355,11 @@ suite('ChatEditorInput', () => {
 				upcastPartial<IDialogService>({}), new TestConfigurationService(), new MockChatSessionsService(),
 				upcastPartial<IInstantiationService>({}), disposables.add(new TestStorageService()), new NullLogService(), new TestContextService(),
 				{ _serviceBrand: undefined, enabled: constObservable(true), managedSandboxEnforced: constObservable(false), managedSandboxAllowsBypass: constObservable(false) },
-				upcastPartial<IAgentHostConnectionsService>({}), NullTelemetryService, upcastPartial<IProgressService>({}),
 				new NullManagedSettingsService(),
 				{ ...settledPolicyGate, whenInitialized: () => { throw new Error('Restoring history must not wait for policy'); } },
 				upcastPartial<ILocalChatAvailabilityService>({ hidden: constObservable(false) }),
 			));
 			assert.strictEqual((await input.resolve())?.model, model);
-		});
-	}
-
-	for (const throws of [false, true]) {
-		test(`reports migration restore resolution ${throws ? 'errors' : 'missing models'}`, async () => {
-			const events: { name: string; data: unknown; error: boolean }[] = [];
-			const telemetry = new class extends mock<ITelemetryService>() {
-				override publicLog2<E, C>(name: string, data?: E): void {
-					if (name === 'agentHost.legacyCopilotCliMigrationOpen') {
-						events.push({ name, data, error: false });
-					}
-				}
-				override publicLogError2<E, C>(name: string, data?: E): void {
-					events.push({ name, data, error: true });
-				}
-			};
-			const connection = new class extends mock<IAgentConnection>() {
-				override getSubscription<T>(): IReference<IAgentSubscription<T>> {
-					return { object: upcastPartial<IAgentSubscription<T>>({ value: {} as T }), dispose() { } };
-				}
-			};
-			const input = disposables.add(new ChatEditorInput(
-				URI.parse('copilotcli:/sess-abc'), {},
-				upcastPartial<IChatService>({
-					acquireOrLoadSession: async () => {
-						if (throws) {
-							throw new Error('load failed');
-						}
-						return undefined;
-					},
-				}),
-				upcastPartial<IDialogService>({}),
-				new TestConfigurationService(),
-				upcastPartial<IChatSessionsService>({}),
-				upcastPartial<IInstantiationService>({}),
-				upcastPartial<IStorageService>({}),
-				new NullLogService(),
-				new TestContextService(),
-				upcastPartial<IAgentHostEnablementService>({}),
-				upcastPartial<IAgentHostConnectionsService>({ ambientConnection: connection }),
-				telemetry,
-				upcastPartial<IProgressService>({ withProgress: (_options, task) => task({ report() { } }) }),
-				new NullManagedSettingsService(),
-				settledPolicyGate,
-				upcastPartial<ILocalChatAvailabilityService>({ hidden: constObservable(false) }),
-			));
-			assert.deepStrictEqual({ resolved: await input.resolve(), events }, {
-				resolved: null,
-				events: [{
-					name: 'agentHost.legacyCopilotCliMigrationOpen', error: throws,
-					data: {
-						source: 'restore', entry: 'legacyRow', surfaced: false,
-						migrationSessionId: '6a27283bcdda2b8d8ca87884c1ae452dcded34fc',
-						reason: throws ? 'resolveFailed' : 'sessionNotSurfaced',
-						errorCode: undefined, errorMessage: throws ? 'load failed' : undefined,
-					},
-				}],
-			});
 		});
 	}
 
@@ -454,9 +388,6 @@ suite('ChatEditorInput', () => {
 			new NullLogService(),
 			new TestContextService(),
 			upcastPartial<IAgentHostEnablementService>({}),
-			upcastPartial<IAgentHostConnectionsService>({}),
-			NullTelemetryService,
-			upcastPartial<IProgressService>({}),
 			new NullManagedSettingsService(),
 			settledPolicyGate,
 			upcastPartial<ILocalChatAvailabilityService>({ hidden: constObservable(false) }),
@@ -548,9 +479,6 @@ suite('ChatEditorInput', () => {
 			new NullLogService(),
 			new TestContextService(),
 			{ _serviceBrand: undefined, enabled: constObservable(false), managedSandboxEnforced: constObservable(false), managedSandboxAllowsBypass: constObservable(false) },
-			{ ambientConnection: undefined } as unknown as IAgentHostConnectionsService,
-			NullTelemetryService,
-			{ withProgress: (_options: unknown, task: (progress: unknown) => unknown) => task({ report() { } }) } as unknown as IProgressService,
 			new NullManagedSettingsService(),
 			settledPolicyGate,
 			upcastPartial<ILocalChatAvailabilityService>({ hidden: constObservable(false) }),
@@ -610,9 +538,6 @@ suite('ChatEditorInput', () => {
 			new NullLogService(),
 			new TestContextService(),
 			{ _serviceBrand: undefined, enabled: constObservable(false), managedSandboxEnforced: constObservable(false), managedSandboxAllowsBypass: constObservable(false) },
-			{ ambientConnection: undefined } as unknown as IAgentHostConnectionsService,
-			NullTelemetryService,
-			{ withProgress: (_options: unknown, task: (progress: unknown) => unknown) => task({ report() { } }) } as unknown as IProgressService,
 			new NullManagedSettingsService(),
 			settledPolicyGate,
 			upcastPartial<ILocalChatAvailabilityService>({ hidden: constObservable(false) }),
@@ -664,9 +589,6 @@ suite('ChatEditorInput', () => {
 			new NullLogService(),
 			new TestContextService(),
 			{ _serviceBrand: undefined, enabled: constObservable(true), managedSandboxEnforced: constObservable(false), managedSandboxAllowsBypass: constObservable(false) },
-			{ ambientConnection: undefined } as unknown as IAgentHostConnectionsService,
-			NullTelemetryService,
-			{ withProgress: (_options: unknown, task: (progress: unknown) => unknown) => task({ report() { } }) } as unknown as IProgressService,
 			new NullManagedSettingsService(),
 			settledPolicyGate,
 			upcastPartial<ILocalChatAvailabilityService>({ hidden: constObservable(false) }),
@@ -710,9 +632,6 @@ suite('ChatEditorInput', () => {
 				new NullLogService(),
 				new TestContextService(),
 				{ _serviceBrand: undefined, enabled: constObservable(true), managedSandboxEnforced: constObservable(false), managedSandboxAllowsBypass: constObservable(false) },
-				{ ambientConnection: undefined } as unknown as IAgentHostConnectionsService,
-				NullTelemetryService,
-				{ withProgress: (_options: unknown, task: (progress: unknown) => unknown) => task({ report() { } }) } as unknown as IProgressService,
 				new NullManagedSettingsService(),
 				settledPolicyGate,
 				upcastPartial<ILocalChatAvailabilityService>({ hidden: constObservable(localHidden) }),
@@ -782,9 +701,6 @@ suite('ChatEditorInput', () => {
 			new NullLogService(),
 			new TestContextService(),
 			{ _serviceBrand: undefined, enabled: constObservable(true), managedSandboxEnforced: constObservable(false), managedSandboxAllowsBypass: constObservable(false) },
-			{ ambientConnection: undefined } as unknown as IAgentHostConnectionsService,
-			NullTelemetryService,
-			{ withProgress: (_options: unknown, task: (progress: unknown) => unknown) => task({ report() { } }) } as unknown as IProgressService,
 			new NullManagedSettingsService(),
 			settledPolicyGate,
 			upcastPartial<ILocalChatAvailabilityService>({ hidden: constObservable(false) }),
@@ -839,9 +755,6 @@ suite('ChatEditorInput', () => {
 			new NullLogService(),
 			new TestContextService(),
 			{ _serviceBrand: undefined, enabled: constObservable(false), managedSandboxEnforced: constObservable(false), managedSandboxAllowsBypass: constObservable(false) },
-			{ ambientConnection: undefined } as unknown as IAgentHostConnectionsService,
-			NullTelemetryService,
-			{ withProgress: (_options: unknown, task: (progress: unknown) => unknown) => task({ report() { } }) } as unknown as IProgressService,
 			new NullManagedSettingsService(),
 			settledPolicyGate,
 			upcastPartial<ILocalChatAvailabilityService>({ hidden: constObservable(false) }),

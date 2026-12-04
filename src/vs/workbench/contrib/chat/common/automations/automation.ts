@@ -6,7 +6,7 @@
 import { URI } from '../../../../../base/common/uri.js';
 import { ThemeIcon } from '../../../../../base/common/themables.js';
 import type { AutomationDisableCondition, JsonPrimitive, Message } from '../../../../../platform/agentHost/common/state/protocol/state.js';
-import type { AutomationTrigger } from '../../../../../platform/github/common/missionControl/automations.js';
+import type { AutomationTrigger } from './automationTriggers.js';
 
 /**
  * How often an automation runs. `hourly` fires every hour from creation/update;

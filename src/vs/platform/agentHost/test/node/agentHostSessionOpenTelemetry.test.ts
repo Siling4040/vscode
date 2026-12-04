@@ -119,7 +119,7 @@ suite('AgentHostSessionOpenTelemetry', () => {
 		const service = createService(telemetry);
 		const context = {
 			clientId: 'opaque-client', clientType: AgentHostClientType.AgentsWindow,
-			connectionKind: AgentHostClientConnectionKind.MissionControl, transportKind: AgentHostTransportKind.WebSocket,
+			connectionKind: AgentHostClientConnectionKind.SSH, transportKind: AgentHostTransportKind.WebSocket,
 			hostLaunchKind: AgentHostLaunchKind.VSCodeMainProcess, isReconnect: true, machineId: 'private-machine',
 		};
 		for (const resource of [session, defaultChat]) {
@@ -136,7 +136,7 @@ suite('AgentHostSessionOpenTelemetry', () => {
 			hasPrivateData: /private-machine|copilotcli:|ahp-chat:/.test(JSON.stringify(telemetry.events)),
 		}, {
 			count: 2, channels: ['session', 'defaultChat'], clients: ['opaque-client', 'opaque-client'],
-			routes: ['mission_control', 'mission_control'], reconnects: [true, true], sameSession: true, hasHash: true, hasPrivateData: false,
+			routes: ['ssh', 'ssh'], reconnects: [true, true], sameSession: true, hasHash: true, hasPrivateData: false,
 		});
 	});
 

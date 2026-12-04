@@ -11,7 +11,6 @@ import { Disposable } from '../../../../../base/common/lifecycle.js';
 import { ILanguageModelsProviderGroup } from '../../common/languageModelsConfiguration.js';
 import Severity from '../../../../../base/common/severity.js';
 import { ILanguageModelSourcePresentation, languageModelSourcePresentationRegistry } from '../../common/languageModelSourcePresentation.js';
-import { isCopilotAgentHostSessionType } from '../../../../../platform/agentHost/common/agentHostSessionType.js';
 
 export const MODEL_ENTRY_TEMPLATE_ID = 'model.entry.template';
 export const VENDOR_ENTRY_TEMPLATE_ID = 'vendor.entry.template';
@@ -49,13 +48,11 @@ export function getManageModelsProviderLabel(model: ILanguageModel): string {
 }
 
 /** Provider groups that are labelled "Copilot" in the list, whichever harness publishes them. */
-const COPILOT_PROVIDER_GROUPS = new Set(['copilot', 'copilotcli']);
+const COPILOT_PROVIDER_GROUPS = new Set(['copilot']);
 
 function isCopilotProvider(provider: ILanguageModelProvider): boolean {
 	return !!provider.vendor.isDefault
-		|| COPILOT_PROVIDER_GROUPS.has(provider.group.vendor)
-		// A Copilot agent host's own default group, e.g. a status-only group when its models fail to load.
-		|| (provider.group.vendor === provider.vendor.vendor && isCopilotAgentHostSessionType(provider.vendor.vendor));
+		|| COPILOT_PROVIDER_GROUPS.has(provider.group.vendor);
 }
 
 export interface ILanguageModelEntry {

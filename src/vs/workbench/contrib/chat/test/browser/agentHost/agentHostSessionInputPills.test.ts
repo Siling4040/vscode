@@ -27,7 +27,6 @@ import { ChangesetKind, DefaultChangesetKind } from '../../../../../../platform/
 import { buildMcpResourceUri } from '../../../../../../platform/agentHost/common/mcpResourceUri.js';
 import { AgentHostArtifactRemovalCapabilityMetaKey } from '../../../../../../platform/agentHost/common/meta/agentHostArtifactRemovalMeta.js';
 import { AgentHostNativeImplementationMetaKey } from '../../../../../../platform/agentHost/common/meta/agentHostSessionUrisMeta.js';
-import { toCopilotBackgroundShellMeta } from '../../../../../../platform/agentHost/common/meta/copilotBackgroundWorkMeta.js';
 import { ISessionArtifact, SessionArtifactMode, SessionArtifactType, withSessionArtifacts } from '../../../../../../platform/agentHost/common/sessionArtifacts.js';
 import { IAgentSubscription } from '../../../../../../platform/agentHost/common/state/agentSubscription.js';
 import type { InvokeChangesetOperationParams, InvokeChangesetOperationResult } from '../../../../../../platform/agentHost/common/state/protocol/channels-changeset/commands.js';
@@ -82,7 +81,7 @@ import { SessionType } from '../../../common/chatSessionsService.js';
 import { CHAT_OPEN_AGENT_HOST_CHAT_COMMAND_ID, CHAT_SUBAGENT_RESOURCE_QUERY_PARAM, ChatConfiguration } from '../../../common/constants.js';
 import { IChatEditingService, IChatEditingSession, IEditSessionEntryDiff } from '../../../common/editing/chatEditingService.js';
 import { IChatModel } from '../../../common/model/chatModel.js';
-import { LocalChatSessionUri, getChatSessionType } from '../../../common/model/chatUri.js';
+import { getChatSessionType } from '../../../common/model/chatUri.js';
 import { ChatViewModel } from '../../../common/model/chatViewModel.js';
 import { ISessionChatPillVisibilityService, SESSION_CHAT_PILL_KINDS, SessionChatPillKind, SessionChatPillVisibility } from '../../../common/sessionChatPills.js';
 import { IArtifactSourceGroup, IChatArtifacts, IChatArtifactsService } from '../../../common/tools/chatArtifactsService.js';
@@ -3671,87 +3670,7 @@ suite('AgentHostSessionInputPills', () => {
 		});
 	});
 
-	for (const provider of ['copilot', 'copilotcli', 'claude', 'codex', 'other', undefined]) {
-		for (const connectionAuthority of ['local', 'remote-test']) {
-			test(`only replaces the Changes pill for Copilot (${provider}, ${connectionAuthority})`, async () => {
-				const branchChanges = 'vendor-diff:/branch';
-				const sessionChanges = 'vendor-diff:/session';
-				const harness = createActivityPills(upcastPartial<SessionState>({
-					provider,
-					defaultChat: 'vendor-chat:/main',
-					chats: [],
-					changesets: [{ label: 'Session Changes', uriTemplate: sessionChanges, changeKind: ChangesetKind.Session }],
-				}), upcastPartial<ChatState>({
-					changesets: [{ label: 'Branch Changes', uriTemplate: branchChanges, changeKind: ChangesetKind.Branch }],
-					turns: [],
-				}), undefined, connectionAuthority, undefined, undefined, { defaultChangesetKind: ChangesetKind.Branch });
-				harness.connection.setState(StateComponents.Changeset, upcastPartial<ChangesetState>({
-					status: ChangesetStatus.Ready,
-					files: [{
-						id: 'file',
-						edit: {
-							before: { uri: 'file:///repo/file.ts', content: { uri: 'snapshot:/before/file.ts' } },
-							after: { uri: 'file:///repo/file.ts', content: { uri: 'snapshot:/after/file.ts' } },
-							diff: { added: 2, removed: 1 },
-						},
-					}],
-				}));
-				await harness.setWorkingSetEnabled(true);
-				const copilot = provider === 'copilot' || provider === 'copilotcli';
-				assert.deepStrictEqual({
-					pill: !!harness.persistentContent.querySelector('.chat-changes-pill-button'),
-					workingSet: harness.workingSetChanges()?.length,
-					registrations: harness.workingSetRegistrations(),
-					changeset: harness.connection.requested.filter(request => request.kind === StateComponents.Changeset).at(-1)?.resource.toString(),
-				}, {
-					pill: !copilot,
-					workingSet: copilot ? 1 : undefined,
-					registrations: copilot ? 1 : 0,
-					changeset: copilot ? sessionChanges : branchChanges,
-				});
-			});
-		}
-	}
 
-	test('updates eligibility when provider metadata arrives and when switching to Local', async () => {
-		const session = upcastPartial<SessionState>({
-			defaultChat: 'vendor-chat:/main',
-			chats: [],
-			changesets: [{ label: 'Session Changes', uriTemplate: 'vendor-diff:/session', changeKind: ChangesetKind.Session }],
-		});
-		const harness = createActivityPills(session, upcastPartial<ChatState>({ changesets: [], turns: [] }));
-		harness.connection.setState(StateComponents.Changeset, upcastPartial<ChangesetState>({
-			status: ChangesetStatus.Ready,
-			files: [{
-				id: 'file',
-				edit: {
-					after: { uri: 'file:///repo/file.ts', content: { uri: 'snapshot:/file.ts' } },
-					diff: { added: 1, removed: 0 },
-				},
-			}],
-		}));
-		await harness.setWorkingSetEnabled(true);
-		const readState = () => ({
-			pill: !!harness.persistentContent.querySelector('.chat-changes-pill-button'),
-			workingSet: harness.workingSetChanges()?.length,
-		});
-		const states = [readState()];
-		harness.connection.setState(StateComponents.Session, { ...session, provider: 'copilot' });
-		states.push(readState());
-		harness.showSession(LocalChatSessionUri.forSession('local'));
-		states.push(readState());
-		harness.showSession(harness.sessionResource);
-		states.push(readState());
-		harness.connection.setState(StateComponents.Session, { ...session, provider: 'claude' });
-		states.push(readState());
-		assert.deepStrictEqual(states, [
-			{ pill: true, workingSet: undefined },
-			{ pill: false, workingSet: 1 },
-			{ pill: false, workingSet: undefined },
-			{ pill: false, workingSet: 1 },
-			{ pill: true, workingSet: undefined },
-		]);
-	});
 
 	test('includes browsers owned by direct tool-origin child chats', () => {
 		const sessionResource = URI.parse('vscode-chat-session://agent-host/session');
@@ -4440,7 +4359,7 @@ suite('AgentHostSessionInputPills', () => {
 		const backendSession = URI.parse('copilot:/session');
 		const shell: BackgroundShellWork = {
 			kind: BackgroundWorkKind.Shell, id: 'shell:dev-server', label: 'Start dev server', command: 'npm run dev',
-			startedAt: new Date(0).toISOString(), _meta: toCopilotBackgroundShellMeta('dev-server', 'detached'),
+			startedAt: new Date(0).toISOString(),
 		};
 		const connection = new StaticAgentConnection(new Map<StateComponents, SessionState | ChatState>([
 			[StateComponents.Session, upcastPartial<SessionState>({ defaultChat: buildDefaultChatUri(backendSession), chats: [] })],

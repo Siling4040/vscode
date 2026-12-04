@@ -4,11 +4,9 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { hasKey } from '../../../../base/common/types.js';
-import { ToolCallStatus, type StringOrMarkdown, type ToolCallState, type ToolDefinition } from '../state/protocol/state.js';
+import { type StringOrMarkdown, type ToolCallState, type ToolDefinition } from '../state/protocol/state.js';
 import type { IAgentMetadataSource } from './metadata.js';
-import { hasVSCodeToolCallMeta, readToolCallMeta as readVSCodeToolCallMeta, type ToolKind } from './vscode/agentToolCallMeta.js';
-import { readCopilotToolOutputDelta, withCopilotToolPreferences } from './copilotd/copilotdMetadataReader.js';
-import { readCopilotTaskCompleteMarkdown, readCopilotToolPresentation, readCopilotUrlPermissionPresentation, readCopilotWritePermissionPresentation } from './copilotd/toolPresentation.js';
+import { readToolCallMeta as readVSCodeToolCallMeta, type ToolKind } from './vscode/agentToolCallMeta.js';
 
 export { copilotCliToolInputContract, isPresentationOnlyToolCall, toToolCallMeta } from './vscode/agentToolCallMeta.js';
 export type { AgentFusionPhaseStatus, IFusionPhaseMeta, IToolCallHookDenialMeta, IToolCallMeta, IToolCallUiMeta, IToolSearchCandidate, ToolKind, ViewedResourceType } from './vscode/agentToolCallMeta.js';
@@ -42,21 +40,10 @@ export interface IToolCallPresentation {
 
 export function readToolCallPresentation(call: ToolCallState): IToolCallPresentation {
 	const metadata = readVSCodeToolCallMeta(call);
-	const fallback = hasVSCodeToolCallMeta(call) ? undefined : readCopilotToolPresentation(call);
-	const permission = hasVSCodeToolCallMeta(call) ? undefined : readCopilotWritePermissionPresentation(call) ?? readCopilotUrlPermissionPresentation(call);
-	const invocation = permission?.invocationMessage ?? call.invocationMessage;
-	const pastTense = hasKey(call, { pastTenseMessage: true }) ? call.pastTenseMessage : undefined;
-	const genericInvocation = invocation === undefined || typeof invocation === 'string'
-		&& ['Running tool', `Running ${call.displayName}`, `Running ${call.toolName}`].includes(invocation.trim());
-	const genericCompletion = pastTense === undefined || typeof pastTense === 'string'
-		&& ['Tool finished', `Ran ${call.displayName}`, `Ran ${call.toolName}`].includes(pastTense.trim());
 	return {
-		toolKind: metadata.toolKind ?? (genericInvocation || call.status === ToolCallStatus.Completed && genericCompletion ? fallback?.toolKind : undefined),
-		invocationMessage: fallback && genericInvocation
-			? call.status === ToolCallStatus.Completed && !call.success ? fallback.pastTenseMessage : fallback.invocationMessage
-			: invocation,
-		pastTenseMessage: fallback && genericCompletion ? fallback.pastTenseMessage : pastTense,
-		...(permission?.confirmationTitle ? { confirmationTitle: permission.confirmationTitle } : {}),
+		toolKind: metadata.toolKind,
+		invocationMessage: call.invocationMessage,
+		pastTenseMessage: hasKey(call, { pastTenseMessage: true }) ? call.pastTenseMessage : undefined,
 	};
 }
 
@@ -64,14 +51,14 @@ export function readToolCallPresentation(call: ToolCallState): IToolCallPresenta
  * Response text that a completed tool call carries, for a host that reports it through the call rather
  * than as a response part. Clients show it in place of the call.
  */
-export function readToolCallResponseMarkdown(call: ToolCallState): string | undefined {
-	return hasVSCodeToolCallMeta(call) ? undefined : readCopilotTaskCompleteMarkdown(call);
+export function readToolCallResponseMarkdown(_call: ToolCallState): string | undefined {
+	return undefined;
 }
 
-export function readAgentToolOutputDelta(action: IAgentMetadataSource, initial: Pick<ToolCallState, '_meta'>, current: Pick<ToolCallState, '_meta'>): IAgentToolOutputChunk | undefined {
-	return hasVSCodeToolCallMeta(initial) || hasVSCodeToolCallMeta(current) ? undefined : readCopilotToolOutputDelta(action);
+export function readAgentToolOutputDelta(_action: IAgentMetadataSource, _initial: Pick<ToolCallState, '_meta'>, _current: Pick<ToolCallState, '_meta'>): IAgentToolOutputChunk | undefined {
+	return undefined;
 }
 
-export function withAgentToolPreferences<T extends ToolDefinition>(tool: T, preferences: IAgentClientToolPreferences | undefined): T {
-	return withCopilotToolPreferences(tool, preferences);
+export function withAgentToolPreferences<T extends ToolDefinition>(tool: T, _preferences: IAgentClientToolPreferences | undefined): T {
+	return tool;
 }

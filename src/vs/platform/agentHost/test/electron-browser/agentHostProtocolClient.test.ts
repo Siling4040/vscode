@@ -28,9 +28,7 @@ import { AgentHostClientProxyCapabilityMetaKey } from '../../common/meta/agentHo
 import { ClientProxyChangedExtensionMethod, LookupClientProxyBasicAuthorizationExtensionMethod, LookupClientProxyKerberosAuthorizationExtensionMethod, ResolveClientProxyExtensionMethod, type IAgentHostClientProxyProvider } from '../../common/clientProxyProtocol.js';
 import { ClientForwardingDataNotification, ClientGitConfigExtensionMethod, ClientGitCredentialExtensionMethod, ClientGpgKeysExtensionMethod, DescribeClientForwardingExtensionMethod, OpenClientForwardingExtensionMethod, type IAgentHostClientForwardingProvider } from '../../common/clientForwardingProtocol.js';
 import { AgentHostClientForwardingCapabilityMetaKey } from '../../common/meta/agentHostClientForwardingMeta.js';
-import { WebPubSubRelayTransport, type IWebSocketLike } from '../../browser/webPubSubRelayTransport.js';
-import { AgentHostSessionMoveUnsupportedError, DevContainerConnectExtensionMethod, DevContainerIsDockerAvailableExtensionMethod, DevContainerOutputNotification, DevContainerRelayMessageNotification, DevContainerRelaySendExtensionMethod, DevContainerRemoveExtensionMethod, DevContainerStopExtensionMethod, getAgentHostExtensionInitializeResultMeta, RequestAgentHostMcpAuthenticationExtensionMethod, RequestAgentHostWorkspaceTrustExtensionMethod, type IAgentHostMcpAuthenticationRequest, ArtifactIntegrationUpdateNotification, ClientArtifactIntegrationExtensionMethod, ClientArtifactIntegrationUpdateExtensionMethod, RegisterClientArtifactIntegrationsExtensionMethod, GitHubEnvironmentChangedNotification } from '../../common/agentHostExtensionProtocol.js';
-import { AgentHostGitHubEnvironmentCapabilityMetaKey, type IAgentHostGitHubEnvironmentStatus } from '../../common/meta/agentHostGitHubEnvironmentMeta.js';
+import { AgentHostSessionMoveUnsupportedError, DevContainerConnectExtensionMethod, DevContainerIsDockerAvailableExtensionMethod, DevContainerOutputNotification, DevContainerRelayMessageNotification, DevContainerRelaySendExtensionMethod, DevContainerRemoveExtensionMethod, DevContainerStopExtensionMethod, getAgentHostExtensionInitializeResultMeta, RequestAgentHostMcpAuthenticationExtensionMethod, RequestAgentHostWorkspaceTrustExtensionMethod, type IAgentHostMcpAuthenticationRequest, ArtifactIntegrationUpdateNotification, ClientArtifactIntegrationExtensionMethod, ClientArtifactIntegrationUpdateExtensionMethod, RegisterClientArtifactIntegrationsExtensionMethod } from '../../common/agentHostExtensionProtocol.js';
 import { McpAuthRequiredReason } from '../../common/state/protocol/channels-session/state.js';
 import { AgentPolicyError, AuthenticateParams, type AuthenticateResult } from '../../common/agent.js';
 import { readAgentSandboxCertificate, withAgentSandboxCertificate, type IAgentSandboxCertificateStatus } from '../../common/meta/agentSandboxCertificate.js';
@@ -60,7 +58,6 @@ import { mainWindow } from '../../../../base/browser/window.js';
 import { AUTOMATION_CATALOG_URI, buildChatUri, buildDefaultChatUri, createChatState, createSessionState, CustomizationType, MessageAttachmentKind, MessageKind, PendingMessageKind, readSessionExternal, readSessionWorkspaceless, ROOT_STATE_URI, SessionStatus, StateComponents, ToolCallConfirmationReason, ToolCallStatus, TurnState, customizationId, withSessionExternal, withSessionWorkspaceless, type AgentInfo, type ChatState, type Message, type SessionState } from '../../common/state/sessionState.js';
 import { AgentHostTransportFailureReason, NonReconnectableTransportError, parseProtocolMessage, type IClientTransport, type IProtocolTransport, type ITransportCloseDetails } from '../../common/state/sessionTransport.js';
 import { TestConfigurationService, TestExperimentConfigurationService } from '../../../configuration/test/common/testConfigurationService.js';
-import { LegacyDynamicAutoTiersConfigKey } from '../../common/copilotCliConfig.js';
 import { ITelemetryService, TelemetryConfiguration, TelemetryLevel, TELEMETRY_SETTING_ID } from '../../../telemetry/common/telemetry.js';
 import { NullTelemetryService } from '../../../telemetry/common/telemetryUtils.js';
 import { AgentHostArtifactIntegrationsConfigKey, AgentHostDisableRepoInfoTelemetryConfigKey, AgentHostTelemetryLevelConfigKey, AgentHostTerminalAutoApproveEnabledConfigKey, AgentHostWorkspaceTrustConfigKey, DISABLE_REPO_INFO_TELEMETRY_SETTING_ID, ELIGIBLE_FOR_AUTO_APPROVAL_SETTING_ID, GLOBAL_AUTO_APPROVE_SETTING_ID, telemetryLevelToAgentHostConfigValue, TERMINAL_AUTO_APPROVE_ENABLED_SETTING_ID, type IAgentHostWorkspaceTrust } from '../../common/agentHostSchema.js';
@@ -72,7 +69,7 @@ import { artifactToolsConfigurationProperties } from '../../common/artifactTools
 import type { IConnectionDiagnosticEvent } from '../../common/connectionDiagnostics.js';
 import type { IAgentHostFirstResponseDiagnostic } from '../../common/otel/agentHostTiming.js';
 import { AgentHostAuthenticationPendingError } from '../../common/agentHostAdvertisedAuthentication.js';
-import type { IMissionControlCredentialSealingRequest } from '../../common/agentService.js';
+import type { IAgentHostCredentialSealingRequest } from '../../common/agentService.js';
 import { AgentHostPluginManagementCapability, supportsAgentHostPluginManagement } from '../../common/meta/agentHostCustomizationManagementMeta.js';
 
 // Settings used to exercise declarative agent-host mirroring. Registered by this
@@ -192,19 +189,6 @@ function findLastRootConfigNotification(messages: readonly ProtocolTransportMess
 	return findRootConfigNotification([...messages].reverse(), configKey);
 }
 
-function getDynamicAutoTiersUpdates(messages: readonly ProtocolTransportMessage[]): RootConfigValue[] {
-	return messages.flatMap(message => {
-		if (!hasKey(message, { method: true }) || message.method !== 'dispatchAction') {
-			return [];
-		}
-		const params = (message as JsonRpcNotification).params as ITestRootConfigNotificationParams | undefined;
-		const config = params?.action?.config;
-		return params?.action?.type === ActionType.RootConfigChanged && config && Object.hasOwn(config, LegacyDynamicAutoTiersConfigKey)
-			? [config[LegacyDynamicAutoTiersConfigKey]]
-			: [];
-	});
-}
-
 function findLastManagedSettingsNotification(messages: readonly ProtocolTransportMessage[]): ProtocolTransportMessage {
 	const match = [...messages].reverse().find(message => hasKey(message, { method: true }) && message.method === 'setClientManagedSettingsPermissions');
 	assert.ok(match, 'Expected a setClientManagedSettingsPermissions notification');
@@ -230,8 +214,13 @@ function findOptionalRootConfigValue(messages: readonly ProtocolTransportMessage
 }
 
 class TestProtocolTransport extends Disposable implements IProtocolTransport {
-	constructor(readonly clientConnectionKind?: AgentHostClientConnectionKind) {
+	readonly clientConnectionKind?: AgentHostClientConnectionKind;
+	readonly isRelayed: boolean;
+
+	constructor(route?: AgentHostClientConnectionKind | 'relay') {
 		super();
+		this.clientConnectionKind = route === 'relay' ? undefined : route;
+		this.isRelayed = route === 'relay';
 	}
 
 	private readonly _onMessage = this._register(new Emitter<ProtocolMessage>());
@@ -525,27 +514,6 @@ suite('AgentHostProtocolClient', () => {
 		transport.fireExtensionNotification({ jsonrpc: '2.0', method: ArtifactIntegrationUpdateNotification, params: { ...update, revision: -1 } });
 		assert.deepStrictEqual({ received, errors: errors.args }, {
 			received: [update], errors: [['[ArtifactIntegrations] Invalid update from the agent host']],
-		});
-	});
-
-	test('tracks the GitHub environment status the host reports', async () => {
-		const log = new NullLogService();
-		const errors = sinon.spy(log, 'error');
-		const statuses: (IAgentHostGitHubEnvironmentStatus | undefined)[] = [];
-		const unsupported = createClient();
-		await connectClient(unsupported.client, unsupported.transport);
-		statuses.push(unsupported.client.gitHubEnvironment.get());
-		const { client, transport } = createClient(undefined, undefined, undefined, log);
-		await connectClient(client, transport, { [AgentHostGitHubEnvironmentCapabilityMetaKey]: { instanceId: 'instance' } });
-		statuses.push(client.gitHubEnvironment.get());
-		const registered: IAgentHostGitHubEnvironmentStatus = { instanceId: 'instance', registration: { accountId: 'account', environmentId: 'environment', name: 'Remote' } };
-		transport.fireExtensionNotification({ jsonrpc: '2.0', method: GitHubEnvironmentChangedNotification, params: registered });
-		statuses.push(client.gitHubEnvironment.get());
-		transport.fireExtensionNotification({ jsonrpc: '2.0', method: GitHubEnvironmentChangedNotification, params: { registration: registered.registration } });
-		statuses.push(client.gitHubEnvironment.get());
-		assert.deepStrictEqual({ statuses, errors: errors.args.length }, {
-			statuses: [undefined, { instanceId: 'instance' }, registered, registered],
-			errors: 1,
 		});
 	});
 
@@ -914,132 +882,6 @@ suite('AgentHostProtocolClient', () => {
 		}
 	});
 
-	suite('Web PubSub receiver capabilities', () => {
-		const prefix = 'user.owner.env.remote.client.client';
-
-		class RelaySocket implements IWebSocketLike {
-			onopen: (() => void) | null = null;
-			onmessage: ((event: { data: unknown }) => void) | null = null;
-			onclose: ((event: { code: number; reason: string }) => void) | null = null;
-			onerror: ((event: unknown) => void) | null = null;
-			readonly sent: { type: string; group?: string; ackId?: number; data?: { kind: string; accepts?: string[]; data?: JsonRpcRequest } }[] = [];
-
-			constructor(readonly rejectAdvertisement: boolean) {
-				queueMicrotask(() => this.receive({ type: 'system', event: 'connected' }));
-			}
-
-			receive(frame: object): void {
-				this.onmessage?.({ data: JSON.stringify(frame) });
-			}
-
-			send(data: string): void {
-				const frame = JSON.parse(data) as typeof this.sent[number];
-				this.sent.push(frame);
-				if (frame.ackId !== undefined) {
-					queueMicrotask(() => this.receive({ type: 'ack', ackId: frame.ackId, success: !(this.rejectAdvertisement && frame.data?.kind === 'capabilities') }));
-				}
-				const request = frame.data?.data;
-				if (request?.id !== undefined) {
-					const result = request.method === 'initialize'
-						? { protocolVersion: PROTOCOL_VERSION, serverSeq: 0, snapshots: [] }
-						: request.method === 'reconnect' ? { type: ReconnectResultType.Replay, actions: [], missing: [] } : {};
-					queueMicrotask(() => this.receive({
-						type: 'message', from: 'group', group: `${prefix}.to-client`, dataType: 'json',
-						data: { kind: 'message', generation: 7, data: { jsonrpc: '2.0', id: request.id, result } },
-					}));
-				}
-			}
-
-			close(): void { }
-		}
-
-		function createRelayClient(rejectAdvertisement = false) {
-			const sockets: RelaySocket[] = [];
-			const logService = new NullLogService();
-			const factory = () => new WebPubSubRelayTransport({
-				clientId: 'client',
-				url: 'wss://relay.example',
-				toHostGroup: `${prefix}.to-host`,
-				joinGroups: [`${prefix}.broadcast`, `${prefix}.to-client`],
-				webSocketFactory: () => {
-					const socket = new RelaySocket(rejectAdvertisement);
-					sockets.push(socket);
-					return socket;
-				},
-			}, logService);
-			const client = disposables.add(new AgentHostProtocolClient('relay.example', factory, {
-				clientId: 'client',
-				reconnectPolicy: { autoRestore: true, initialDelayMs: 1, maxDelayMs: 1, maxAttempts: 1 },
-			}, logService, createPermissionService(), new TestConfigurationService(), NullTelemetryService, workspaceTrustEnablementService,
-				new TestWorkspaceTrustManagementService(), new class extends mock<IWorkspaceTrustRequestService>() { }()));
-			return { client, sockets };
-		}
-
-		test('advertises before initialization and re-establishes negotiation on a replacement transport', async () => {
-			const { client, sockets } = createRelayClient();
-			await client.connect();
-			const recovered = Event.toPromise(client.onDidReconnect);
-			sockets[0].onclose?.({ code: 1006, reason: '' });
-			await recovered;
-			const expectedControl = { kind: 'capabilities', accepts: ['batch'] };
-			assert.deepStrictEqual({
-				state: client.connectionState,
-				publications: sockets.map(socket => socket.sent.filter(frame => frame.type === 'sendToGroup').map(frame => ({
-					group: frame.group,
-					control: frame.data?.kind === 'capabilities' ? frame.data : undefined,
-					method: frame.data?.data?.method,
-				}))),
-			}, {
-				state: AgentHostClientState.Connected,
-				publications: ['initialize', 'reconnect'].map(method => [
-					{ group: `${prefix}.to-host`, control: expectedControl, method: undefined },
-					{ group: `${prefix}.to-host`, control: undefined, method },
-					{ group: `${prefix}.to-host`, control: expectedControl, method: undefined },
-				]),
-			});
-		});
-
-		test('reports the initiating relay close before reconnecting and does not report disposal', async () => {
-			const { client, sockets } = createRelayClient();
-			await client.connect();
-			const observations: object[] = [];
-			disposables.add(client.onDidConnectionDiagnostic(event => {
-				if (event.phase === 'transport.closed') {
-					observations.push({ reason: event.closeReason, state: client.connectionState });
-				}
-			}));
-			disposables.add(client.onDidChangeConnectionState(state => observations.push({ state })));
-			const recovered = Event.toPromise(client.onDidReconnect);
-			sockets[0].receive({
-				type: 'message', from: 'group', group: `${prefix}.to-client`, dataType: 'json',
-				data: { kind: 'closed', generation: 7 },
-			});
-			sockets[0].onclose?.({ code: 1006, reason: 'private remote text' });
-			await recovered;
-			client.dispose();
-			assert.deepStrictEqual(observations, [
-				{ reason: 'hostLaneClosed', state: AgentHostClientState.Connected },
-				{ state: AgentHostClientState.Reconnecting },
-				{ state: AgentHostClientState.Connected },
-				{ state: AgentHostClientState.Closed },
-			]);
-		});
-
-		test('fails the client connection before AHP initialization when capability publication is rejected', async () => {
-			const { client, sockets } = createRelayClient(true);
-			const reasons: IConnectionDiagnosticEvent['closeReason'][] = [];
-			disposables.add(client.onDidConnectionDiagnostic(event => {
-				if (event.phase === 'transport.connect' && event.outcome === 'failed') {
-					reasons.push(event.closeReason);
-				}
-			}));
-			await assert.rejects(client.connect(), /WPS publish failed/);
-			assert.deepStrictEqual({
-				reasons, frames: sockets[0].sent.filter(frame => frame.type === 'sendToGroup').map(frame => frame.data),
-			}, { reasons: ['publishRejected'], frames: [{ kind: 'capabilities', accepts: ['batch'] }] });
-		});
-	});
-
 	suite('windowed state delivery', () => {
 		const channel = 'session-store://tenant/sessions/windowed?generation%3D2';
 		const flowControl = {
@@ -1280,7 +1122,7 @@ suite('AgentHostProtocolClient', () => {
 			});
 		});
 
-		for (const connectionKind of [AgentHostClientConnectionKind.WebPubSub, AgentHostClientConnectionKind.MissionControl]) {
+		for (const connectionKind of ['relay'] as const) {
 			test(`does not offer state windows on ${connectionKind}`, async () => {
 				const { client, transport } = createClient(disposables.add(new TestProtocolTransport(connectionKind)));
 				await connectClient(client, transport);
@@ -1532,7 +1374,7 @@ suite('AgentHostProtocolClient', () => {
 		}
 		assert.deepStrictEqual(results, ['copilotcli', 'codex', 'claude'].map(provider => [provider, provider, true]));
 	});
-	for (const connectionKind of [AgentHostClientConnectionKind.WebPubSub, AgentHostClientConnectionKind.MissionControl]) {
+	for (const connectionKind of ['relay'] as const) {
 		test(`${connectionKind} relay keep-alive continues during sixteen minutes of uninterrupted inbound traffic`, () => runWithFakedTimers({ useFakeTimers: true, maxTaskCount: 10_000 }, async () => {
 			const transport = disposables.add(new TestProtocolTransport(connectionKind));
 			const { client } = createClient(transport, undefined, { hasHighLoad: () => false });
@@ -1863,7 +1705,7 @@ suite('AgentHostProtocolClient', () => {
 	});
 
 	test('exposes client-owned connection kind independently of host identity', async () => {
-		const kinds = [undefined, AgentHostClientConnectionKind.WebPubSub, AgentHostClientConnectionKind.MissionControl, AgentHostClientConnectionKind.SSH];
+		const kinds = [undefined, AgentHostClientConnectionKind.SSH];
 		const actual = [];
 		for (const kind of kinds) {
 			const transport = disposables.add(new TestProtocolTransport(kind));
@@ -2061,7 +1903,7 @@ suite('AgentHostProtocolClient', () => {
 
 		test('seals provider and targeted MCP credentials with separate keys without changing scopes, addressing or the ID token', async () => {
 			const { client, transport } = createClient();
-			const sealed: IMissionControlCredentialSealingRequest[] = [];
+			const sealed: IAgentHostCredentialSealingRequest[] = [];
 			disposables.add(client.registerAuthenticationTokenSealer(async request => {
 				sealed.push(request);
 				return `copilot-sealed.v1.${request.key.key_id}.ciphertext`;
@@ -2093,7 +1935,7 @@ suite('AgentHostProtocolClient', () => {
 		test('waits for initialization before encrypting an early authentication request', async () => {
 			const transport = disposables.add(new TestClientProtocolTransport());
 			const { client } = createClient(transport);
-			const sealed: IMissionControlCredentialSealingRequest[] = [];
+			const sealed: IAgentHostCredentialSealingRequest[] = [];
 			disposables.add(client.registerAuthenticationTokenSealer(async request => {
 				sealed.push(request);
 				return 'copilot-sealed.v1.key.ciphertext';
@@ -2214,7 +2056,7 @@ suite('AgentHostProtocolClient', () => {
 		}
 
 		test('does not trust relay-advertised keys instead of independently authenticated recipient keys', async () => {
-			const transport = disposables.add(new TestProtocolTransport(AgentHostClientConnectionKind.MissionControl));
+			const transport = disposables.add(new TestProtocolTransport('relay'));
 			const { client } = createClient(transport);
 			disposables.add(client.registerAuthenticationTokenSealer(async () => { throw new Error('Must not seal to an untrusted relay key'); }));
 			await initialize(client, transport);
@@ -4055,14 +3897,6 @@ suite('AgentHostProtocolClient', () => {
 			onConnect: false,
 			afterAssignment: { [AgentHostArtifactIntegrationsConfigKey]: true, [AgentMergeConfigKey.Enabled]: false },
 		});
-	});
-
-	test('tells a tunnel to take Auto\'s tiers from the service, for hosts that still read the legacy key', async () => {
-		const { client, transport } = createClientForIdentity('tunnel:host');
-
-		await connectClient(client, transport);
-
-		assert.deepStrictEqual(getDynamicAutoTiersUpdates(transport.sentMessages), [true]);
 	});
 
 	test('ignores configuration changes from layers excluded by global mirroring', async () => {
@@ -6050,7 +5884,7 @@ suite('AgentHostProtocolClient', () => {
 
 	suite('soft reconnect (transport factory)', () => {
 
-		async function createExpiringRelayClient(connectionKind: AgentHostClientConnectionKind) {
+		async function createExpiringRelayClient(connectionKind: AgentHostClientConnectionKind | 'relay') {
 			const transport = disposables.add(new TestProtocolTransport(connectionKind));
 			const workspaceTrust = createWorkspaceTrustServices();
 			const client = disposables.add(new AgentHostProtocolClient(
@@ -6074,7 +5908,7 @@ suite('AgentHostProtocolClient', () => {
 			return { client, transport, root };
 		}
 
-		for (const connectionKind of [AgentHostClientConnectionKind.WebPubSub, AgentHostClientConnectionKind.MissionControl]) {
+		for (const connectionKind of ['relay'] as const) {
 			test(`${connectionKind} restores open sessions, chats and filesystem watches despite duplicate expiry during restoration`, async () => {
 				const { client, transport, root } = await createExpiringRelayClient(connectionKind);
 				const sessionUri = URI.parse('other-agent://tenant/conversations/opaque-session');
@@ -6130,11 +5964,11 @@ suite('AgentHostProtocolClient', () => {
 					}
 					transport.fireMessage({
 						jsonrpc: '2.0', id: subscribe.id,
-						result: { snapshot: { ...snapshot, state: { ...snapshot.state, title: 'After expiry', ...(index === 1 && connectionKind === AgentHostClientConnectionKind.WebPubSub ? { activeTurn: chatReducer(chatState, start).activeTurn } : {}) }, fromSeq: 3 } },
+						result: { snapshot: { ...snapshot, state: { ...snapshot.state, title: 'After expiry', ...(index === 1 && connectionKind === 'relay' ? { activeTurn: chatReducer(chatState, start).activeTurn } : {}) }, fromSeq: 3 } },
 					});
 				}
 				await renewed;
-				assert.strictEqual(transport.sentMessages.filter(m => hasKey(m, { method: true }) && m.method === 'dispatchAction').length, connectionKind === AgentHostClientConnectionKind.WebPubSub ? 1 : 2);
+				assert.strictEqual(transport.sentMessages.filter(m => hasKey(m, { method: true }) && m.method === 'dispatchAction').length, connectionKind === 'relay' ? 1 : 2);
 				const restoredWatch = await waitForRequestAtWithin(transport, 'createResourceWatch', 1);
 				transport.fireMessage({ jsonrpc: '2.0', id: restoredWatch.id, result: { channel: 'ahp-resource-watch:/restored' } });
 				const restoredWatchSubscription = await waitForRequestAtWithin(transport, 'subscribe', 7);
@@ -6158,7 +5992,7 @@ suite('AgentHostProtocolClient', () => {
 
 		for (const kind of [StateComponents.Session, StateComponents.Chat]) {
 			test(`restores a ${kind === StateComponents.Session ? 'session' : 'chat'} opened while relay identity renewal is pending`, async () => {
-				const { client, transport, root } = await createExpiringRelayClient(AgentHostClientConnectionKind.MissionControl);
+				const { client, transport, root } = await createExpiringRelayClient('relay');
 				transport.fireMessage({
 					jsonrpc: '2.0', method: 'auth/required',
 					params: { channel: ROOT_STATE_URI, resource: { resource: 'https://api.github.com' }, reason: AuthRequiredReason.Expired },
@@ -6197,7 +6031,7 @@ suite('AgentHostProtocolClient', () => {
 		}
 
 		test('failed identity renewal and revocation do not announce recovery; a later successful renewal does', async () => {
-			const { client, transport, root } = await createExpiringRelayClient(AgentHostClientConnectionKind.MissionControl);
+			const { client, transport, root } = await createExpiringRelayClient('relay');
 			let recovered = 0;
 			disposables.add(client.onDidReconnect(() => recovered++));
 			transport.fireMessage({
@@ -6220,7 +6054,7 @@ suite('AgentHostProtocolClient', () => {
 		});
 
 		test('provider expiry does not restore subscriptions or announce relay recovery', async () => {
-			const { client, transport, root } = await createExpiringRelayClient(AgentHostClientConnectionKind.MissionControl);
+			const { client, transport, root } = await createExpiringRelayClient('relay');
 			let recovered = 0;
 			disposables.add(client.onDidReconnect(() => recovered++));
 			transport.fireMessage({
@@ -6237,7 +6071,7 @@ suite('AgentHostProtocolClient', () => {
 		});
 
 		test('revocation during identity renewal prevents subscription recovery', async () => {
-			const { client, transport, root } = await createExpiringRelayClient(AgentHostClientConnectionKind.MissionControl);
+			const { client, transport, root } = await createExpiringRelayClient('relay');
 			let recovered = 0;
 			disposables.add(client.onDidReconnect(() => recovered++));
 			transport.fireMessage({
@@ -6259,7 +6093,7 @@ suite('AgentHostProtocolClient', () => {
 		test('WPS root refresh has a bounded hold and ignores a late response after timeout', async () => {
 			const clock = sinon.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
 			disposables.add(toDisposable(() => clock.restore()));
-			const transport = disposables.add(new TestProtocolTransport(AgentHostClientConnectionKind.WebPubSub));
+			const transport = disposables.add(new TestProtocolTransport('relay'));
 			const { client } = createClient(transport);
 			const connecting = client.connect();
 			const initialize = await waitForRequest(transport, 'initialize');
@@ -6293,7 +6127,7 @@ suite('AgentHostProtocolClient', () => {
 			assert.strictEqual(root.activeSessions, 4);
 		});
 
-		for (const connectionKind of [AgentHostClientConnectionKind.WebPubSub, AgentHostClientConnectionKind.MissionControl]) {
+		for (const connectionKind of ['relay'] as const) {
 			test(`${connectionKind} authenticates before refreshing its minimal root snapshot and never forwards host configuration`, async () => {
 				const transport = disposables.add(new TestProtocolTransport(connectionKind));
 				const workspaceTrust = createWorkspaceTrustServices();
@@ -6495,7 +6329,7 @@ suite('AgentHostProtocolClient', () => {
 		 * client plus a `transports` array recording each transport handed
 		 * out, so tests can drive handshake/reconnect interactions.
 		 */
-		function createFactoryClient(permissionService = createPermissionService(), clientInfo?: Implementation, telemetryService: ITelemetryService = NullTelemetryService, reconnectPolicy?: IRemoteAgentHostReconnectPolicy, loadEstimator?: { hasHighLoad(): boolean }, prepareReconnect?: () => Promise<void>, authentication?: Pick<IAgentHostProtocolClientOptions, 'prepareAuthentication' | 'resolveInitialAuthentication' | 'resolveAdvertisedAuthentication' | 'sealAuthenticationToken'>, power?: { onDidSuspend: Event<void>; onDidResume: Event<void> }, connectionKind?: AgentHostClientConnectionKind): { client: AgentHostProtocolClient; transports: TestClientProtocolTransport[]; configurationService: TestConfigurationService } {
+		function createFactoryClient(permissionService = createPermissionService(), clientInfo?: Implementation, telemetryService: ITelemetryService = NullTelemetryService, reconnectPolicy?: IRemoteAgentHostReconnectPolicy, loadEstimator?: { hasHighLoad(): boolean }, prepareReconnect?: () => Promise<void>, authentication?: Pick<IAgentHostProtocolClientOptions, 'prepareAuthentication' | 'resolveInitialAuthentication' | 'resolveAdvertisedAuthentication' | 'sealAuthenticationToken'>, power?: { onDidSuspend: Event<void>; onDidResume: Event<void> }, connectionKind?: AgentHostClientConnectionKind | 'relay'): { client: AgentHostProtocolClient; transports: TestClientProtocolTransport[]; configurationService: TestConfigurationService } {
 			const transports: TestClientProtocolTransport[] = [];
 			const factory = () => {
 				const t = disposables.add(new TestClientProtocolTransport(connectionKind));
@@ -6527,8 +6361,7 @@ suite('AgentHostProtocolClient', () => {
 		for (const recovery of ['fresh', 'oversize', 'replayLostRequest', 'replayLostEcho', 'snapshotHiddenEcho', 'snapshotLostRequest'] as const) {
 			test(`pages an opaque chat and reconciles its pending prompt on ${recovery}`, async () => {
 				const fresh = recovery === 'fresh';
-				const kind = fresh ? AgentHostClientConnectionKind.MissionControl : AgentHostClientConnectionKind.WebPubSub;
-				const { client, transports } = createFactoryClient(undefined, undefined, undefined, { autoRestore: true, initialDelayMs: 1, maxDelayMs: 1, maxAttempts: 1 }, undefined, undefined, undefined, undefined, kind);
+				const { client, transports } = createFactoryClient(undefined, undefined, undefined, { autoRestore: true, initialDelayMs: 1, maxDelayMs: 1, maxAttempts: 1 }, undefined, undefined, undefined, undefined, 'relay');
 				const connecting = client.connect();
 				await completeHandshake(transports[0], connecting);
 				const chat = URI.parse('store://other-host/conversations/not-a-local-id');
@@ -6828,13 +6661,13 @@ suite('AgentHostProtocolClient', () => {
 
 		for (const encryption of ['mcp-key', 'missing-key', 'provider-key-only'] as const) {
 			test(`untargeted non-GitHub MCP credentials require trusted relay encryption: ${encryption}`, async () => {
-				const sealed: IMissionControlCredentialSealingRequest[] = [];
+				const sealed: IAgentHostCredentialSealingRequest[] = [];
 				const { client, transports } = createFactoryClient(undefined, undefined, undefined, undefined, undefined, undefined, {
 					sealAuthenticationToken: async request => {
 						sealed.push(request);
 						return 'copilot-sealed.v1.key.ciphertext';
 					},
-				}, undefined, AgentHostClientConnectionKind.MissionControl);
+				}, undefined, 'relay');
 				const key = { keyId: 'key', publicKey: 'public-key', algorithm: 'x25519-sealedbox', use: encryption === 'mcp-key' ? 'mcp-auth-token' : 'auth-token' };
 				const connecting = client.connect();
 				await initializeAdvertised(transports[0], { 'copilot.encryptionKeys': encryption === 'missing-key' ? [] : [key] });
@@ -6919,7 +6752,7 @@ suite('AgentHostProtocolClient', () => {
 			const { client, transports } = createFactoryClient(undefined, undefined, undefined, immediateReconnectPolicy, undefined, undefined, {
 				resolveAdvertisedAuthentication: async () => [{ resource, token: 'raw-provider-token' }],
 			});
-			const sealed: IMissionControlCredentialSealingRequest[] = [];
+			const sealed: IAgentHostCredentialSealingRequest[] = [];
 			disposables.add(client.registerAuthenticationTokenSealer(async request => {
 				sealed.push(request);
 				return `copilot-sealed.v1.${request.key.key_id}.ciphertext`;
@@ -6997,17 +6830,17 @@ suite('AgentHostProtocolClient', () => {
 		}
 
 		for (const recovery of ['replay', 'snapshot', 'fresh initialize'] as const) {
-			test(`Mission Control ${recovery} reseals provider and targeted MCP credentials with the current challenge`, async function () {
+			test(`Relay ${recovery} reseals provider and targeted MCP credentials with the current challenge`, async function () {
 				this.timeout(20_000);
 				const resource = advertisedAgent.protectedResources[0].resource;
-				const sealed: IMissionControlCredentialSealingRequest[] = [];
+				const sealed: IAgentHostCredentialSealingRequest[] = [];
 				const { client, transports } = createFactoryClient(undefined, undefined, undefined, immediateReconnectPolicy, undefined, undefined, {
 					resolveInitialAuthentication: async () => ({ resource, token: 'identity-token' }),
 					sealAuthenticationToken: async request => {
 						sealed.push(request);
 						return `copilot-sealed.v1.${request.key.key_id}.ciphertext`;
 					},
-				}, undefined, AgentHostClientConnectionKind.MissionControl);
+				}, undefined, 'relay');
 				const firstChallenge = '0123456789abcdef0123456789abcdef';
 				const nextChallenge = 'abcdef0123456789abcdef0123456789';
 				const metadata = (challenge: string) => ({ 'copilot.encryptionRequired': ['auth-token', 'mcp-auth-token'], 'copilot.authChallenge': { challenge, required: true } });
@@ -7727,30 +7560,6 @@ suite('AgentHostProtocolClient', () => {
 				{ state: AgentHostClientState.Reconnecting, available: false },
 				{ state: AgentHostClientState.Connected, available: true },
 			]);
-		});
-
-		test('re-forwards the legacy Dynamic Auto Tiers value to a remote after reconnect', async () => {
-			const { client, transports } = createFactoryClient();
-			await completeHandshake(transports[0], client.connect());
-
-			const { transport, request } = await beginRecovery(client, transports);
-			const whileDisconnected = getDynamicAutoTiersUpdates(transport.sentMessages);
-			const reconnected = Event.toPromise(Event.filter(client.onDidChangeConnectionState, state => state === AgentHostClientState.Connected));
-			transport.fireMessage({
-				jsonrpc: '2.0', id: request.id,
-				result: { type: ReconnectResultType.Replay, actions: [], missing: [] },
-			});
-			await reconnected;
-
-			assert.deepStrictEqual({
-				initialConnection: getDynamicAutoTiersUpdates(transports[0].sentMessages),
-				whileDisconnected,
-				reconnected: getDynamicAutoTiersUpdates(transport.sentMessages),
-			}, {
-				initialConnection: [true],
-				whileDisconnected: [],
-				reconnected: [true],
-			});
 		});
 
 		for (const recovery of ['replay', 'snapshot', 'freshInitialize'] as const) {
@@ -9753,7 +9562,7 @@ suite('AgentHostProtocolClient', () => {
 			assert.strictEqual(sandboxPolicyIndex, -1, 'legacy sandbox policy must not be forwarded on reconnect');
 		});
 
-		for (const connectionKind of [AgentHostClientConnectionKind.WebPubSub, AgentHostClientConnectionKind.MissionControl]) {
+		for (const connectionKind of ['relay'] as const) {
 			test(`${connectionKind} restores relay identity before cached scoped credentials without concurrent authentication`, () => runWithFakedTimers({ useFakeTimers: true }, async () => {
 				const resource = 'https://identity.example.test';
 				let resolutions = 0;
@@ -11215,7 +11024,7 @@ suite('AgentHostProtocolClient', () => {
 			});
 
 			test('a relay host identified by the root state it sends after authentication gets the legacy default chat', async () => {
-				const transport = disposables.add(new TestProtocolTransport(AgentHostClientConnectionKind.WebPubSub));
+				const transport = disposables.add(new TestProtocolTransport('relay'));
 				const { client } = createClient(transport);
 				const connecting = client.connect();
 				const initialize = await waitForRequest(transport, 'initialize');

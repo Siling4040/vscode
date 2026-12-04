@@ -28,7 +28,6 @@ import { ThemeIcon } from '../../../../../../base/common/themables.js';
 import { generateUuid } from '../../../../../../base/common/uuid.js';
 import { localize } from '../../../../../../nls.js';
 import { RemoteAgentHostConnectionStatus } from '../../../../../../platform/agentHost/common/remoteAgentHostService.js';
-import { GITHUB_ENVIRONMENTS_DOCS_URL, GitHubEnvironmentsEnabledSettingId } from '../../../../../../platform/agentHost/common/missionControlEnvironment.js';
 import { ISSHRemoteAgentHostService } from '../../../../../../platform/agentHost/common/sshRemoteAgentHost.js';
 import { WSL_INSTALL_DOCS_URL } from '../../../../../../platform/agentHost/common/wslRemoteAgentHost.js';
 import { ICommandService } from '../../../../../../platform/commands/common/commands.js';
@@ -55,7 +54,7 @@ import { INewSessionComposerService } from '../../../browser/newSessionComposerS
 import { isAgentHostProvider } from '../../../common/agentHostSessionsProvider.js';
 import { getVisibleRemoteKinds, ICustomizationRemote, IRemotesModel, RemoteKind, remoteKindLabels } from './remotesModel.js';
 import { RemoteAgentHostCommandIds } from './remoteAgentHostCommandIds.js';
-import { getConnectionProblem, getGitHubEnvironmentLabel, getServerUpdateLabel, getRemoteActivityTime, getRemoteAddressLabel, getRemoteAvailabilityLabel, getRemoteMetadataDetails, getRemoteMetadataLabel, getRemoteRowMenuActions, getRemoteStatusGroup, getRemoteTypeLabel, IRemoteEmptyEntry, IRemoteTableRow, remoteStatusGroups as statusGroups, RemotesTableRenderer, RemoteRowAction, RemoteTableEntry } from './remotesTable.js';
+import { getConnectionProblem, getServerUpdateLabel, getRemoteActivityTime, getRemoteAddressLabel, getRemoteAvailabilityLabel, getRemoteMetadataDetails, getRemoteMetadataLabel, getRemoteRowMenuActions, getRemoteStatusGroup, getRemoteTypeLabel, IRemoteEmptyEntry, IRemoteTableRow, remoteStatusGroups as statusGroups, RemotesTableRenderer, RemoteRowAction, RemoteTableEntry } from './remotesTable.js';
 import { RemoteEnvironmentDetails, RemoteEnvironmentDetailsMode } from './remoteEnvironmentDetails.js';
 import './media/remotesWidget.css';
 import '../../../browser/media/disclosure.css';
@@ -75,11 +74,6 @@ const remoteSetup: Record<RemoteKind, { readonly label: string; readonly descrip
 		label: localize('remotes.empty.tunnels', "Connect to another computer with a Dev Tunnel"),
 		description: localize('remotes.empty.tunnels.description', "No tunnels found. Enable Remote Tunnel Access in VS Code on the other computer, then sign in here with the same account."),
 		documentation: { label: localize('remotes.docs.tunnels', "Dev tunnel setup guide"), href: 'https://aka.ms/vscode-agent-tunnel' },
-	},
-	environment: {
-		label: localize('remotes.empty.environments', "No GitHub Environments available."),
-		description: localize('remotes.empty.environments.description', "Sign in to GitHub and share a GitHub Environment on another computer."),
-		documentation: { label: localize('remotes.docs.environments', "GitHub environments setup guide"), href: GITHUB_ENVIRONMENTS_DOCS_URL },
 	},
 	extension: {
 		label: localize('remotes.empty.extensions', "No remotes registered by extensions."),
@@ -467,7 +461,7 @@ export class RemotesWidget extends Disposable {
 			this.model.tunnelAuthenticationRequired.read(reader);
 			const canCreateDevContainer = this.model.canCreateDevContainer.read(reader);
 			const hasDevContainers = canCreateDevContainer || remotes.some(remote => remote.kind === 'devContainer');
-			const kinds = getVisibleRemoteKinds(operatingSystem, this.model.environmentsEnabled.read(reader), remotes.some(remote => remote.kind === 'extension'), hasDevContainers);
+			const kinds = getVisibleRemoteKinds(operatingSystem, remotes.some(remote => remote.kind === 'extension'), hasDevContainers);
 			const kindsChanged = !equals(this.kinds, kinds);
 			this.kinds = kinds;
 			const remotesById = new Map(remotes.map(remote => [remote.id, remote]));
@@ -533,8 +527,6 @@ export class RemotesWidget extends Disposable {
 				this.openDetails(entry.remote, 'runBehavior');
 			} else if (action === 'troubleshoot') {
 				this.openDetails(entry.remote, 'troubleshoot');
-			} else if (action === 'githubEnvironment' && entry.remote.gitHubEnvironment?.state !== 'unavailable' && (entry.remote.canShareAsGitHubEnvironment || entry.remote.gitHubEnvironment)) {
-				void this.manageRemote(entry.remote, 'githubEnvironment');
 			} else if (action === 'showExtension' && entry.remote.contributedBy) {
 				void this.notifyOnFailure(this.showExtension(entry.remote.contributedBy.extensionId));
 			} else if (action === 'updateServer') {
@@ -543,7 +535,7 @@ export class RemotesWidget extends Disposable {
 				void this.manageRemote(entry.remote, 'restartDistribution');
 			} else if (action === 'createDevContainer' && entry.remote.canCreateDevContainer) {
 				void this.createDevContainer(entry.remote.id);
-			} else if (action === 'delete' && (entry.remote.kind === 'environment' && entry.remote.canRemove || (entry.remote.kind === 'tunnel' || entry.remote.kind === 'ssh' || entry.remote.kind === 'devContainer') && entry.remote.canDelete)) {
+			} else if (action === 'delete' && ((entry.remote.kind === 'tunnel' || entry.remote.kind === 'ssh' || entry.remote.kind === 'devContainer') && entry.remote.canDelete)) {
 				void this.deleteRemote(entry.remote.id, entry.remote.kind);
 			}
 		}
@@ -586,7 +578,7 @@ export class RemotesWidget extends Disposable {
 			},
 			deleteRemote: async () => {
 				const current = this.model.remotes.get().find(remote => remote.id === id);
-				if (current && (current.kind === 'environment' || current.kind === 'tunnel' || current.kind === 'ssh' || current.kind === 'devContainer')) {
+				if (current && (current.kind === 'tunnel' || current.kind === 'ssh' || current.kind === 'devContainer')) {
 					await this.removeRemote(id, current.kind);
 				}
 			},
@@ -703,8 +695,6 @@ export class RemotesWidget extends Disposable {
 			await this.editorService.openEditor({ resource, options: { pinned: true } }, MODAL_GROUP);
 		} else if (kind === 'tunnel') {
 			await this.preferencesService.openSettings({ query: 'chat.remoteAgentHosts' });
-		} else if (kind === 'environment') {
-			await this.preferencesService.openSettings({ query: GitHubEnvironmentsEnabledSettingId });
 		}
 	}
 
@@ -1098,7 +1088,7 @@ export class RemotesWidget extends Disposable {
 		}
 	}
 
-	private async manageRemote(remote: ICustomizationRemote, action: 'rename' | 'githubEnvironment' | 'updateServer' | 'restartDistribution'): Promise<void> {
+	private async manageRemote(remote: ICustomizationRemote, action: 'rename' | 'updateServer' | 'restartDistribution'): Promise<void> {
 		const { id } = remote;
 		if (this.pendingActions.has(id) || this.pendingConnections.has(id)) {
 			return;
@@ -1108,9 +1098,7 @@ export class RemotesWidget extends Disposable {
 		this.pendingActions.add(id);
 		this.render();
 		try {
-			if (action === 'githubEnvironment') {
-				await this.model.setSharedAsGitHubEnvironment(id, !remote.gitHubEnvironment);
-			} else if (action === 'updateServer') {
+			if (action === 'updateServer') {
 				await this.model.updateServer(id);
 			} else if (action === 'restartDistribution') {
 				await this.model.restartWSLDistribution(id);
@@ -1175,16 +1163,15 @@ export class RemotesWidget extends Disposable {
 		}
 	}
 
-	private removeRemote(id: string, kind: 'environment' | 'tunnel' | 'ssh' | 'devContainer'): Promise<void> {
+	private removeRemote(id: string, kind: 'tunnel' | 'ssh' | 'devContainer'): Promise<void> {
 		switch (kind) {
 			case 'tunnel': return this.model.deleteTunnel(id);
 			case 'ssh': return this.model.deleteSSHHost(id);
 			case 'devContainer': return this.model.deleteDevContainer(id);
-			case 'environment': return this.model.remove(id);
 		}
 	}
 
-	private async deleteRemote(id: string, kind: 'environment' | 'tunnel' | 'ssh' | 'devContainer'): Promise<void> {
+	private async deleteRemote(id: string, kind: 'tunnel' | 'ssh' | 'devContainer'): Promise<void> {
 		if (this.pendingActions.has(id) || this.pendingConnections.has(id)) {
 			return;
 		}
@@ -1321,10 +1308,6 @@ export class RemotesWidget extends Disposable {
 		if (address && address !== remote.name) {
 			sentences.push(localize('remotes.accessibleIdentity', "Address: {0}.", address));
 		}
-		const gitHubEnvironment = getGitHubEnvironmentLabel(remote);
-		if (gitHubEnvironment) {
-			sentences.push(gitHubEnvironment);
-		}
 		const serverUpdate = getServerUpdateLabel(remote);
 		if (serverUpdate) {
 			sentences.push(serverUpdate);
@@ -1346,7 +1329,6 @@ export class RemotesWidget extends Disposable {
 			case 'ssh': return localize('remotes.sshRefreshWarning', "Couldn't read your SSH hosts. Check your SSH configuration. See the Window log for more details.");
 			case 'wsl': return localize('remotes.wslRefreshWarning', "Couldn't refresh WSL distributions. Check that WSL is available. See the Window log for more details.");
 			case 'tunnel': return localize('remotes.tunnelRefreshWarning', "Couldn't refresh tunnels. Check your sign-in and network connection. See the Window log for more details.");
-			case 'environment': return localize('remotes.environmentRefreshWarning', "Couldn't refresh environments. Check your GitHub sign-in and network connection. See the Window log for more details.");
 			case 'extension': return undefined;
 			case 'devContainer': return undefined;
 		}
