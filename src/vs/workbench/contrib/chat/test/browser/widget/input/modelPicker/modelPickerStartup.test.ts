@@ -155,14 +155,14 @@ suite('Model picker startup rendering', () => {
 	}
 
 	const pending = {
-		desktop: 'Copilot Fusion',
-		desktopAria: 'Models, Copilot Fusion',
+		desktop: 'Auto',
+		desktopAria: 'Models, Auto',
 		configuration: undefined,
-		phone: 'Copilot Fusion',
-		phoneAria: 'Pick Mode and Model, Agent, Copilot Fusion',
+		phone: 'Auto',
+		phoneAria: 'Pick Mode and Model, Agent, Auto',
 	};
 
-	test('empty startup names Copilot Fusion without an effort readout', () => {
+	test('empty startup names Auto without an effort readout', () => {
 		assert.deepStrictEqual(createPickers().read(), pending);
 	});
 
@@ -172,7 +172,13 @@ suite('Model picker startup rendering', () => {
 		pickers.publish(autoModel(true));
 		assert.deepStrictEqual({ beforeDiscovery, afterDiscovery: pickers.read() }, {
 			beforeDiscovery: pending,
-			afterDiscovery: { ...pending, configuration: 'Standard' },
+			afterDiscovery: {
+				desktop: 'Copilot Fusion',
+				desktopAria: 'Models, Copilot Fusion',
+				configuration: 'Standard',
+				phone: 'Copilot Fusion',
+				phoneAria: 'Pick Mode and Model, Agent, Copilot Fusion',
+			},
 		});
 	});
 

@@ -516,7 +516,7 @@ suite('ModelPickerActionItem', () => {
 		});
 	});
 
-	test('a cached Auto that has not loaded yet is named Copilot Fusion in both its label and its hover', () => {
+	test('a cached Auto that has not loaded yet is named Auto in both its label and its hover', () => {
 		const auto = createModel('auto');
 		const { domNode, getHoverContents } = renderPicker({ ...auto, metadata: { ...auto.metadata, name: 'Auto' } }, { models: [] });
 		const hover = getHoverContents();
@@ -524,8 +524,8 @@ suite('ModelPickerActionItem', () => {
 			label: domNode.querySelector('.chat-input-picker-label')?.textContent,
 			hover: isManagedHoverTooltipMarkdownString(hover) ? hover.markdownNotSupportedFallback : hover,
 		}, {
-			label: 'Copilot Fusion',
-			hover: 'Models • Copilot Fusion\n\nCopilot Fusion selects a single model or orchestrates multiple models to complete your task.',
+			label: 'Auto',
+			hover: 'Models • Auto',
 		});
 	});
 

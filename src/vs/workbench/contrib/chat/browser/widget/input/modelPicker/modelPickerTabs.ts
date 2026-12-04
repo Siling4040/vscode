@@ -86,6 +86,21 @@ export function getModelProviderLabel(
 }
 
 /**
+ * The built-in provider: the default language model vendor when one is registered,
+ * otherwise a neutral "Built-in" group so no product name is shown for a provider
+ * that is not installed.
+ */
+export function getBuiltInProviderGroup(languageModelsService: ILanguageModelsService): IProviderGroupInfo & { readonly isRegistered: boolean } {
+	const builtInVendor = languageModelsService.getVendors().find(vendor => vendor.isDefault);
+	return {
+		vendor: builtInVendor?.vendor ?? COPILOT_VENDOR_ID,
+		groupName: builtInVendor?.displayName ?? localize('chat.modelPicker.builtInProvider', "Built-in"),
+		icon: builtInVendor?.icon,
+		isRegistered: !!builtInVendor,
+	};
+}
+
+/**
  * Splits models into one destination per provider: the built-in one first, then each
  * provider the user added, by name. Models with their own row, Auto by default, are left
  * out, and empty providers are dropped so the common case yields no tab bar.
@@ -100,12 +115,7 @@ export function buildModelPickerDestinations(
 	hasOwnRow: (model: ILanguageModelChatMetadataAndIdentifier) => boolean = isAutoModel,
 	keepBuiltIn = false,
 ): IModelPickerDestination[] {
-	const builtInVendor = languageModelsService.getVendors().find(vendor => vendor.isDefault);
-	const builtInGroup = {
-		vendor: builtInVendor?.vendor ?? COPILOT_VENDOR_ID,
-		groupName: builtInVendor?.displayName ?? localize('chat.modelPicker.builtInProvider', "GitHub Copilot"),
-		icon: builtInVendor?.icon,
-	};
+	const builtInGroup = getBuiltInProviderGroup(languageModelsService);
 	const modelToGroup = buildModelToProviderGroupMap(languageModelsService);
 	// Provider identity keeps same-name providers distinct, with the built-in ID reserved.
 	const byProvider = new Map<string, { label: string; icon: LanguageModelProviderIcon | undefined; models: ILanguageModelChatMetadataAndIdentifier[]; placeholders: IModelPickerProviderPlaceholder[] }>();
@@ -148,7 +158,7 @@ export function buildModelPickerDestinations(
 		.map(([key, entry]) => ({
 			id: key,
 			label: entry.label,
-			icon: entry.icon ?? getProviderIconForIdentity(key === MODEL_PICKER_BUILT_IN_DESTINATION ? `${entry.label} ${builtInGroup.vendor}` : entry.label),
+			icon: entry.icon ?? getProviderIconForIdentity(key === MODEL_PICKER_BUILT_IN_DESTINATION && builtInGroup.isRegistered ? `${entry.label} ${builtInGroup.vendor}` : entry.label),
 			models: entry.models,
 			placeholders: entry.placeholders,
 		}));

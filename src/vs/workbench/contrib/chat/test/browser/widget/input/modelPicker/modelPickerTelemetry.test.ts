@@ -399,12 +399,12 @@ suite('ModelPickerTelemetry', () => {
 		});
 	});
 
-	test('explains in the Copilot tab that models will appear while none are loaded', () => {
+	test('explains in the built-in tab that models will appear while none are loaded', () => {
 		const result = createPicker(autoModel, undefined, []);
 		assert.deepStrictEqual({ tabbedShows: result.tabbedShows, list: result.listLabels, welcome: result.welcome()?.text, tabBarActions: result.tabBarActionIds }, {
 			tabbedShows: 1,
 			list: [],
-			welcome: ['Copilot', 'Models will appear here once they are available.'],
+			welcome: ['Built-in', 'Models will appear here once they are available.'],
 			tabBarActions: [],
 		});
 	});
@@ -415,12 +415,12 @@ suite('ModelPickerTelemetry', () => {
 			const welcome = result.welcome();
 			welcome?.runAction();
 			assert.deepStrictEqual({ welcome: welcome?.text, visible: result.visible, events: result.events, openedLinks: result.openedLinks }, entitlement === ChatEntitlement.Free ? {
-				welcome: ['Copilot', 'No models are available. Upgrade to GitHub Copilot Pro to use the best models.', 'Upgrade'],
+				welcome: ['Built-in', 'No models are available. Upgrade to GitHub Copilot Pro to use the best models.', 'Upgrade'],
 				visible: false,
 				events: [{ name: 'chat.modelPickerInteraction', data: { interaction: 'premiumModelUpgradePlanClicked' } }],
 				openedLinks: ['command:workbench.action.chat.upgradePlan'],
 			} : {
-				welcome: ['Copilot', 'No models are available.'],
+				welcome: ['Built-in', 'No models are available.'],
 				visible: true,
 				events: [],
 				openedLinks: [],

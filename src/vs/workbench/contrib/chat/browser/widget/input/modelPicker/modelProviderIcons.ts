@@ -66,7 +66,7 @@ export function getModelProviderIcon(model: ILanguageModelChatMetadataAndIdentif
 		return genericModelProviderIcon;
 	}
 	if (isAutoLanguageModel(model) || isHydraFusionModel(model)) {
-		return copilotModelProviderIcon;
+		return genericModelProviderIcon;
 	}
 	// The Copilot fallback reads the model's own name only: the vendor is `copilot` for
 	// every first-party model, so including it would brand the whole catalogue.

@@ -121,10 +121,10 @@ suite('Model picker destinations', () => {
 				buildModelPickerDestinations([], service),
 				buildModelPickerDestinations([], service, [], undefined, true),
 			]),
-			[service, noDefault].map(() => [
-				[],
-				[{ id: 'builtIn', label: 'GitHub Copilot', icon: ThemeIcon.fromId('chat-model-provider-copilot'), models: [], placeholders: [] }],
-			]),
+			[
+				[[], [{ id: 'builtIn', label: 'GitHub Copilot', icon: ThemeIcon.fromId('chat-model-provider-copilot'), models: [], placeholders: [] }]],
+				[[], [{ id: 'builtIn', label: 'Built-in', icon: ThemeIcon.fromId('chat-model-provider-generic'), models: [], placeholders: [] }]],
+			],
 		);
 	});
 

@@ -268,7 +268,7 @@ export class MobileChatInputCombinedPickerActionItem extends BaseActionViewItem 
 		const models = this._modelDelegate.getModels();
 		const labelText = (isPendingLegacyAutoModel(currentModel, this._languageModelsService, presentation.hasLiveModelCatalog ? models : undefined) ? undefined : currentModel?.metadata.name)
 			?? models.find(model => isAutoLanguageModel(model) && model.metadata.autoModelFusion)?.metadata.name
-			?? localize('chatPhoneInput.fusionLabel', "Copilot Fusion");
+			?? localize('chatPhoneInput.autoLabel', "Auto");
 		const labelSpan = dom.append(trigger, dom.$('span.chat-input-picker-label'));
 		labelSpan.textContent = labelText;
 
