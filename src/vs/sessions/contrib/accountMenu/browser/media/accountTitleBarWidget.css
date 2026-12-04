@@ -356,62 +356,6 @@
 	margin: 0;
 }
 
-.agent-sessions-workbench .sessions-account-titlebar-panel-provider-plan {
-	font-size: var(--vscode-fontSize-label1);
-	font-weight: var(--vscode-fontWeight-semiBold);
-	line-height: 20px;
-	color: var(--vscode-foreground);
-}
-
-.agent-sessions-workbench .sessions-account-titlebar-panel-provider-usage {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	min-width: 0;
-}
-
-.agent-sessions-workbench .sessions-account-titlebar-panel-provider-metric-row {
-	display: flex;
-	align-items: baseline;
-	justify-content: space-between;
-	gap: 16px;
-	min-width: 0;
-	font-size: var(--vscode-fontSize-label1);
-	line-height: 20px;
-	color: var(--vscode-foreground);
-}
-
-.agent-sessions-workbench .sessions-account-titlebar-panel-provider-metric-row > :first-child {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.agent-sessions-workbench .sessions-account-titlebar-panel-provider-metric-row.secondary {
-	color: var(--vscode-descriptionForeground);
-}
-
-.agent-sessions-workbench .sessions-account-titlebar-panel-provider-metric-row.secondary.without-reset {
-	justify-content: flex-end;
-}
-
-.agent-sessions-workbench .sessions-account-titlebar-panel-provider-metric-row[tabindex="0"]:focus-visible {
-	outline: var(--vscode-strokeThickness) solid var(--vscode-focusBorder);
-	outline-offset: -1px;
-	border-radius: var(--vscode-cornerRadius-small);
-}
-
-.agent-sessions-workbench .sessions-account-titlebar-panel-provider-usage-value {
-	font-weight: var(--vscode-fontWeight-semiBold);
-}
-
-.agent-sessions-workbench .sessions-account-titlebar-panel-provider-usage-value,
-.agent-sessions-workbench .sessions-account-titlebar-panel-provider-usage-label {
-	flex: 0 0 auto;
-	text-align: right;
-}
-
 .agent-sessions-workbench .sessions-account-titlebar-panel-footer {
 	min-width: 0;
 	padding: 10px 16px;

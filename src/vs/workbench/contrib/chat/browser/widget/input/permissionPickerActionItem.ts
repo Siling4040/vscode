@@ -20,7 +20,7 @@ import { IKeybindingService } from '../../../../../../platform/keybinding/common
 import { ITelemetryService } from '../../../../../../platform/telemetry/common/telemetry.js';
 import { ChatConfiguration, ChatPermissionLevel } from '../../../common/constants.js';
 import { getOrganizationDefaultApprovalLevel } from '../../../common/agentHostConfigPolicy.js';
-import { IChatSessionProviderOptionItem, SessionType } from '../../../common/chatSessionsService.js';
+import { IChatSessionProviderOptionItem } from '../../../common/chatSessionsService.js';
 import { MenuItemAction } from '../../../../../../platform/actions/common/actions.js';
 import { IConfigurationService } from '../../../../../../platform/configuration/common/configuration.js';
 import { IDialogService } from '../../../../../../platform/dialogs/common/dialogs.js';
@@ -317,10 +317,7 @@ export class PermissionPickerActionItem extends ChatInputPickerActionViewItem {
 				class: undefined,
 				enabled: true,
 				run: async () => {
-					const ext = delegate.getExtensionPermissions?.();
-					const url = ext?.sessionType === SessionType.AgentHostClaude
-						? 'https://code.claude.com/docs/en/permission-modes#available-modes'
-						: 'https://aka.ms/vscode/docs/permissions';
+					const url = 'https://aka.ms/vscode/docs/permissions';
 					await openerService.open(URI.parse(url));
 				}
 			}],

@@ -39,7 +39,7 @@ import { TestInstantiationService } from '../../../../../../platform/instantiati
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../../platform/storage/common/storage.js';
 import { IWorkspaceContextService, IWorkspaceFoldersChangeEvent } from '../../../../../../platform/workspace/common/workspace.js';
 import { IWorkspaceTrustManagementService } from '../../../../../../platform/workspace/common/workspaceTrust.js';
-import { AgentSessionProviders, getAgentCanContinueIn, getAgentSessionProvider, getAgentSessionProviderDescription, getAgentSessionProviderIcon, getAgentSessionProviderName } from '../../../browser/agentSessions/agentSessions.js';
+import { AgentSessionProviders, getAgentCanContinueIn, getAgentSessionProviderDescription, getAgentSessionProviderIcon, getAgentSessionProviderName } from '../../../browser/agentSessions/agentSessions.js';
 import { ILocalChatAvailabilityService, LocalChatAvailabilityService } from '../../../common/localChatAvailability.js';
 
 class StaticChatSessionItemController implements IChatSessionItemController {
@@ -1947,7 +1947,7 @@ suite('AgentSessions', () => {
 
 			const backgroundSession = createSession({ providerType: AgentSessionProviders.Background });
 			const cloudSession = createSession({ providerType: AgentSessionProviders.Cloud });
-			const claudeSession = createSession({ providerType: AgentSessionProviders.AgentHostClaude });
+			const claudeSession = createSession({ providerType: 'agent-host-claude' });
 			const codexSession = createSession({ providerType: AgentSessionProviders.Codex });
 			const localSession = createSession({ providerType: AgentSessionProviders.Local });
 
@@ -1964,7 +1964,7 @@ suite('AgentSessions', () => {
 				{ filterMenuId: MenuId.ViewTitle }
 			));
 
-			const claudeSession = createSession({ providerType: AgentSessionProviders.AgentHostClaude });
+			const claudeSession = createSession({ providerType: 'agent-host-claude' });
 			const codexSession = createSession({ providerType: AgentSessionProviders.Codex });
 			const unknownSession = createSession({ providerType: 'some-unknown-type' });
 
@@ -1994,7 +1994,7 @@ suite('AgentSessions', () => {
 
 			const backgroundSession = createSession({ providerType: AgentSessionProviders.Background });
 			const cloudSession = createSession({ providerType: AgentSessionProviders.Cloud });
-			const claudeSession = createSession({ providerType: AgentSessionProviders.AgentHostClaude });
+			const claudeSession = createSession({ providerType: 'agent-host-claude' });
 
 			assert.strictEqual(filter.exclude(backgroundSession), false, 'Background is allowed and not user-excluded');
 			assert.strictEqual(filter.exclude(cloudSession), true, 'Cloud is allowed but user-excluded');
@@ -3322,35 +3322,11 @@ suite('AgentSessions', () => {
 			assert.strictEqual(icon.id, Codicon.lightbulb.id);
 		});
 
-		test('should return correct name for AgentHostClaude provider', () => {
-			const name = getAgentSessionProviderName(AgentSessionProviders.AgentHostClaude);
-			assert.strictEqual(name, 'Claude');
-		});
 
-		test('should return correct icon for AgentHostClaude provider', () => {
-			const icon = getAgentSessionProviderIcon(AgentSessionProviders.AgentHostClaude);
-			assert.strictEqual(icon.id, Codicon.claude.id);
-		});
 
-		test('should return correct name for AgentHostCodex provider', () => {
-			const name = getAgentSessionProviderName(AgentSessionProviders.AgentHostCodex);
-			assert.strictEqual(name, 'Codex');
-		});
 
-		test('should return correct icon for AgentHostCodex provider', () => {
-			const icon = getAgentSessionProviderIcon(AgentSessionProviders.AgentHostCodex);
-			assert.strictEqual(icon.id, Codicon.openai.id);
-		});
 
-		test('should resolve AgentHostClaude provider from session type', () => {
-			const provider = getAgentSessionProvider(AgentSessionProviders.AgentHostClaude);
-			assert.strictEqual(provider, AgentSessionProviders.AgentHostClaude);
-		});
 
-		test('should resolve AgentHostCodex provider from session type', () => {
-			const provider = getAgentSessionProvider(AgentSessionProviders.AgentHostCodex);
-			assert.strictEqual(provider, AgentSessionProviders.AgentHostCodex);
-		});
 
 		test('should handle Local provider type in model', async () => {
 			return runWithFakedTimers({}, async () => {

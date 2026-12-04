@@ -14,15 +14,15 @@ import { InMemoryFileSystemProvider } from '../../../files/common/inMemoryFilesy
 import { NullLogService } from '../../../log/common/log.js';
 import { IProductService } from '../../../product/common/productService.js';
 import { savedChatToDto } from '../../common/agentHostSavedChat.js';
+import type { IAgentHostSavedChatReader } from '../../node/agentHostSavedChatService.js';
 import type { IAgentCreateChatResult } from '../../common/agent.js';
 import { SessionArtifactType, stringifySessionArtifacts } from '../../common/sessionArtifacts.js';
 import { chatTurnComplete, chatTurnStarted } from '../common/chatActionBuilders.js';
-import { AH_META_IS_ARCHIVED_DB_KEY, SessionStatus, isSessionStatusArchived, type SessionSummary, type Turn } from '../../common/state/sessionState.js';
+import { AH_META_IS_ARCHIVED_DB_KEY, MessageKind, ResponsePartKind, SessionStatus, TurnState, isSessionStatusArchived, type SessionSummary, type Turn } from '../../common/state/sessionState.js';
 import { AgentHostDatabase } from '../../node/agentHostDatabase.js';
 import { encodeAgentHostCatalogPayload, decodeAgentHostCatalogPayload } from '../../node/agentHostCatalogProjection.js';
 import { chatCatalogV2ToCatalogChats } from '../../node/agentHostCatalogSourceResolver.js';
 import { encodeProviderData } from '../../node/agentChatBackings.js';
-import { IClaudeAgentSdkService } from '../../node/claude/claudeAgentSdkService.js';
 import { SessionDatabase } from '../../node/sessionDatabase.js';
 import { SESSION_ARTIFACTS_KEY, SESSION_WORKING_DIRECTORIES_KEY } from '../../node/shared/persistSessionMetadata.js';
 import { ADDITIONAL_WORKTREES_METADATA_KEY } from '../../node/shared/sessionAdditionalWorktrees.js';
@@ -30,22 +30,23 @@ import { createNoopGitService, createSessionDataService } from '../common/sessio
 import { createTestAgentHostWorktreeIsolation, createTestAgentService, getTestAgentHostProviderService, getTestAgentStateManager, getTestSessionStateStore, registerTestAgentProvider, setTestAgentHostWorktreeIsolation } from './agentServiceTestUtils.js';
 import { MockAgent } from './mockAgent.js';
 
-class SavedSdk extends mock<IClaudeAgentSdkService>() {
+class SavedChatReader implements IAgentHostSavedChatReader {
 	readError: Error | undefined;
 	onRead: (() => void) | undefined;
-	override async canLoadWithoutDownload(): Promise<boolean> { return true; }
-	override async getSessionMessages(): ReturnType<IClaudeAgentSdkService['getSessionMessages']> {
+
+	async read(): Promise<readonly Turn[]> {
 		this.onRead?.();
 		if (this.readError) {
 			throw this.readError;
 		}
-		return [
-			{ type: 'user', uuid: 'saved-question', session_id: 'native-saved', parent_tool_use_id: null, parent_agent_id: null, message: { role: 'user', content: 'Saved question' } },
-			{ type: 'assistant', uuid: 'saved-answer', session_id: 'native-saved', parent_tool_use_id: null, parent_agent_id: null, message: { role: 'assistant', content: [{ type: 'text', text: 'Saved answer' }] } },
-		];
+		return [{
+			id: 'saved-question',
+			message: { text: 'Saved question', origin: { kind: MessageKind.User } },
+			responseParts: [{ kind: ResponsePartKind.Markdown, id: 'saved-answer', content: 'Saved answer' }],
+			usage: {},
+			state: TurnState.Complete,
+		}];
 	}
-	override async startup(): Promise<never> { throw new Error('Saved completion must not start Claude'); }
-	override async query(): Promise<never> { throw new Error('Saved completion must not execute Claude'); }
 }
 
 class SourceAgent extends MockAgent {
@@ -121,13 +122,13 @@ suite('AgentHostSavedChatContinuation', () => {
 		const database = disposables.add(new AgentHostDatabase(':memory:'));
 		const local = localDatabase ?? disposables.add(await SessionDatabase.open(':memory:'));
 		const dataService = createSessionDataService(local);
-		const sdk = new SavedSdk();
+		const sdk = new SavedChatReader();
 		const svc = disposables.add(createTestAgentService(
 			log, fileService, dataService, new class extends mock<IProductService>() { }(), createNoopGitService(),
 			undefined, undefined, undefined, undefined, undefined, [], undefined, undefined, database,
-			undefined, undefined, undefined, undefined, 'utility', sdk,
+			undefined, undefined, undefined, undefined, 'utility', new Map([['source-agent', sdk]]),
 		));
-		const provider = disposables.add(new SourceAgent('claude'));
+		const provider = disposables.add(new SourceAgent('source-agent'));
 		registerTestAgentProvider(svc, provider);
 		await svc.listSessions();
 		await svc.whenCatalogReconciliationIdle();
@@ -141,7 +142,7 @@ suite('AgentHostSavedChatContinuation', () => {
 			[ADDITIONAL_WORKTREES_METADATA_KEY]: JSON.stringify([{ handle: '11111111-1111-4111-8111-111111111111', workingDirectory: 'file:///saved/additional', repositoryRoot: 'file:///repository' }]),
 			[SESSION_ARTIFACTS_KEY]: artifacts,
 		});
-		for (const [session, providerId, defaultChat] of [[source, 'claude', chat], [destination, 'copilotcli', URI.parse('ahp-chat:/copilot-copy-default')]] as const) {
+		for (const [session, providerId, defaultChat] of [[source, 'source-agent', chat], [destination, 'copilotcli', URI.parse('ahp-chat:/copilot-copy-default')]] as const) {
 			await database.registerSessionV2(session.toString(), { provider: providerId, startTime: 1, source: 'explicit' }, { checkTombstone: false });
 			await database.registerChatCatalogV2(session.toString(), {
 				defaultChat: { chat: defaultChat.toString(), order: 0, storageResource: session.toString(), providerData: encodeProviderData({ sdkSessionId: 'native-saved' }), metadata: { summary: 'Saved source' } },
@@ -154,10 +155,10 @@ suite('AgentHostSavedChatContinuation', () => {
 			assert.ok(encoded.ok);
 			await database.upsertSessionV2FromChatCatalog({ session: session.toString(), sessionGeneration: `${providerId}-generation`, sourceRevision: 1, payloadVersion: 2, payload: encoded.value.payload, payloadHash: encoded.value.payloadHash, verified: true }, undefined, snapshot.header.revision);
 		}
-		getTestAgentHostProviderService(svc).associateSession(source, 'claude');
+		getTestAgentHostProviderService(svc).associateSession(source, 'source-agent');
 		const stateManager = getTestAgentStateManager(svc);
 		const summary = {
-			resource: source.toString(), defaultChat: chat.toString(), provider: 'claude', title: 'Saved source', status: SessionStatus.Idle,
+			resource: source.toString(), defaultChat: chat.toString(), provider: 'source-agent', title: 'Saved source', status: SessionStatus.Idle,
 			createdAt: new Date(1).toISOString(), modifiedAt: new Date(1).toISOString(), workingDirectories: ['file:///saved/project'],
 		} satisfies SessionSummary;
 		if (live) {
@@ -274,7 +275,7 @@ suite('AgentHostSavedChatContinuation', () => {
 		const saved = await svc.readSavedChat(source);
 		const forkOwner = 'ahp-session:/fork-owner';
 		const forkChat = 'ahp-chat:/fork-source';
-		stateManager.createSession({ resource: forkOwner, provider: 'claude', defaultChat: 'ahp-chat:/fork-owner-default', title: '', status: SessionStatus.Idle, createdAt: new Date(1).toISOString(), modifiedAt: new Date(1).toISOString() });
+		stateManager.createSession({ resource: forkOwner, provider: 'source-agent', defaultChat: 'ahp-chat:/fork-owner-default', title: '', status: SessionStatus.Idle, createdAt: new Date(1).toISOString(), modifiedAt: new Date(1).toISOString() });
 		const preparationStarted = new DeferredPromise<void>();
 		const prepared = new DeferredPromise<{ turns: Turn[] }>();
 		stateManager.registerRestoredChatSummary(forkOwner, forkChat, {

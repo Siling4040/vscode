@@ -63,7 +63,6 @@ import { supportsAgentHostSavedChat, supportsAgentHostSavedChatContinuation } fr
 import { reviveSavedChat, type IAgentHostSavedChat, type IAgentHostSavedChatContinuation, type IAgentHostSavedChatContinuationResult } from '../common/agentHostSavedChat.js';
 import { McpAuthRequiredReason } from '../common/state/protocol/channels-session/state.js';
 import { supportsAgentHostTiming, supportsChatUserInteractionTiming } from '../common/meta/agentHostTimingMeta.js';
-import { readCodexSessionModel } from '../common/meta/codexSessionModel.js';
 import type { IAgentHostFirstResponseDiagnostic } from '../common/otel/agentHostTiming.js';
 import type { IChatUserInteractionTiming } from '../../otel/common/chatUserInteraction.js';
 import { AMBIENT_AGENT_HOST_AUTHORITY } from '../common/agentHostConnectionsService.js';
@@ -3302,7 +3301,6 @@ export class AgentHostProtocolClient extends Disposable implements IAgentConnect
 		const result = await this._sendRequest('listSessions', { channel: ROOT_STATE_URI });
 		return result.items.map((hostSummary: SessionSummary) => {
 			const s = this._withOlderHostDefaultChat(hostSummary.resource, hostSummary);
-			const model = readCodexSessionModel(s);
 			return {
 				session: URI.parse(s.resource),
 				provider: s.provider,
@@ -3322,7 +3320,6 @@ export class AgentHostProtocolClient extends Disposable implements IAgentConnect
 				workingDirectories: s.workingDirectories?.map(d => this._toClientUri(URI.parse(d))),
 				changes: s.changes,
 				...(s.annotations !== undefined ? { annotations: s.annotations } : {}),
-				...(model ? { model } : {}),
 				chats: s.chats?.map(chat => ({
 					chat: URI.parse(chat.resource),
 					summary: chat.title,

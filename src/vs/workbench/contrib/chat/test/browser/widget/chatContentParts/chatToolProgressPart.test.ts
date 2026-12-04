@@ -1001,7 +1001,7 @@ suite('ChatToolProgressSubPart', () => {
 	});
 
 	test('renders markdown file pills in regular tool messages', () => {
-		const invocationMessage = new MarkdownString('Edit [](claudeAgent.ts)');
+		const invocationMessage = new MarkdownString('Edit [](exampleAgent.ts)');
 		invocationMessage.baseUri = URI.file('/workspace/');
 		const tool = createToolInvocation({ toolId: 'edit', invocationMessage });
 		const markdownRenderer: IMarkdownRenderer = {
@@ -1018,7 +1018,7 @@ suite('ChatToolProgressSubPart', () => {
 
 		assert.strictEqual(
 			part.domNode.querySelector<HTMLElement>('.chat-inline-anchor-widget .icon-label')?.textContent,
-			'claudeAgent.ts'
+			'exampleAgent.ts'
 		);
 	});
 

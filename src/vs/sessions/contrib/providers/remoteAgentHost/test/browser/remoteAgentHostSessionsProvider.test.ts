@@ -1880,7 +1880,7 @@ suite('RemoteAgentHostSessionsProvider', () => {
 		assert.strictEqual(provider.remoteLocationPreferenceKey, 'ssh:my-host-alias');
 	});
 
-	test('session type icons use per-agent codicons', () => {
+	test('session type icons use the generic codicon', () => {
 		connection.setAgents([
 			{ provider: 'claude', displayName: 'Claude', description: '', models: [] } as AgentInfo,
 			{ provider: 'openai', displayName: 'OpenAI', description: '', models: [] } as AgentInfo,
@@ -1890,8 +1890,8 @@ suite('RemoteAgentHostSessionsProvider', () => {
 		assert.deepStrictEqual(
 			provider.sessionTypes.map(t => ({ id: t.id, label: t.label, icon: t.icon.id })),
 			[
-				{ id: 'claude', label: 'Claude', icon: 'claude' },
-				{ id: 'openai', label: 'OpenAI', icon: 'openai' },
+				{ id: 'claude', label: 'Claude', icon: 'remote' },
+				{ id: 'openai', label: 'OpenAI', icon: 'remote' },
 				{ id: 'unknown-agent', label: 'Unknown', icon: 'remote' },
 			],
 		);

@@ -28,9 +28,8 @@ import { AgentHostClientType } from '../common/agentHostClientInfo.js';
 import { resolveAgentMessageProvenance } from '../common/agentMessageProvenance.js';
 import { getPendingSteeringMessages } from '../common/agentSessionMessage.js';
 import { isRenameChatTool } from '../common/serverToolNames.js';
-import { type AgentHostPrewarmSkipReason, type CodexModelProvider, AgentHostLaunchKind, createUnknownAgentHostClientTelemetryContext, type IAgentHostClientTelemetryContext } from '../common/agentHostTelemetry.js';
-import { AgentPermissionKind, AgentSession, AgentSignal, CODEX_AGENT_PROVIDER_ID, IAgent, IAgentChatContext, IAgentToolPendingConfirmationSignal, resolveSubagentChatParent, type AgentSubagentKind, type IAgentTurnModelDecision, type AgentSubagentTaskModelSource, type IAgentModelCallCompletedSignal, type IAgentModelCallFinishedSignal, type IAgentPrewarmClaim, type IAgentSubagentStartedSignal } from '../common/agent.js';
-import { readCodexSessionModel, withCodexSessionModel } from '../common/meta/codexSessionModel.js';
+import { type AgentHostPrewarmSkipReason, AgentHostLaunchKind, createUnknownAgentHostClientTelemetryContext, type IAgentHostClientTelemetryContext } from '../common/agentHostTelemetry.js';
+import { AgentPermissionKind, AgentSession, AgentSignal, IAgent, IAgentChatContext, IAgentToolPendingConfirmationSignal, resolveSubagentChatParent, type AgentSubagentKind, type IAgentTurnModelDecision, type AgentSubagentTaskModelSource, type IAgentModelCallCompletedSignal, type IAgentModelCallFinishedSignal, type IAgentPrewarmClaim, type IAgentSubagentStartedSignal } from '../common/agent.js';
 import { isPresentationOnlyToolCall, readToolCallMeta, toToolCallMeta } from '../common/meta/agentToolCallMeta.js';
 import { isAgentMergeMessage } from '../common/meta/agentMergeMessageMeta.js';
 import { AgentSystemNotificationKind, readAgentSystemNotificationMeta, toAgentSystemNotificationMeta } from '../common/meta/agentSystemNotificationMeta.js';
@@ -2377,15 +2376,6 @@ export class AgentSideEffects extends Disposable {
 				return;
 			}
 			routed?.publish?.();
-			if (agent.id === CODEX_AGENT_PROVIDER_ID) {
-				const state = this._stateManager.getSessionState(sessionChannel);
-				if (state?.defaultChat === chat) {
-					const codexModel = agent.chats.getModel?.(chatUri, clientOperationContext) ?? model;
-					if (codexModel && readCodexSessionModel(state)?.id !== codexModel.id) {
-						this._stateManager.setSessionMeta(sessionChannel, withCodexSessionModel(state._meta, codexModel));
-					}
-				}
-			}
 
 			// A provider can prepare the turn — e.g. materialize a deferred session
 			// with the selection applied above — while attachments, contributions
@@ -2419,7 +2409,6 @@ export class AgentSideEffects extends Disposable {
 				originalMessageText: message.text,
 				messageProvenance: resolveAgentMessageProvenance(message, this._stateManager.getSessionState(sessionChannel)?.origin),
 				turnTelemetryCorrelation: { agentSessionId: AgentSession.id(sessionChannel), chatSessionId: getTelemetryChatSessionId(turnChannel), turnId },
-				reportCodexModelProvider: (provider: CodexModelProvider) => this._turnTracker.setCodexModelProvider(turnChannel, turnId, provider),
 				...prewarmReporters,
 				// Pre-tool runtime command hooks (e.g. SessionStart/UserPromptSubmit) may race the snapshot when opting in.
 				...(agent.chats.awaitsTurnStartCheckpoint && checkpointCapture ? { turnStartCheckpoint: checkpointCapture } : {}),

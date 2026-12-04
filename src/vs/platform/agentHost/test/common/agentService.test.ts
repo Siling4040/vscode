@@ -6,12 +6,10 @@
 import assert from 'assert';
 import { URI } from '../../../../base/common/uri.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
-import { ConfigurationTarget, IConfigurationChangeEvent, IConfigurationService } from '../../../configuration/common/configuration.js';
-import { COPILOT_TEMPORARY_ALLOW_LOCAL_HARNESS_KEY, thirdPartyAgentEnabledValue } from '../../../policy/common/copilotManagedSettings.js';
+import { IConfigurationService } from '../../../configuration/common/configuration.js';
 import { AgentSession, GITHUB_COPILOT_PROTECTED_RESOURCE, GITHUB_REPO_PROTECTED_RESOURCE, protectedResourcesRequireGitHubCopilotSignIn } from '../../common/agent.js';
-import { affectsAgentHostProviderPreference, AgentHostClaudeAgentEnabledSettingId, AgentHostCodexAgentEnabledSettingId, AgentHostOTelEnvVars, AgentHostOTelPolicyState, buildAgentHostOTelEnv, CodexPreferAgentHostEditorSettingId, isAgentEnabled, readAgentHostOTelPolicySettings, sanitizeAgentHostOTelPolicySettings, shouldSurfaceLocalAgentHostProvider } from '../../common/agentService.js';
+import { AgentHostOTelEnvVars, AgentHostOTelPolicyState, buildAgentHostOTelEnv, readAgentHostOTelPolicySettings, sanitizeAgentHostOTelPolicySettings } from '../../common/agentService.js';
 import type { ProtectedResourceMetadata } from '../../common/state/protocol/state.js';
-import { TestConfigurationService } from '../../../configuration/test/common/testConfigurationService.js';
 
 suite('AgentSession namespace', () => {
 
@@ -60,145 +58,6 @@ suite('AgentSession namespace', () => {
 			claude: 'claude:/unchanged',
 			codex: 'codex:/unchanged',
 		});
-	});
-});
-
-suite('isAgentEnabled', () => {
-
-	ensureNoDisposablesAreLeakedInTestSuite();
-
-	const cases: ReadonlyArray<{ envValue: string | undefined; defaultEnabled: boolean; expected: boolean; description: string }> = [
-		// Fallback to default
-		{ envValue: undefined, defaultEnabled: true, expected: true, description: 'undefined falls back to default=true' },
-		{ envValue: undefined, defaultEnabled: false, expected: false, description: 'undefined falls back to default=false' },
-		{ envValue: '', defaultEnabled: true, expected: true, description: 'empty string falls back to default=true' },
-		{ envValue: '', defaultEnabled: false, expected: false, description: 'empty string falls back to default=false' },
-		{ envValue: '   ', defaultEnabled: true, expected: true, description: 'whitespace-only falls back to default=true' },
-		{ envValue: 'maybe', defaultEnabled: true, expected: true, description: 'unrecognized value falls back to default=true' },
-		{ envValue: 'maybe', defaultEnabled: false, expected: false, description: 'unrecognized value falls back to default=false' },
-		// Explicit enable
-		{ envValue: 'true', defaultEnabled: false, expected: true, description: '"true" enables even when default=false' },
-		{ envValue: 'TRUE', defaultEnabled: false, expected: true, description: '"TRUE" is case-insensitive' },
-		{ envValue: '  true  ', defaultEnabled: false, expected: true, description: '"true" with whitespace is trimmed' },
-		{ envValue: '1', defaultEnabled: false, expected: true, description: '"1" enables even when default=false' },
-		// Explicit disable
-		{ envValue: 'false', defaultEnabled: true, expected: false, description: '"false" disables even when default=true' },
-		{ envValue: 'FALSE', defaultEnabled: true, expected: false, description: '"FALSE" is case-insensitive' },
-		{ envValue: '  false  ', defaultEnabled: true, expected: false, description: '"false" with whitespace is trimmed' },
-		{ envValue: '0', defaultEnabled: true, expected: false, description: '"0" disables even when default=true' },
-	];
-
-	for (const { envValue, defaultEnabled, expected, description } of cases) {
-		test(description, () => {
-			assert.strictEqual(isAgentEnabled(envValue, defaultEnabled), expected);
-		});
-	}
-});
-
-suite('shouldSurfaceLocalAgentHostProvider', () => {
-
-	ensureNoDisposablesAreLeakedInTestSuite();
-
-	test('surfaces enabled providers and uses window-specific Codex settings', () => {
-		const configurationService = new TestConfigurationService({
-			[AgentHostClaudeAgentEnabledSettingId]: true,
-			[AgentHostCodexAgentEnabledSettingId]: true,
-			[CodexPreferAgentHostEditorSettingId]: true,
-		});
-
-		assert.deepStrictEqual({
-			agentsClaude: shouldSurfaceLocalAgentHostProvider('claude', configurationService, true),
-			editorClaude: shouldSurfaceLocalAgentHostProvider('claude', configurationService, false),
-			agentsCodex: shouldSurfaceLocalAgentHostProvider('codex', configurationService, true),
-			editorCodex: shouldSurfaceLocalAgentHostProvider('codex', configurationService, false),
-			otherProvider: shouldSurfaceLocalAgentHostProvider('copilot', configurationService, true),
-		}, {
-			agentsClaude: true,
-			editorClaude: true,
-			agentsCodex: true,
-			editorCodex: true,
-			otherProvider: true,
-		});
-	});
-
-	test('surfaces Claude when the setting is absent, matching its default', () => {
-		const configurationService = new TestConfigurationService();
-
-		assert.deepStrictEqual({
-			agentsClaude: shouldSurfaceLocalAgentHostProvider('claude', configurationService, true),
-			editorClaude: shouldSurfaceLocalAgentHostProvider('claude', configurationService, false),
-		}, {
-			agentsClaude: true,
-			editorClaude: true,
-		});
-	});
-
-	test('hides disabled providers in both windows even when the editor prefers Codex', () => {
-		const configurationService = new TestConfigurationService({
-			[AgentHostClaudeAgentEnabledSettingId]: false,
-			[AgentHostCodexAgentEnabledSettingId]: false,
-			[CodexPreferAgentHostEditorSettingId]: true,
-		});
-
-		assert.deepStrictEqual({
-			agentsClaude: shouldSurfaceLocalAgentHostProvider('claude', configurationService, true),
-			editorClaude: shouldSurfaceLocalAgentHostProvider('claude', configurationService, false),
-			agentsCodex: shouldSurfaceLocalAgentHostProvider('codex', configurationService, true),
-			editorCodex: shouldSurfaceLocalAgentHostProvider('codex', configurationService, false),
-		}, {
-			agentsClaude: false,
-			editorClaude: false,
-			agentsCodex: false,
-			editorCodex: false,
-		});
-	});
-
-	test('reacts to Codex enablement changes in both windows', () => {
-		const event: IConfigurationChangeEvent = {
-			source: ConfigurationTarget.DEFAULT,
-			affectedKeys: new Set([AgentHostCodexAgentEnabledSettingId]),
-			change: { keys: [AgentHostCodexAgentEnabledSettingId], overrides: [] },
-			affectsConfiguration: key => key === AgentHostCodexAgentEnabledSettingId,
-		};
-		assert.deepStrictEqual({
-			agentsWindow: affectsAgentHostProviderPreference(event, true),
-			editorWindow: affectsAgentHostProviderPreference(event, false),
-		}, { agentsWindow: true, editorWindow: true });
-	});
-
-	test('preserves editor preference and restores availability when policy is removed', async () => {
-		const configurationService = new TestConfigurationService({
-			[AgentHostCodexAgentEnabledSettingId]: true,
-			[CodexPreferAgentHostEditorSettingId]: false,
-		});
-		const before = [true, false].map(window => shouldSurfaceLocalAgentHostProvider('codex', configurationService, window));
-		await configurationService.setUserConfiguration(AgentHostCodexAgentEnabledSettingId, false);
-		const governed = [true, false].map(window => shouldSurfaceLocalAgentHostProvider('codex', configurationService, window));
-		await configurationService.setUserConfiguration(AgentHostCodexAgentEnabledSettingId, true);
-		const restored = [true, false].map(window => shouldSurfaceLocalAgentHostProvider('codex', configurationService, window));
-		assert.deepStrictEqual({ before, governed, restored }, {
-			before: [true, false],
-			governed: [false, false],
-			restored: [true, false],
-		});
-	});
-
-	test('managed-settings and preview-feature denials suppress both harnesses on every surface', () => {
-		for (const policyData of [
-			{ managedSettingsActive: true },
-			{ chat_preview_features_enabled: false },
-			{ managedSettings: { [COPILOT_TEMPORARY_ALLOW_LOCAL_HARNESS_KEY]: false } },
-		]) {
-			const configurationService = new TestConfigurationService({
-				[AgentHostClaudeAgentEnabledSettingId]: thirdPartyAgentEnabledValue('claude')(policyData) ?? true,
-				[AgentHostCodexAgentEnabledSettingId]: thirdPartyAgentEnabledValue('codex')(policyData) ?? true,
-				[CodexPreferAgentHostEditorSettingId]: true,
-			});
-			assert.deepStrictEqual({
-				editor: ['claude', 'codex', 'copilot'].map(provider => shouldSurfaceLocalAgentHostProvider(provider, configurationService, false)),
-				agents: ['claude', 'codex', 'copilot'].map(provider => shouldSurfaceLocalAgentHostProvider(provider, configurationService, true)),
-			}, { editor: [false, false, true], agents: [false, false, true] });
-		}
 	});
 });
 

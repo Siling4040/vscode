@@ -217,7 +217,7 @@ suite('ChatViewOpenInChatPartContribution', () => {
 			closeEditors: async editors => { closedEditors.push(...editors.map(({ editor }) => (editor as ChatEditorInput).sessionResource!.path)); },
 		}));
 		instantiationService.stub(ISessionsManagementService, upcastPartial<ISessionsManagementService>({
-			getAllProviderSessionTypes: () => [{ providerId: 'local-agent-host', sessionType: upcastPartial<ISessionType>({ id: 'claude', label: 'Claude', chatSessionType: SessionType.AgentHostClaude }) }],
+			getAllProviderSessionTypes: () => [{ providerId: 'local-agent-host', sessionType: upcastPartial<ISessionType>({ id: 'claude', label: 'Claude', chatSessionType: 'agent-host-claude' }) }],
 			onDidChangeSession: Event.None,
 			getSessionForChatResource: chatOfResource,
 			markRead: async () => true,
@@ -613,7 +613,7 @@ suite('ChatViewOpenInChatPartContribution', () => {
 		await presenter.openComposer(undefined);
 		assert.deepStrictEqual(fixture.editorOpens.map(({ resource }) => [resource.scheme, fixture.foldersAtOpen.get(resource.toString())?.path]), [
 			[SessionType.AgentHostCopilot, fixture.defaultFolder.path],
-			[SessionType.AgentHostClaude, fixture.defaultFolder.path],
+			['agent-host-claude', fixture.defaultFolder.path],
 			[SessionType.AgentHostCopilot, fixture.composerFolder.path],
 			[SessionType.AgentHostCopilot, fixture.defaultFolder.path],
 		]);
@@ -912,7 +912,7 @@ suite('ChatViewOpenInChatPartContribution', () => {
 			stub(IEditorService, { activeEditor: undefined });
 			// What the default type of new chats resolves from: local chat, unless the Copilot agent is the default
 			const chatSessionsService = new MockChatSessionsService();
-			chatSessionsService.setContributions([{ type: SessionType.AgentHostClaude, name: 'claude', displayName: 'Claude', description: 'Claude' }]);
+			chatSessionsService.setContributions([{ type: 'agent-host-claude', name: 'claude', displayName: 'Claude', description: 'Claude' }]);
 			instantiationService.stub(IChatSessionsService, chatSessionsService);
 			instantiationService.stub(IStorageService, store.add(new TestStorageService()));
 			stub(IAgentHostEnablementService, { enabled: constObservable(true), managedSandboxEnforced: constObservable(false) });

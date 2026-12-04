@@ -69,7 +69,6 @@ import { AgentHostTurnTracker, IAgentHostTurnTracker, TURN_ACTIVITY_NONE, TURN_H
 import { AgentHostTurnService, IAgentHostTurnService } from '../../node/agentHostTurnService.js';
 import { AgentHostTelemetryReporter, IAgentHostTelemetryReporter } from '../../node/agentHostTelemetryReporter.js';
 import { IAgentHostSessionPromptService } from '../../node/agentHostSessionPromptService.js';
-import { getCodexAccountTelemetryContext } from '../../node/codex/codexAccountTelemetry.js';
 import { IAgentHostWorktreeIsolation } from '../../node/shared/worktreeIsolation.js';
 import { createNoopGitService, createNoopGitStateService, createNullSessionDataService } from '../common/sessionTestHelpers.js';
 import { createLegacyChatMetadataPersistence, createTestSessionStateStore, createTestChatRows, createTestWorktreeCleanupService } from './chatMetadataTestHelpers.js';
@@ -298,32 +297,6 @@ suite('AgentSideEffects — turn hang telemetry', () => {
 	});
 	ensureNoDisposablesAreLeakedInTestSuite();
 
-	for (const provider of ['codex', 'copilot', 'claude']) {
-		const now = 1_000_000;
-		test(`keeps immutable hang context scoped to Codex for ${provider}`, () => runWithFakedTimers({ startTime: now }, async () => {
-			sinon.stub(agent, 'id').value(provider);
-			const snapshot = getCodexAccountTelemetryContext(
-				{ usageSource: 'openai', status: 'signedIn', authType: 'chatgpt', planType: 'plus' },
-				{ usedPercent: 42.4, windowDurationMins: 10080, resetsAt: now / 1000 + 1 }, now, now);
-			setupSession();
-			agent.captureTurnTelemetryContext = () => ({ codex: snapshot });
-			startTurn('turn');
-			agent.captureTurnTelemetryContext = () => { throw new Error('Unexpected context read after admission'); };
-			await timeout(TURN_HANG_THRESHOLD_MS + 1);
-			fire(chatTurnComplete('turn', 1));
-			const expected = provider === 'codex' ? snapshot : {};
-			assert.deepStrictEqual(telemetry.events.map(event => ({
-				name: event.eventName,
-				context: Object.fromEntries(Object.entries(event.data as object).filter(([key]) => key.startsWith('chatgpt'))),
-			})), [
-				{ name: 'agentHost.userMessageSent', context: {} },
-				{ name: 'agentHost.turnHung', context: expected },
-				{ name: 'agentHost.turnCompleted', context: expected },
-				{ name: 'agentHost.hungTurnCompleted', context: {} },
-			]);
-		}));
-	}
-
 	test('reports noProgress for a turn that starts and is never heard from again', () => runWithFakedTimers({}, async () => {
 		setupSession(true);
 		startTurn('turn-lost');
@@ -433,7 +406,7 @@ suite('AgentSideEffects — turn hang telemetry', () => {
 	test('tags a silent long-running tool call as runningTool, then reports a real stall once it completes', () => runWithFakedTimers({}, async () => {
 		setupSession();
 		startTurn('turn-tool');
-		fire(chatToolCallStart('turn-tool', 'tc-slow', 'Bash', 'Bash'));
+		fire(chatToolCallStart('turn-tool', 'tc-slow', 'list_sessions', 'list_sessions'));
 		fire(chatToolCallReady('turn-tool', 'tc-slow', 'Run build', { confirmed: ToolCallConfirmationReason.NotNeeded }));
 		await timeout(TURN_HANG_THRESHOLD_MS);
 
@@ -451,7 +424,7 @@ suite('AgentSideEffects — turn hang telemetry', () => {
 		})), [
 			// The agent-host tool is named even though it never entered the
 			// session input queue, which is what `toolCallStalled` cannot see.
-			{ hangReason: 'runningTool', isExpected: true, toolId: 'Bash', toolSourceKind: 'agentHost', inFlightToolCallCount: 1 },
+			{ hangReason: 'runningTool', isExpected: true, toolId: 'list_sessions', toolSourceKind: 'agentHost', inFlightToolCallCount: 1 },
 			{ hangReason: 'stalledAfterProgress', isExpected: false, toolId: undefined, toolSourceKind: undefined, inFlightToolCallCount: 0 },
 		]);
 	}));
@@ -806,7 +779,7 @@ suite('AgentSideEffects — turn hang telemetry', () => {
 	test('names the longest-running tool when several are in flight', () => runWithFakedTimers({}, async () => {
 		setupSession();
 		startTurn('turn-parallel');
-		fire(chatToolCallStart('turn-parallel', 'tc-a', 'Bash', 'Bash'));
+		fire(chatToolCallStart('turn-parallel', 'tc-a', 'list_sessions', 'list_sessions'));
 		fire(chatToolCallStart('turn-parallel', 'tc-b', 'read_file', 'read_file'));
 		await timeout(TURN_HANG_THRESHOLD_MS);
 
@@ -815,7 +788,7 @@ suite('AgentSideEffects — turn hang telemetry', () => {
 		assert.deepStrictEqual(hangEvents().map(e => ({
 			toolId: e.data.toolId,
 			inFlightToolCallCount: e.data.inFlightToolCallCount,
-		})), [{ toolId: 'Bash', inFlightToolCallCount: 2 }]);
+		})), [{ toolId: 'list_sessions', inFlightToolCallCount: 2 }]);
 	}));
 
 	test('refines the tool source kind when tool metadata arrives after the start', () => runWithFakedTimers({}, async () => {

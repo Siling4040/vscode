@@ -17,7 +17,6 @@ build/azure-pipelines/github-check-run.js
 build/builtin/browser-main.js
 build/builtin/main.js
 build/npm/stubs/sharp/index.js
-build/codex/generate-protocol.mjs
 build/next/devTunnelsWebEntry.js
 build/next/devTunnelsShims/buffer.js
 build/next/devTunnelsShims/bufferutil.cjs

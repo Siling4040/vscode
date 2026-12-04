@@ -19,9 +19,8 @@ import { NullLogService, ILogService } from '../../../../../../platform/log/comm
 import { ServiceCollection } from '../../../../../../platform/instantiation/common/serviceCollection.js';
 import { TestInstantiationService } from '../../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
 import { ILabelService } from '../../../../../../platform/label/common/label.js';
-import { ConfigurationTarget, IConfigurationService } from '../../../../../../platform/configuration/common/configuration.js';
+import { IConfigurationService } from '../../../../../../platform/configuration/common/configuration.js';
 import { TestConfigurationService } from '../../../../../../platform/configuration/test/common/testConfigurationService.js';
-import { FileSystemProviderErrorCode, toFileSystemProviderErrorCode } from '../../../../../../platform/files/common/files.js';
 import { IAgentHostService } from '../../../../../../platform/agentHost/common/agentService.js';
 import { agentModelConfigurationReportKey } from '../../../../../../platform/agentHost/common/agentModelConfiguration.js';
 import { AgentHostConnectionsService } from '../../../../../../platform/agentHost/browser/agentHostConnectionsService.js';
@@ -393,112 +392,7 @@ suite('AgentSessionSettingsFileSystemProvider (editor-window per-session adapter
 
 	suite('subscription lifecycle', () => {
 
-		for (const provider of ['claude', 'codex']) {
-			for (const { initiallyBlocked, backendScheme } of [
-				{ initiallyBlocked: false, backendScheme: provider },
-				{ initiallyBlocked: true, backendScheme: provider },
-				{ initiallyBlocked: false, backendScheme: 'ahp-session' },
-				{ initiallyBlocked: true, backendScheme: 'ahp-session' },
-			]) {
-				test(`policy-disabled ${provider} settings suspend restored watches and file access (cold=${initiallyBlocked}, backend=${backendScheme})`, async () => {
-					const setting = `chat.agentHost.${provider}Agent.enabled`;
-					const configuration = new class extends TestConfigurationService {
-						blocked = initiallyBlocked;
-						override inspect<T>(key: string) {
-							const value = super.inspect<T>(key);
-							return { ...value, policyValue: key === setting && this.blocked ? value.value : undefined };
-						}
-					}({ [setting]: !initiallyBlocked });
-					store.add(configuration.onDidChangeConfigurationEmitter);
-					const backendSession = URI.parse(`${backendScheme}:/restored`);
-					const state = makeSessionState({ mode: { type: 'string', title: 'Mode', sessionMutable: true } }, { mode: 'interactive' });
-					const { fs, uri, agentHostService } = createHarness({ ...state, provider }, configuration, backendSession);
-					const changes: URI[] = [];
-					store.add(fs.onDidChangeFile(events => changes.push(...events.map(event => event.resource))));
-					const watch = store.add(fs.watch(uri, { recursive: false, excludes: [] }));
-					const snapshot = () => ({ acquired: agentHostService.acquireCount(backendSession), released: agentHostService.disposeCount(backendSession), changes: changes.length });
-					const opened = snapshot();
-					const setPolicy = async (blocked: boolean) => {
-						configuration.blocked = blocked;
-						await configuration.setUserConfiguration(setting, !blocked);
-						configuration.onDidChangeConfigurationEmitter.fire({
-							source: ConfigurationTarget.USER,
-							affectedKeys: new Set([setting]),
-							change: { keys: [setting], overrides: [] },
-							affectsConfiguration: key => key === setting,
-						});
-					};
-					if (!initiallyBlocked) {
-						await setPolicy(true);
-					}
-					const revoked = snapshot();
-					const attempts = await Promise.allSettled([
-						fs.stat(uri),
-						fs.readFile(uri),
-						fs.writeFile(uri, VSBuffer.fromString('{ "mode": "plan" }').buffer, { create: false, overwrite: true, unlock: false, atomic: false }),
-					]);
-					agentHostService.setSessionState(backendSession, { ...state, provider });
-					const blocked = snapshot();
-					const dispatchedWhileBlocked = agentHostService.dispatchedActions.length;
-					await setPolicy(false);
-					const recovered = snapshot();
-					const config = readJson(await fs.readFile(uri));
-					watch.dispose();
 
-					assert.deepStrictEqual({
-						opened, revoked, blocked, recovered, config,
-						attempts: attempts.map(attempt => attempt.status === 'rejected' ? toFileSystemProviderErrorCode(attempt.reason) : attempt.status),
-						dispatchedWhileBlocked,
-						closed: snapshot(),
-					}, {
-						opened: { acquired: initiallyBlocked ? 0 : 1, released: 0, changes: 0 },
-						revoked: { acquired: initiallyBlocked ? 0 : 1, released: initiallyBlocked ? 0 : 1, changes: initiallyBlocked ? 0 : 1 },
-						blocked: { acquired: initiallyBlocked ? 0 : 1, released: initiallyBlocked ? 0 : 1, changes: initiallyBlocked ? 0 : 1 },
-						recovered: { acquired: initiallyBlocked ? 1 : 2, released: initiallyBlocked ? 0 : 1, changes: initiallyBlocked ? 1 : 2 },
-						config: { mode: 'interactive' },
-						attempts: [FileSystemProviderErrorCode.NoPermissions, FileSystemProviderErrorCode.NoPermissions, FileSystemProviderErrorCode.NoPermissions],
-						dispatchedWhileBlocked: 0,
-						closed: { acquired: initiallyBlocked ? 2 : 3, released: initiallyBlocked ? 2 : 3, changes: initiallyBlocked ? 1 : 2 },
-					});
-				});
-			}
-		}
-
-		for (const { provider, watched } of [
-			{ provider: 'claude', watched: true },
-			{ provider: 'codex', watched: true },
-			{ provider: 'copilotcli', watched: true },
-			{ provider: 'copilotcli', watched: false },
-		]) {
-			test(`policy-disabled providers keep unknown native settings passive until ${provider} metadata arrives (watched=${watched})`, async () => {
-				const configuration = new class extends TestConfigurationService {
-					override inspect<T>(key: string) {
-						const value = super.inspect<T>(key);
-						return { ...value, policyValue: value.value };
-					}
-				}({ 'chat.agentHost.claudeAgent.enabled': false, 'chat.agentHost.codexAgent.enabled': false });
-				store.add(configuration.onDidChangeConfigurationEmitter);
-				const backendSession = URI.parse('ahp-session:/restored');
-				const { fs, uri, agentHostService, connectionsService } = createHarness(undefined, configuration, backendSession);
-				const changes: string[] = [];
-				store.add(fs.onDidChangeFile(events => changes.push(...events.map(event => event.resource.toString()))));
-				const watch = watched ? store.add(fs.watch(uri, { recursive: false, excludes: [] })) : undefined;
-				const unknownStat = await fs.stat(uri).then(() => 'resolved', error => toFileSystemProviderErrorCode(error));
-				const unknownRead = await fs.readFile(uri).then(() => 'resolved', error => toFileSystemProviderErrorCode(error));
-				const unknown = { acquired: agentHostService.acquireCount(backendSession), released: agentHostService.disposeCount(backendSession), stat: unknownStat, read: unknownRead };
-				agentHostService.setSessionState(backendSession, { ...makeSessionState({ mode: { type: 'string', title: 'Mode', sessionMutable: true } }, { mode: 'interactive' }), provider });
-				connectionsService.registerSessionResource(backendSession, undefined, provider);
-				const knownRead = await fs.readFile(uri).then(content => readJson(content), error => toFileSystemProviderErrorCode(error));
-				watch?.dispose();
-				assert.deepStrictEqual({ unknown, metadataChangedFile: changes.includes(uri.toString()), known: { acquired: agentHostService.acquireCount(backendSession), released: agentHostService.disposeCount(backendSession), read: knownRead } }, {
-					unknown: { acquired: 0, released: 0, stat: FileSystemProviderErrorCode.Unavailable, read: FileSystemProviderErrorCode.Unavailable },
-					metadataChangedFile: true,
-					known: provider === 'copilotcli'
-						? { acquired: watched ? 2 : 1, released: watched ? 2 : 1, read: { mode: 'interactive' } }
-						: { acquired: 0, released: 0, read: FileSystemProviderErrorCode.NoPermissions },
-				});
-			});
-		}
 
 		test('readFile acquires and releases its own scoped reference', async () => {
 			const { fs, uri, agentHostService } = createHarness(makeSessionState({}, {}));

@@ -5,7 +5,7 @@
 
 import { Event } from '../../../base/common/event.js';
 import { createDecorator } from '../../instantiation/common/instantiation.js';
-import { AgentProvider, AgentSession, CLAUDE_AGENT_PROVIDER_ID, CODEX_AGENT_PROVIDER_ID, COPILOT_CLI_AGENT_PROVIDER_ID } from '../common/agent.js';
+import { AgentProvider, AgentSession, COPILOT_CLI_AGENT_PROVIDER_ID } from '../common/agent.js';
 import { isAhpChatChannel, ResponsePartKind, ToolCallStatus, ToolResultContentType, type URI as ProtocolURI, type Turn } from '../common/state/sessionState.js';
 import { chatUriFormatOf, subagentChatUri } from '../common/agentHostChatMinting.js';
 import { deriveLegacyDefaultChat } from '../common/agentHostLegacyDefaultChat.js';
@@ -16,7 +16,8 @@ export type { IChatOwnerChange, IChatRegistration } from './agentHostStateManage
 
 /** Whether a provider's sessions are addressed by standard `ahp-session` URIs as well as provider-native ones. */
 export function usesStandardSessionUris(provider: AgentProvider): boolean {
-	return provider === COPILOT_CLI_AGENT_PROVIDER_ID || provider === CODEX_AGENT_PROVIDER_ID || provider === CLAUDE_AGENT_PROVIDER_ID;
+	// Preserve identity aliases for sessions written by older builds.
+	return provider === COPILOT_CLI_AGENT_PROVIDER_ID || provider === 'claude' || provider === 'codex';
 }
 
 /** The recorded owner of a chat, and the spawning tool call when it was found from a spawn edge. */

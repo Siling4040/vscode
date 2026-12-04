@@ -12,7 +12,7 @@ import { runWithFakedTimers } from '../../../../base/test/common/timeTravelSched
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
 import { TestInstantiationService } from '../../../instantiation/test/common/instantiationServiceMock.js';
 import { ITelemetryService } from '../../../telemetry/common/telemetry.js';
-import { AgentSession, CLAUDE_AGENT_PROVIDER_ID, CODEX_AGENT_PROVIDER_ID, type IAgent } from '../../common/agent.js';
+import { AgentSession, type IAgent } from '../../common/agent.js';
 import { AgentHostClientType } from '../../common/agentHostClientInfo.js';
 import { AgentHostClientConnectionKind, AgentHostLaunchKind, AgentHostTransportKind } from '../../common/agentHostTelemetry.js';
 import { AhpErrorCodes } from '../../common/state/protocol/errors.js';
@@ -240,9 +240,9 @@ suite('AgentHostSessionOpenTelemetry', () => {
 
 	test('emits subscription telemetry for current and future providers', async () => {
 		const telemetryService = new TestDataTelemetryService();
-		const providers = [CLAUDE_AGENT_PROVIDER_ID, CODEX_AGENT_PROVIDER_ID, 'future'];
+		const providers = ['mock', 'future'];
 		const service = createService(telemetryService, providers);
-		for (const provider of [CLAUDE_AGENT_PROVIDER_ID, CODEX_AGENT_PROVIDER_ID, 'future']) {
+		for (const provider of providers) {
 			await service.withSubscription(AgentSession.uri(provider, 'session'), async telemetry => {
 				telemetry.setServedFromMemory(false);
 				telemetry.restoreStarted(false);
@@ -267,8 +267,7 @@ suite('AgentHostSessionOpenTelemetry', () => {
 			terminalResult: 'terminal',
 			unknownResult: 'unknown',
 			events: [
-				{ name: 'agentHost.sessionSubscribe', provider: 'claude', channel: 'session', outcome: 'success', sdkResumeOutcome: undefined, sdkResumeAttemptCount: undefined },
-				{ name: 'agentHost.sessionSubscribe', provider: 'codex', channel: 'session', outcome: 'success', sdkResumeOutcome: undefined, sdkResumeAttemptCount: undefined },
+				{ name: 'agentHost.sessionSubscribe', provider: 'mock', channel: 'session', outcome: 'success', sdkResumeOutcome: undefined, sdkResumeAttemptCount: undefined },
 				{ name: 'agentHost.sessionSubscribe', provider: 'future', channel: 'session', outcome: 'success', sdkResumeOutcome: undefined, sdkResumeAttemptCount: undefined },
 			],
 		});

@@ -32,8 +32,6 @@ interface IConfiguration extends IWindowsConfiguration {
 		extensionUnification?: { enabled?: boolean };
 		agentHost?: {
 			enabled?: boolean;
-			claudeAgent?: { enabled?: boolean };
-			codexAgent?: { enabled?: boolean };
 			computerUse?: { enabled?: boolean };
 			otel?: {
 				enabled?: boolean;
@@ -44,7 +42,6 @@ interface IConfiguration extends IWindowsConfiguration {
 				dbSpanExporter?: { enabled?: boolean };
 			};
 		};
-		editor?: { codex?: { preferAgentHost?: boolean } };
 	};
 	_extensionsGallery?: { enablePPE?: boolean };
 	accessibility?: { verbosity?: { debug?: boolean } };
@@ -69,9 +66,7 @@ export class SettingsChangeRelauncher extends Disposable implements IWorkbenchCo
 		'accessibility.verbosity.debug',
 		'telemetry.feedback.enabled',
 		'chat.extensionUnification.enabled',
-		'chat.agentHost.claudeAgent.enabled',
 		'chat.agentHost.computerUse.enabled',
-		'chat.editor.codex.preferAgentHost',
 		'chat.agentHost.otel.enabled',
 		'chat.agentHost.otel.exporterType',
 		'chat.agentHost.otel.otlpEndpoint',
@@ -94,9 +89,7 @@ export class SettingsChangeRelauncher extends Disposable implements IWorkbenchCo
 	private readonly accessibilityVerbosityDebug = new ChangeObserver('boolean');
 	private readonly telemetryFeedbackEnabled = new ChangeObserver('boolean');
 	private readonly extensionUnificationEnabled = new ChangeObserver('boolean');
-	private readonly agentHostClaudeAgentEnabled = new ChangeObserver('boolean');
 	private readonly agentHostComputerUseEnabled = new ChangeObserver('boolean');
-	private readonly editorCodexPreferAgentHost = new ChangeObserver('boolean');
 	private readonly agentHostOTelEnabled = new ChangeObserver('boolean');
 	private readonly agentHostOTelExporterType = new ChangeObserver('string');
 	private readonly agentHostOTelOtlpEndpoint = new ChangeObserver('string');
@@ -196,8 +189,6 @@ export class SettingsChangeRelauncher extends Disposable implements IWorkbenchCo
 		processChanged(this.extensionUnificationEnabled.handleChange(config.chat?.extensionUnification?.enabled) && config.chat?.extensionUnification?.enabled === true);
 
 		// Agent provider registration and implementation preferences are read at spawn.
-		processChanged(this.agentHostClaudeAgentEnabled.handleChange(config.chat?.agentHost?.claudeAgent?.enabled));
-		processChanged(this.editorCodexPreferAgentHost.handleChange(config.chat?.editor?.codex?.preferAgentHost));
 
 		// The Copilot runtime registers its Computer Use plugin when it starts, and chats keep the tools they started with.
 		processChanged(this.agentHostComputerUseEnabled.handleChange(config.chat?.agentHost?.computerUse?.enabled));

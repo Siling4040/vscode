@@ -20,7 +20,7 @@ import { AgentHostMcpServers, AgentHostMcpServersConfigKey, IPermissionsValue } 
 import { readMcpServerLogsChannelTemplate } from '../../../../../../platform/agentHost/common/otlp/mcpServerLogsChannel.js';
 import { iterateOtlpLogRecords, logLevelToOtlpLevelName, severityNumberToLogLevel, type IOtlpLogRecord } from '../../../../../../platform/agentHost/common/otlp/otlpLogEmitter.js';
 import { SessionConfigKey } from '../../../../../../platform/agentHost/common/sessionConfigKeys.js';
-import { affectsAgentHostProviderPreference, IAgentConnection, isLocalAgentHostProviderDisabledByPolicy } from '../../../../../../platform/agentHost/common/agentService.js';
+import { IAgentConnection } from '../../../../../../platform/agentHost/common/agentService.js';
 import { type AgentProvider, type IAgentPluginInstallation } from '../../../../../../platform/agentHost/common/agent.js';
 import { readRuntimePluginEnablement, withRuntimePluginEnablement } from '../../../../../../platform/agentHost/common/meta/pluginEnablementMeta.js';
 import { withCustomizationTeamProvided } from '../../../../../../platform/agentHost/common/meta/customizationTeamMeta.js';
@@ -40,7 +40,6 @@ import { AgentCustomization, DEFAULT_CHAT_ID, ROOT_STATE_URI, StateComponents, g
 import { InstantiationType, registerSingleton } from '../../../../../../platform/instantiation/common/extensions.js';
 import { createDecorator, IInstantiationService } from '../../../../../../platform/instantiation/common/instantiation.js';
 import { IMcpServerConfiguration } from '../../../../../../platform/mcp/common/mcpPlatformTypes.js';
-import { IConfigurationService } from '../../../../../../platform/configuration/common/configuration.js';
 import { canLog, ILogger, ILoggerService, ILogService, log, LogLevel } from '../../../../../../platform/log/common/log.js';
 import { INotificationService } from '../../../../../../platform/notification/common/notification.js';
 import { localize } from '../../../../../../nls.js';
@@ -55,7 +54,6 @@ import { IOutputService } from '../../../../../services/output/common/output.js'
 import { IMcpService } from '../../../../../contrib/mcp/common/mcpTypes.js';
 import { MCP } from '../../../../mcp/common/modelContextProtocol.js';
 import { ContributionEnablementState } from '../../../common/enablement.js';
-import { getLocalAgentHostSessionProvider } from './agentHostSessionUri.js';
 
 export const IAgentHostCustomizationService = createDecorator<IAgentHostCustomizationService>('agentHostCustomizationService');
 
@@ -944,7 +942,6 @@ export class WorkbenchAgentHostCustomizationService extends AbstractAgentHostCus
 		@IChatService private readonly _chatService: IChatService,
 		@IAgentHostActiveClientService private readonly _activeClientService: IAgentHostActiveClientService,
 		@IMcpService private readonly _mcpService: IMcpService,
-		@IConfigurationService private readonly _configurationService: IConfigurationService,
 		@INotificationService notificationService: INotificationService,
 	) {
 		super(instantiationService, logService, notificationService);
@@ -980,19 +977,6 @@ export class WorkbenchAgentHostCustomizationService extends AbstractAgentHostCus
 			for (const sessionResource of e.sessionResources) {
 				this._sessionStateSubscriptions.deleteAndDispose(sessionResource);
 				this._disposeMcpDiagnostics(sessionResource);
-			}
-			this._fireCustomizationsChanged();
-			this._fireCustomAgentsChanged();
-		}));
-		this._register(this._configurationService.onDidChangeConfiguration(e => {
-			if (!affectsAgentHostProviderPreference(e, false)) {
-				return;
-			}
-			for (const sessionResource of this._sessionStateSubscriptions.keys()) {
-				if (this._isDisabledByPolicy(sessionResource)) {
-					this._sessionStateSubscriptions.deleteAndDispose(sessionResource);
-					this._disposeMcpDiagnostics(sessionResource);
-				}
 			}
 			this._fireCustomizationsChanged();
 			this._fireCustomAgentsChanged();
@@ -1238,9 +1222,6 @@ export class WorkbenchAgentHostCustomizationService extends AbstractAgentHostCus
 	 * `undefined` for sessions not backed by an agent host.
 	 */
 	private _resolveSessionTarget(sessionResource: URI): IAgentHostSessionResolution | undefined {
-		if (this._isDisabledByPolicy(sessionResource)) {
-			return undefined;
-		}
 		const provisionalSession = this._provisionalSessionService.get(sessionResource);
 		if (provisionalSession) {
 			// Provisional (untitled) sessions are always backed by the ambient host.
@@ -1256,11 +1237,6 @@ export class WorkbenchAgentHostCustomizationService extends AbstractAgentHostCus
 		}
 
 		return this._connectionsService.resolveSessionResource(sessionResource);
-	}
-
-	private _isDisabledByPolicy(sessionResource: URI): boolean {
-		const provider = getLocalAgentHostSessionProvider(sessionResource);
-		return provider !== undefined && isLocalAgentHostProviderDisabledByPolicy(provider, this._configurationService);
 	}
 }
 

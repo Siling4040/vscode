@@ -19,7 +19,7 @@ import type { IArtifactIntegrationTransport } from '../../artifactIntegrations/c
 import type { ArtifactChatAction } from './artifactIntegrationChat.js';
 import type { IObservable } from '../../../base/common/observable.js';
 import { URI } from '../../../base/common/uri.js';
-import type { IConfigurationChangeEvent, IConfigurationService } from '../../configuration/common/configuration.js';
+import type { IConfigurationService } from '../../configuration/common/configuration.js';
 import { createDecorator } from '../../instantiation/common/instantiation.js';
 import type { IActiveSubscriptionInfo, IAgentSubscription } from './state/agentSubscription.js';
 import type { IRemoteWatchHandle } from './agentHostFileSystemProvider.js';
@@ -42,7 +42,7 @@ import type { ActionEnvelope, ClientAutomationAction, ClientAutomationRunAction,
 import type { ContentEncoding, ResourceCopyParams, ResourceCopyResult, ResourceDeleteParams, ResourceDeleteResult, ResourceListResult, ResourceMkdirParams, ResourceMkdirResult, ResourceMoveParams, ResourceMoveResult, ResourceReadResult, ResourceResolveParams, ResourceResolveResult, ResourceWatchState, ResourceWriteParams, ResourceWriteResult, CreateResourceWatchParams, CreateResourceWatchResult, IStateSnapshot } from './state/sessionProtocol.js';
 import { ComponentToState, StateComponents, type RootState } from './state/sessionState.js';
 import type { ISessionArtifact } from './sessionArtifacts.js';
-import { type AgentCanvasDefinitionSnapshot, type AgentProvider, type AgentSandboxCertificateOperation, type IAgentSandboxRequirementsReport, type IAgentSandboxRequirementsVerification, CLAUDE_AGENT_PROVIDER_ID, CODEX_AGENT_PROVIDER_ID, type AuthenticateParams, type AuthenticateResult, type IAgentCanvasCloseRequest, type IAgentCanvasOpenRequest, type AgentCanvasOpenAnswer, type AgentCanvasOpenResult, type IAgentCreateChatRequestOptions, type IAgentCreateChatWorkspace, type IAgentCreateSessionConfig, type IAgentCustomizationInstallation, type IAgentCustomizationInstallationApplyRequest, type IAgentCustomizationInstallationApplyResult, type IAgentCustomizationInstallationPreparation, type IAgentCustomizationInstallationRequest, type IAgentCustomizationMarketplaceSearchRequest, type IAgentCustomizationMarketplaceSearchResult, type IAgentExtensionInventory, type IAgentHostManagedSettingsSnapshot, type IAgentHostNetworkEndpoint, type IAgentManagedPluginRetryEntry, type IAgentModelInfo, type IAgentPluginInstallation, type IAgentPluginInstallRequest, type IAgentPluginMarketplace, type IAgentPluginMarketplaceItem, type IAgentPluginMarketplaceRefreshResult, type IAgentPluginMarketplaceRemoveResult, type IAgentPluginUninstallRequest, type IAgentResolveSessionConfigParams, type IAgentSessionConfigCompletionsParams, type IAgentSessionMetadata, type IMcpNotification, type IAgentImportChatOptions, type IAgentHostShutdownOptions } from './agent.js';
+import { type AgentCanvasDefinitionSnapshot, type AgentProvider, type AgentSandboxCertificateOperation, type IAgentSandboxRequirementsReport, type IAgentSandboxRequirementsVerification, type AuthenticateParams, type AuthenticateResult, type IAgentCanvasCloseRequest, type IAgentCanvasOpenRequest, type AgentCanvasOpenAnswer, type AgentCanvasOpenResult, type IAgentCreateChatRequestOptions, type IAgentCreateChatWorkspace, type IAgentCreateSessionConfig, type IAgentCustomizationInstallation, type IAgentCustomizationInstallationApplyRequest, type IAgentCustomizationInstallationApplyResult, type IAgentCustomizationInstallationPreparation, type IAgentCustomizationInstallationRequest, type IAgentCustomizationMarketplaceSearchRequest, type IAgentCustomizationMarketplaceSearchResult, type IAgentExtensionInventory, type IAgentHostManagedSettingsSnapshot, type IAgentHostNetworkEndpoint, type IAgentManagedPluginRetryEntry, type IAgentModelInfo, type IAgentPluginInstallation, type IAgentPluginInstallRequest, type IAgentPluginMarketplace, type IAgentPluginMarketplaceItem, type IAgentPluginMarketplaceRefreshResult, type IAgentPluginMarketplaceRemoveResult, type IAgentPluginUninstallRequest, type IAgentResolveSessionConfigParams, type IAgentSessionConfigCompletionsParams, type IAgentSessionMetadata, type IMcpNotification, type IAgentImportChatOptions, type IAgentHostShutdownOptions } from './agent.js';
 
 // ---- Provider-model re-exports (compatibility) ------------------------------
 // New provider code imports these from agent.ts.
@@ -65,7 +65,7 @@ export type {
 	IAgentCustomizationMarketplaceSearchResult, IAgentPluginInstallRequest, IAgentManagedPluginRetryEntry,
 } from './agent.js';
 export {
-	AgentSession, CLAUDE_AGENT_PROVIDER_ID, CODEX_AGENT_PROVIDER_ID, COPILOT_CLI_AGENT_PROVIDER_ID, GITHUB_COPILOT_PROTECTED_RESOURCE,
+	AgentSession, COPILOT_CLI_AGENT_PROVIDER_ID, GITHUB_COPILOT_PROTECTED_RESOURCE,
 	GITHUB_REPO_PROTECTED_RESOURCE, isAgentExtensionEnabledAndSettled, protectedResourcesRequireGitHubCopilotSignIn, resolveAgentChatContext,
 	resolveAgentChatOrigin, resolveSubagentChatParent, resolveAgentHostCustomizations, subagentChatTitle,
 	SubagentChatSignal,
@@ -215,25 +215,6 @@ export const AgentHostPrewarmSessionsSettingId = 'chat.agentHost.experimental.pr
 export const AgentHostResumeSessionsAfterRestartSettingId = 'chat.agentHost.resumeSessionsAfterRestart';
 
 /**
- * Configuration key controlling whether the Claude provider is registered in
- * the agent host process. When `false`, the agent host skips registering the
- * Claude provider regardless of SDK availability. Defaults to `true`.
- *
- * The agent host process must be restarted for changes to take effect.
- */
-export const AgentHostClaudeAgentEnabledSettingId = 'chat.agentHost.claudeAgent.enabled';
-
-/**
- * Configuration key controlling whether the Codex provider is registered in
- * the agent host process. When `false`, the agent host skips registering the
- * Codex provider regardless of SDK availability. The setting defaults to
- * enabled outside Stable and disabled in Stable, subject to its startup
- * experiment override. The agent host process must be restarted to unregister
- * a provider that is already running.
- */
-export const AgentHostCodexAgentEnabledSettingId = 'chat.agentHost.codexAgent.enabled';
-
-/**
  * Configuration key controlling whether extension-provided BYOK ("bring your
  * own key") models are published and included in new agent-host sessions.
  * Changes are synchronized to the running agent host.
@@ -250,25 +231,6 @@ export const AgentHostByokModelsEnabledSettingId = 'chat.agentHost.byokModels.en
 export const AgentHostByokDirectEndpointsSettingId = 'chat.agentHost.byokModels.directEndpoints.enabled';
 
 /**
- * Optional override that points at an **SDK root directory** containing a
- * `node_modules/@anthropic-ai/claude-agent-sdk` subtree. When set, the agent
- * host loads the Claude SDK from that path instead of the bare import (which
- * resolves via this repo's `node_modules` in dev) or the on-demand download
- * from `product.agentSdks.claude` (built products). Mainly exists for the
- * remote server's `--claude-sdk-root` CLI flag and for one-off developer
- * overrides pointing at an out-of-tree SDK build.
- */
-export const AgentHostClaudeSdkRootEnvVar = 'VSCODE_AGENT_HOST_CLAUDE_SDK_ROOT';
-
-/**
- * Environment variable form of {@link AgentHostClaudeAgentEnabledSettingId}.
- * Set by the agent host starters from the setting. Accepts `'true'` /
- * `'false'`; absent uses the agent host's Claude fallback (`true`). The
- * starters normally forward the resolved setting explicitly.
- */
-export const AgentHostClaudeAgentEnabledEnvVar = 'VSCODE_AGENT_HOST_CLAUDE_AGENT_ENABLED';
-
-/**
  * Environment variable form of `chat.agentHost.multipleChatProviders.enabled`, set by the local agent host starters
  * only when the setting is on (`'true'`). The host seeds its root `multipleChatProviders.enabled` from it before its
  * first handshake, so the first `initialize` can already advertise `multipleChatProviders`. The renderer's mirror of
@@ -276,23 +238,11 @@ export const AgentHostClaudeAgentEnabledEnvVar = 'VSCODE_AGENT_HOST_CLAUDE_AGENT
  */
 export const AgentHostMultipleChatProvidersEnabledEnvVar = 'VSCODE_AGENT_HOST_MULTIPLE_CHAT_PROVIDERS_ENABLED';
 
-/**
- * Environment variable form of {@link AgentHostCodexAgentEnabledSettingId}.
- * Set by the agent host starters from the setting. Accepts `'true'` /
- * `'false'`; absent uses the host-level fallback (`false`), independently of
- * the product-quality-specific setting default. The starters normally forward
- * the resolved setting explicitly.
- */
-export const AgentHostCodexAgentEnabledEnvVar = 'VSCODE_AGENT_HOST_CODEX_AGENT_ENABLED';
-
 /** Overrides the soft cap on resident session roots. Primarily used by integration tests. */
 export const AgentHostSessionResidencyLimitEnvVar = 'VSCODE_AGENT_HOST_SESSION_RESIDENCY_LIMIT';
 
 /** Overrides the retry delay after a provider temporarily vetoes session release. Primarily used by integration tests. */
 export const AgentHostSessionReleaseRetryMsEnvVar = 'VSCODE_AGENT_HOST_SESSION_RELEASE_RETRY_MS';
-
-/** Overrides how long a changeset read waits for the file snapshots of a running Codex turn. Primarily used by integration tests. */
-export const AgentHostCodexTurnEditsWaitMsEnvVar = 'VSCODE_AGENT_HOST_CODEX_TURN_EDITS_WAIT_MS';
 
 /**
  * Set to `1` to have the agent host forward what clients advertising `vscode.clientForwarding` offer to the processes
@@ -301,112 +251,6 @@ export const AgentHostCodexTurnEditsWaitMsEnvVar = 'VSCODE_AGENT_HOST_CODEX_TURN
  * {@link IAgentHostIpcConnectionOptions.clientForwarding}. The agent host removes it from its environment.
  */
 export const AgentHostClientForwardingEnvVar = 'VSCODE_AGENT_HOST_CLIENT_FORWARDING';
-
-/**
- * Resolves the effective enable state for a Claude/Codex provider from the
- * env-var value forwarded by the starter. Recognized values (case- and
- * whitespace-insensitive):
- *
- *  - `'true'`  / `'1'` → enabled
- *  - `'false'` / `'0'` → disabled
- *  - `undefined`, empty string, or any other value → falls through to
- *    {@link defaultEnabled}
- */
-export function isAgentEnabled(envValue: string | undefined, defaultEnabled: boolean): boolean {
-	if (envValue === undefined || envValue === '') {
-		return defaultEnabled;
-	}
-	const normalized = envValue.trim().toLowerCase();
-	if (normalized === 'false' || normalized === '0') {
-		return false;
-	}
-	if (normalized === 'true' || normalized === '1') {
-		return true;
-	}
-	return defaultEnabled;
-}
-
-/**
- * Selects whether the regular workbench surfaces Codex from the agent host
- * instead of the OpenAI extension.
- */
-export const CodexPreferAgentHostEditorSettingId = 'chat.editor.codex.preferAgentHost';
-
-export function affectsAgentHostProviderPreference(event: IConfigurationChangeEvent, isSessionsWindow: boolean): boolean {
-	return event.affectsConfiguration(AgentHostClaudeAgentEnabledSettingId)
-		|| event.affectsConfiguration(AgentHostCodexAgentEnabledSettingId)
-		|| (!isSessionsWindow && event.affectsConfiguration(CodexPreferAgentHostEditorSettingId));
-}
-
-export function shouldSurfaceLocalAgentHostProvider(provider: AgentProvider, configurationService: IConfigurationService, isSessionsWindow: boolean): boolean {
-	switch (provider) {
-		case CLAUDE_AGENT_PROVIDER_ID:
-			return configurationService.getValue<boolean>(AgentHostClaudeAgentEnabledSettingId) !== false;
-		case CODEX_AGENT_PROVIDER_ID:
-			return configurationService.getValue<boolean>(AgentHostCodexAgentEnabledSettingId) === true
-				&& (isSessionsWindow || configurationService.getValue<boolean>(CodexPreferAgentHostEditorSettingId) === true);
-		default:
-			return true;
-	}
-}
-
-/** Policy disablement keeps saved history available without enabling the provider. */
-export function isLocalAgentHostProviderDisabledByPolicy(provider: AgentProvider, configurationService: IConfigurationService): boolean {
-	const setting = provider === CLAUDE_AGENT_PROVIDER_ID ? AgentHostClaudeAgentEnabledSettingId
-		: provider === CODEX_AGENT_PROVIDER_ID ? AgentHostCodexAgentEnabledSettingId : undefined;
-	return setting !== undefined && configurationService.inspect<boolean>(setting).policyValue === false;
-}
-
-export function getPolicyUnavailableLocalAgentHostProviders(configurationService: IConfigurationService, isSessionsWindow: boolean): readonly AgentProvider[] {
-	return [CLAUDE_AGENT_PROVIDER_ID, CODEX_AGENT_PROVIDER_ID].filter(provider =>
-		isLocalAgentHostProviderDisabledByPolicy(provider, configurationService)
-		&& (provider !== CODEX_AGENT_PROVIDER_ID || isSessionsWindow || configurationService.getValue<boolean>(CodexPreferAgentHostEditorSettingId) === true));
-}
-
-// -- Codex agent settings --------------------------------------------------------
-//
-// Codex is opt-in via `chat.agentHost.codexAgent.sdkRoot`. The setting points
-// at an absolute path to a directory containing a `node_modules/@openai/codex`
-// subtree (the same shape `npm install @openai/codex` produces, and the same
-// shape the agent host downloads on demand from `product.agentSdks.codex`).
-// The agent host spawns the native codex binary from inside that tree as a
-// long-lived child process and speaks JSON-RPC over stdio. The binary is not
-// bundled with VS Code; users either install codex themselves (typically via
-// `npm install -g @openai/codex` or a platform package manager) or rely on
-// the on-demand download.
-
-/**
- * Absolute path to the **SDK root directory** containing a
- * `node_modules/@openai/codex` subtree. When non-empty, the agent host treats
- * it as a dev override and skips the on-demand download from
- * `product.agentSdks.codex`. Empty (the default) falls through to product
- * config; if neither is present, the provider is not registered.
- */
-export const AgentHostCodexAgentSdkRootSettingId = 'chat.agentHost.codexAgent.sdkRoot';
-
-/**
- * Optional override for `$CODEX_HOME`. When set, the codex app-server child
- * process inherits this value, controlling where rollouts and config live.
- */
-export const AgentHostCodexAgentCodexHomeSettingId = 'chat.agentHost.codexAgent.codexHome';
-
-/**
- * Additional command-line arguments passed to `codex app-server`. Mainly for
- * debugging (e.g. `--log-level=debug`).
- */
-export const AgentHostCodexAgentBinaryArgsSettingId = 'chat.agentHost.codexAgent.binaryArgs';
-
-/**
- * Environment variable form of {@link AgentHostCodexAgentSdkRootSettingId}.
- * Forwarded by the starters from the setting.
- */
-export const AgentHostCodexAgentSdkRootEnvVar = 'VSCODE_AGENT_HOST_CODEX_SDK_ROOT';
-
-/** Forwarded `$CODEX_HOME`. */
-export const AgentHostCodexAgentCodexHomeEnvVar = 'CODEX_HOME';
-
-/** Forwarded extra args for `codex app-server` (JSON-encoded string[]). */
-export const AgentHostCodexAgentBinaryArgsEnvVar = 'VSCODE_AGENT_HOST_CODEX_APP_SERVER_ARGS';
 
 // -- OpenTelemetry settings ------------------------------------------------------
 //
@@ -749,53 +593,14 @@ export function buildAgentHostOTelEnv(
 	return out;
 }
 
-/**
- * Settings -> env-var fan-out for the Claude/Codex SDK overrides that the
- * agent host process consumes. Shared by both starters
- * (`nodeAgentHostStarter.ts`, `electronAgentHostStarter.ts`) so they don't
- * drift the next time someone adds a setting.
- *
- * The shape mirrors {@link buildAgentHostOTelEnv}: only set a key when the
- * underlying setting has a non-empty value AND the inherited env doesn't
- * already define it (developer override wins). Returns a partial env map
- * the caller spreads into the spawned child's environment.
- */
-export interface IAgentSdkStarterSettings {
-	readonly codexSdkRoot?: string;
-	readonly codexHome?: string;
-	readonly codexBinaryArgs?: readonly string[];
-	readonly claudeAgentEnabled?: boolean;
-	readonly codexAgentEnabled?: boolean;
-	/** `chat.agentHost.multipleChatProviders.enabled`; forwarded only when on, so with it off the env is unchanged. */
-	readonly multipleChatProvidersEnabled?: boolean;
-}
-
-export function buildAgentSdkEnv(
-	settings: IAgentSdkStarterSettings,
+/** Forwards the initial multi-provider setting while respecting an inherited override. */
+export function buildAgentHostProviderEnv(
+	multipleChatProvidersEnabled: boolean,
 	inheritedEnv: Readonly<Record<string, string | undefined>>,
 ): Record<string, string> {
-	const out: Record<string, string> = {};
-	const setIfMissing = (key: string, value: string | undefined): void => {
-		if (value === undefined || value === '' || inheritedEnv[key] !== undefined) {
-			return;
-		}
-		out[key] = value;
-	};
-	setIfMissing(AgentHostCodexAgentSdkRootEnvVar, settings.codexSdkRoot);
-	setIfMissing(AgentHostCodexAgentCodexHomeEnvVar, settings.codexHome);
-	if (Array.isArray(settings.codexBinaryArgs) && settings.codexBinaryArgs.length > 0) {
-		setIfMissing(AgentHostCodexAgentBinaryArgsEnvVar, JSON.stringify(settings.codexBinaryArgs));
-	}
-	if (settings.claudeAgentEnabled !== undefined) {
-		setIfMissing(AgentHostClaudeAgentEnabledEnvVar, settings.claudeAgentEnabled ? 'true' : 'false');
-	}
-	if (settings.codexAgentEnabled !== undefined) {
-		setIfMissing(AgentHostCodexAgentEnabledEnvVar, settings.codexAgentEnabled ? 'true' : 'false');
-	}
-	if (settings.multipleChatProvidersEnabled === true) {
-		setIfMissing(AgentHostMultipleChatProvidersEnabledEnvVar, 'true');
-	}
-	return out;
+	return multipleChatProvidersEnabled && inheritedEnv[AgentHostMultipleChatProvidersEnabledEnvVar] === undefined
+		? { [AgentHostMultipleChatProvidersEnabledEnvVar]: 'true' }
+		: {};
 }
 
 /** Result of starting the agent host WebSocket server on-demand. */

@@ -77,11 +77,6 @@ steps:
     displayName: Prepare Electron types
 
   - ${{ if and(ne(parameters.VSCODE_ARCH, 'armhf'), eq(parameters.VSCODE_BUILD_PRODUCT_ASSETS, true)) }}:
-    - template: ../../common/agent-sdk-produce.yml@self
-      parameters:
-        vscodePlatform: linux
-        VSCODE_PRIVILEGED_CONNECTIONS: ${{ parameters.VSCODE_PRIVILEGED_CONNECTIONS }}
-
     - template: ../../common/dictation-runtime-produce.yml@self
       parameters:
         vscodePlatform: linux

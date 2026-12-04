@@ -1063,8 +1063,6 @@ suite('collectAgentHostDebugLogs', () => {
 		const paths = [
 			'vscode-logs/Window/renderer.log',
 			'vscode-logs/Shared/sharedprocess.log',
-			'usage.jsonl',
-			'customizations.json',
 			...ahpFiles.slice().reverse().map(file => `ahp/${file.name}`),
 		];
 		assert.deepStrictEqual({
@@ -1142,11 +1140,9 @@ suite('collectAgentHostDebugLogs', () => {
 			paths: [
 				'vscode-logs/Window/renderer.log',
 				'vscode-logs/Shared/sharedprocess.log',
-				'usage.jsonl',
-				'customizations.json',
 				...ahpFiles.slice(-10).reverse().map(file => `ahp/${file.name}`),
 			],
-			clientFileCount: 14,
+			clientFileCount: 12,
 			warnings: ['[ExportAgentHostDebugLogs] Omitted 10 log files to keep the export within 1000 entries and 10 AHP files per host'],
 		});
 	});

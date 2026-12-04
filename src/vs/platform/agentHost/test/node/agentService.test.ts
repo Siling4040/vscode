@@ -58,8 +58,6 @@ import { buildMcpResourceUri, buildToolResultResourceUri } from '../../common/mc
 import type { CanvasState } from '../../common/state/protocol/channels-canvas/state.js';
 import type { TerminalState } from '../../common/state/protocol/channels-terminal/state.js';
 import { resolveAgentHostSession } from '../../common/agentHostSubscriptionService.js';
-import { ClaudeSessionConfigKey } from '../../common/claudeSessionConfigKeys.js';
-import { CodexSessionConfigKey } from '../../common/codexSessionConfigKeys.js';
 import { chatMoveFolderTransfers, readSessionBaseBranch, SessionStateDeletedError, SessionStateMirrorFlush, sessionStatePatch, type ISessionStateChatMoveFolders } from '../../common/agentHostSessionStateStore.js';
 import { readChatSandboxState, readSessionSandboxState } from '../../common/meta/agentSandboxStateMeta.js';
 import { CompletionItemKind } from '../../common/state/protocol/channels-session/commands.js';
@@ -82,7 +80,6 @@ import { isHostSnapshotAttachment, toHostSnapshotAttachmentMeta } from '../../co
 import { readAgentMessageDelegationMeta } from '../../common/meta/agentMessageDelegationMeta.js';
 import { readRemoteSessionDepth, readRemoteSessionOrigin, REMOTE_SESSION_ORIGIN_METADATA_KEY, withRemoteSessionOrigin } from '../../common/meta/agentRemoteSessionMeta.js';
 import { AH_META_DEV_CONTAINER_WORKTREE_DB_KEY } from '../../common/meta/agentDevContainerWorktreeMeta.js';
-import { readCodexSessionModel, withCodexSessionModel } from '../../common/meta/codexSessionModel.js';
 import { AgentSystemNotificationKind, AgentSystemNotificationWorkspaceKind, serializeAgentWorkspaceTransition, toAgentSystemNotificationMeta } from '../../common/meta/agentSystemNotificationMeta.js';
 import { readSessionMovable } from '../../common/meta/agentHostSessionMoveMeta.js';
 import { readArtifactIntegrationNotice } from '../../common/meta/agentHostArtifactIntegrationMeta.js';
@@ -2508,81 +2505,7 @@ suite('AgentService (node dispatcher)', () => {
 			});
 		});
 
-		test('a provisional Codex session seeds its provider-qualified model into live metadata', async () => {
-			const svc = disposables.add(createTestAgentService(new NullLogService(), fileService, createSessionDataService(new TestSessionDatabase()), { _serviceBrand: undefined } as IProductService, createNoopGitService()));
-			const agent = disposables.add(new MockAgent('codex'));
-			const model = { id: '@provider=openai:gpt-5.6-sol' };
-			agent.chatModel = model;
-			const createChat = agent.chats.createChat;
-			agent.chats.createChat = async (chat, context, options) => ({
-				...(await createChat(chat, context, options) ?? {}),
-				provisional: true,
-			});
-			registerTestAgentProvider(svc, agent);
 
-			const session = await svc.createSession({ legacyChatUris: true, provider: 'codex', model });
-
-			assert.deepStrictEqual(readCodexSessionModel(getStateManager(svc).getSessionSummary(session.toString())), model);
-		});
-
-		test('live Codex catalog writes retain the current model through turn and read-state transitions', async () => {
-			const catalogDatabase = new TestAgentHostOrchestratorDatabase();
-			const svc = disposables.add(createTestAgentService(
-				new NullLogService(), fileService, createSessionDataService(new TestSessionDatabase()), { _serviceBrand: undefined } as IProductService, createNoopGitService(),
-				undefined, undefined, undefined, undefined, undefined, [], undefined, undefined, catalogDatabase,
-			));
-			const agent = disposables.add(new MockAgent('codex'));
-			const initialModel = { id: '@provider=openai:gpt-5.6-sol' };
-			const nextModel = { id: '@provider=openai:gpt-6-astra' };
-			agent.chatModel = initialModel;
-			registerTestAgentProvider(svc, agent);
-			const session = await svc.createSession({ legacyChatUris: true, provider: 'codex', model: initialModel });
-			const chat = buildDefaultChatUri(session);
-			const stateManager = getStateManager(svc);
-			const nextSummaryChange = () => Event.toPromise(Event.filter(stateManager.onDidChangeSessionSummary, event => event.session === session.toString()));
-			const snapshots: Array<{ stage: string; state: string | undefined; catalog: string | undefined; listing: string | undefined }> = [];
-			const capture = async (stage: string) => {
-				await svc.whenCatalogReconciliationIdle();
-				const [listed] = await svc.listSessions();
-				snapshots.push({
-					stage,
-					state: readCodexSessionModel(stateManager.getSessionSummary(session.toString()))?.id,
-					catalog: readCodexSessionModel(catalogDataOf(await catalogDatabase.getSessionV2(session.toString())))?.id,
-					listing: listed.model?.id,
-				});
-			};
-
-			await capture('created');
-			agent.chatModel = nextModel;
-			const sent = Event.toPromise(agent.onDidSendMessage);
-			const turnStarted = nextSummaryChange();
-			svc.dispatchAction(chat, {
-				type: ActionType.ChatTurnStarted,
-				turnId: 'turn-1',
-				startedAt: '2025-01-01T00:00:00.000Z',
-				message: { text: 'hello', origin: { kind: MessageKind.User }, model: nextModel },
-			}, 'client-1', 1);
-			await Promise.all([sent, turnStarted]);
-			await capture('turnStarted');
-			const readChanged = nextSummaryChange();
-			svc.dispatchAction(session.toString(), { type: ActionType.SessionIsReadChanged, isRead: true }, 'client-1', 2);
-			await readChanged;
-			await capture('read');
-			const turnCompleted = nextSummaryChange();
-			stateManager.dispatchServerAction(chat, chatTurnComplete('turn-1', 1));
-			await turnCompleted;
-			await capture('turnCompleted');
-
-			assert.deepStrictEqual(snapshots, [
-				{ stage: 'created', state: initialModel.id, catalog: initialModel.id, listing: initialModel.id },
-				...['turnStarted', 'read', 'turnCompleted'].map(stage => ({
-					stage,
-					state: nextModel.id,
-					catalog: nextModel.id,
-					listing: nextModel.id,
-				})),
-			]);
-		});
 
 		test('restricted pull-request associations replace the central payload without restoring removed links', async () => {
 			const database = new TestSessionDatabase();
@@ -3105,21 +3028,6 @@ suite('AgentService (node dispatcher)', () => {
 		});
 	});
 
-	test('surfaces explicitly requested SDK download progress without a session', () => {
-		const notifications: { type: string; progressToken?: string; progress?: number; total?: number; message?: string }[] = [];
-		disposables.add(service.onDidNotification(notification => notifications.push(notification)));
-
-		service.emitDownloadProgress('codex', 'Codex', 50, 100, false, true);
-
-		assert.deepStrictEqual(notifications, [{
-			type: NotificationType.Progress,
-			channel: ROOT_STATE_URI,
-			progressToken: 'codex',
-			progress: 50,
-			total: 100,
-			message: 'Downloading Codex Agent',
-		}]);
-	});
 
 	// ---- Provider registration ------------------------------------------
 
@@ -6242,7 +6150,10 @@ suite('AgentService (node dispatcher)', () => {
 				const peerRoot = URI.file('/saved/peer');
 				const calls: Array<{ workingDirectory: string; ref: string; repoRelativePath: string }> = [];
 				const gitService = createBlobGitService(new Map([...roots, peerRoot].map(root => [root.toString(), root])), calls);
-				const localService = disposables.add(createTestAgentService(new NullLogService(), fileService, nullSessionDataService, { _serviceBrand: undefined } as IProductService, gitService));
+				const localService = disposables.add(createTestAgentService(new NullLogService(), fileService, nullSessionDataService, { _serviceBrand: undefined } as IProductService, gitService,
+					undefined, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined,
+					undefined, undefined, undefined, undefined, 'utility', new Map([['claude', { read: async () => [] }]]),
+				));
 				if (providerRegistered) {
 					const agent = new MockAgent('claude');
 					disposables.add(toDisposable(() => agent.dispose()));
@@ -16117,7 +16028,7 @@ suite('AgentService (node dispatcher)', () => {
 				release.complete();
 				await finishDiscoveryRegistration(service, agent);
 				const metrics = { candidateSessionCount: 1, externalSessionCount: 1, registeredSessionCount: 1, filteredSessionCount: 0, failedSessionCount: 0, incompleteSessionCount: 0 };
-				const common = { agentHostSessionId: startup.agentHostSessionId, hostLaunchKind: AgentHostLaunchKind.Unknown, schemaVersion: 1, provider, attempt: 1 };
+				const common = { agentHostSessionId: startup.agentHostSessionId, hostLaunchKind: AgentHostLaunchKind.Unknown, schemaVersion: 1, provider: provider === 'copilotcli' ? provider : 'other', attempt: 1 };
 				try {
 					assert.deepStrictEqual({
 						before,
@@ -16442,14 +16353,12 @@ suite('AgentService (node dispatcher)', () => {
 				listSizes: [first.length, overlapping.length, subsequent.length],
 				databaseOpens,
 				timingCount: timings.length,
-				firstLists: firstList.map(({ data }) => [data?.registeredSessionCount, data?.copilotSessionCount, data?.codexSessionCount, data?.claudeSessionCount, data?.otherSessionCount, data?.visibleSessionCount, data?.hiddenSessionCount, data?.databaseOpenCount]),
+				firstLists: firstList.map(({ data }) => [data?.registeredSessionCount, data?.copilotSessionCount, data?.otherSessionCount, data?.visibleSessionCount, data?.hiddenSessionCount, data?.databaseOpenCount]),
 				correlated: data?.agentHostSessionId === telemetry.commonProperties.get('common.agentHostSessionId'),
 				metrics: data && {
 					outcome: data.outcome,
 					registered: data.registeredSessionCount,
 					copilot: data.copilotSessionCount,
-					codex: data.codexSessionCount,
-					claude: data.claudeSessionCount,
 					other: data.otherSessionCount,
 					visible: data.visibleSessionCount,
 					hidden: data.hiddenSessionCount,
@@ -16464,9 +16373,9 @@ suite('AgentService (node dispatcher)', () => {
 				listSizes: [300, 300, 300],
 				databaseOpens: 0,
 				timingCount: 1,
-				firstLists: [[301, 101, 99, 100, 1, 300, 1, 0]],
+				firstLists: [[301, 101, 200, 300, 1, 0]],
 				correlated: true,
-				metrics: { outcome: 'success', registered: 301, copilot: 101, codex: 99, claude: 100, other: 1, visible: 300, hidden: 1, catalog: 300, fallback: 0, stateFallback: 0, externalSessionsMode: AgentHostExternalSessionsMode.None, databaseOpens: 0, databaseStats: 0 },
+				metrics: { outcome: 'success', registered: 301, copilot: 101, other: 200, visible: 300, hidden: 1, catalog: 300, fallback: 0, stateFallback: 0, externalSessionsMode: AgentHostExternalSessionsMode.None, databaseOpens: 0, databaseStats: 0 },
 			});
 		});
 
@@ -16474,15 +16383,15 @@ suite('AgentService (node dispatcher)', () => {
 			const telemetry = new TestAgentHostStartupTelemetryService();
 			const svc = createCentralCatalogService(createSessionDataService(), new TestAgentHostOrchestratorDatabase(), telemetry);
 			svc.markStartupComplete();
-			const agent = disposables.add(new MockAgent('codex'));
+			const agent = disposables.add(new MockAgent('copilotcli'));
 			registerTestAgentProvider(svc, agent);
 			await svc.listSessions();
 			assert.deepStrictEqual({
 				contexts: telemetry.events.filter(event => ['hostReady', 'firstSessionList', 'startupSettled'].includes(String(event.data?.name))).map(({ data }) => [
-					data?.name, data?.copilotRegistered, data?.claudeRegistered, data?.codexRegistered,
+					data?.name, data?.copilotRegistered,
 				]),
 			}, {
-				contexts: [['hostReady', false, false, false], ['firstSessionList', false, false, true], ['startupSettled', false, false, true]],
+				contexts: [['hostReady', false], ['firstSessionList', true], ['startupSettled', true]],
 			});
 		});
 
@@ -16682,7 +16591,7 @@ suite('AgentService (node dispatcher)', () => {
 				outcome: data?.outcome,
 				migrationState: data?.migrationState,
 				hasScanCount: Object.hasOwn(data!, 'scannedSessionCount'),
-			})), [{ name: 'sessionMigration', provider: 'codex', outcome: 'deferred', migrationState: 'required', hasScanCount: false }]);
+			})), [{ name: 'sessionMigration', provider: 'other', outcome: 'deferred', migrationState: 'required', hasScanCount: false }]);
 		});
 
 		testWithExternalSessionClock('discovery publishes creation, recency and metadata changes through root notifications', async () => {
@@ -20893,48 +20802,6 @@ suite('AgentService (node dispatcher)', () => {
 				});
 			});
 
-			test('ordinary Codex discovery backfills a missing catalog model without a recency change', async () => {
-				class CodexDiscoveryAgent extends DirectImportAgent {
-					latest: IAgentChatMetadata | undefined;
-
-					override async getChatMetadata(chat: URI, context: URI | IAgentChatContext): Promise<IAgentChatMetadata | undefined> {
-						return this.latest ?? super.getChatMetadata(chat, context);
-					}
-				}
-				const database = new TransientRegistryWriteDatabase();
-				const perSession = createPerSessionDataService();
-				const svc = createService(database, perSession.service);
-				const agent = disposables.add(new CodexDiscoveryAgent('codex'));
-				const session = AgentSession.uri('codex', 'model-metadata-backfill');
-				const modifiedTime = Date.now();
-				agent.catalog = [{ ...metadata(session), modifiedTime }];
-				registerTestAgentProvider(svc, agent);
-				await waitForInitialProviderMigration(svc, agent);
-				const before = readCodexSessionModel(catalogDataOf(await database.getSessionV2(session.toString())));
-
-				const latest = {
-					...metadata(session, withCodexSessionModel(undefined, { id: '@provider=openai:gpt-5.6-sol' })),
-					modifiedTime,
-				};
-				agent.latest = latest;
-				await (svc as unknown as {
-					_registerDiscoveredChats(provider: IAgent, chats: readonly IAgentDiscoveredChat[]): Promise<boolean>;
-				})._registerDiscoveredChats(agent, [{
-					...latest,
-					external: true,
-				}]);
-				await (svc as unknown as {
-					_catalogReconciliationService: { runPass(): Promise<unknown> };
-				})._catalogReconciliationService.runPass();
-
-				assert.deepStrictEqual({
-					before,
-					after: readCodexSessionModel(catalogDataOf(await database.getSessionV2(session.toString()))),
-				}, {
-					before: undefined,
-					after: { id: '@provider=openai:gpt-5.6-sol' },
-				});
-			});
 
 			test('fulfilled incomplete initial import retries provider-only candidates without another provider event', async () => {
 				const database = new TransientRegistryWriteDatabase();
@@ -21858,7 +21725,7 @@ suite('AgentService (node dispatcher)', () => {
 			});
 
 			test('Claude and Codex persist cached peers when enumeration is unavailable or lacks the URI', async () => {
-				class EnumeratingCodexAgent extends DirectImportAgent {
+				class EnumeratingImportAgent extends DirectImportAgent {
 					async listLegacyChatBackings(): Promise<readonly IAgentLegacyChat[]> {
 						return [];
 					}
@@ -21881,7 +21748,7 @@ suite('AgentService (node dispatcher)', () => {
 						],
 					}, `${provider}-generation`, 0), undefined), 'applied');
 					const svc = createService(database, perSession.service);
-					const agent = disposables.add(provider === 'codex' ? new EnumeratingCodexAgent(provider) : new DirectImportAgent(provider));
+					const agent = disposables.add(provider === 'codex' ? new EnumeratingImportAgent(provider) : new DirectImportAgent(provider));
 
 					const peers = await (svc as unknown as {
 						_readOrImportPeerChatCatalogWithoutLocalDatabase(agent: IAgent, session: URI): Promise<readonly IPersistedPeerChat[]>;
@@ -26617,18 +26484,18 @@ suite('AgentService (node dispatcher)', () => {
 			// motivating example: both Copilot CLI and Claude consume the
 			// GitHub Copilot token). Both must see the token — the
 			// previous for-loop short-circuit only delivered to the first.
-			const claudeAgent = new MockAgent('claude');
-			claudeAgent.getProtectedResources = () => [{ resource: 'https://api.github.com', authorization_servers: ['https://github.com/login/oauth'], required: true }];
-			disposables.add(toDisposable(() => claudeAgent.dispose()));
+			const mockAgent = new MockAgent('claude');
+			mockAgent.getProtectedResources = () => [{ resource: 'https://api.github.com', authorization_servers: ['https://github.com/login/oauth'], required: true }];
+			disposables.add(toDisposable(() => mockAgent.dispose()));
 			registerTestAgentProvider(service, copilotAgent);
-			registerTestAgentProvider(service, claudeAgent);
+			registerTestAgentProvider(service, mockAgent);
 
 			const result = await service.authenticate({ resource: 'https://api.github.com', token: 'tok' });
 
 			assert.deepStrictEqual({
 				result,
 				copilotCalls: copilotAgent.authenticateCalls,
-				claudeCalls: claudeAgent.authenticateCalls,
+				claudeCalls: mockAgent.authenticateCalls,
 			}, {
 				result: { authenticated: true },
 				copilotCalls: [{ resource: 'https://api.github.com', token: 'tok' }],
@@ -37714,7 +37581,7 @@ suite('AgentService (node dispatcher)', () => {
 					Object.assign(this, {
 						getInheritedChatConfig: (config: Readonly<Record<string, unknown>> = {}): Record<string, unknown> | undefined => {
 							const inherited: Record<string, unknown> = {};
-							for (const key of [SessionConfigKey.AutoApprove, SessionConfigKey.Permissions, ClaudeSessionConfigKey.PermissionMode, CodexSessionConfigKey.PermissionsPreset]) {
+							for (const key of [SessionConfigKey.AutoApprove, SessionConfigKey.Permissions, 'permissionMode', 'codex.permissionsPreset']) {
 								if (config[key] !== undefined) {
 									inherited[key] = config[key];
 								}
@@ -37794,8 +37661,8 @@ suite('AgentService (node dispatcher)', () => {
 				values: {
 					[SessionConfigKey.AutoApprove]: 'autoApprove',
 					[SessionConfigKey.Permissions]: { allow: ['shell'], deny: ['write'] },
-					[ClaudeSessionConfigKey.PermissionMode]: 'bypassPermissions',
-					[CodexSessionConfigKey.PermissionsPreset]: 'full-access',
+					['permissionMode']: 'bypassPermissions',
+					['codex.permissionsPreset']: 'full-access',
 					[SessionConfigKey.Mode]: 'plan',
 					[SessionConfigKey.Isolation]: 'folder',
 				},
@@ -37882,8 +37749,8 @@ suite('AgentService (node dispatcher)', () => {
 					config: {
 						[SessionConfigKey.AutoApprove]: 'autoApprove',
 						[SessionConfigKey.Permissions]: { allow: ['shell'], deny: ['write'] },
-						[ClaudeSessionConfigKey.PermissionMode]: 'bypassPermissions',
-						[CodexSessionConfigKey.PermissionsPreset]: 'full-access',
+						['permissionMode']: 'bypassPermissions',
+						['codex.permissionsPreset']: 'full-access',
 					},
 				},
 				chatOptions: { title: 'New Chat', model: { id: 'source-model' } },
@@ -37900,7 +37767,7 @@ suite('AgentService (node dispatcher)', () => {
 					Object.assign(this, {
 						getInheritedChatConfig: (config: Readonly<Record<string, unknown>> = {}): Record<string, unknown> | undefined => {
 							const inherited: Record<string, unknown> = {};
-							for (const key of [SessionConfigKey.AutoApprove, SessionConfigKey.Mode, ClaudeSessionConfigKey.PermissionMode, CodexSessionConfigKey.PermissionsPreset]) {
+							for (const key of [SessionConfigKey.AutoApprove, SessionConfigKey.Mode, 'permissionMode', 'codex.permissionsPreset']) {
 								if (config[key] !== undefined) {
 									inherited[key] = config[key];
 								}
@@ -37939,21 +37806,21 @@ suite('AgentService (node dispatcher)', () => {
 							previous: {
 								[SessionConfigKey.AutoApprove]: 'default',
 								[SessionConfigKey.Mode]: 'interactive',
-								[ClaudeSessionConfigKey.PermissionMode]: 'acceptEdits',
-								[CodexSessionConfigKey.PermissionsPreset]: 'read-only',
+								['permissionMode']: 'acceptEdits',
+								['codex.permissionsPreset']: 'read-only',
 							},
 							applied: {
 								[SessionConfigKey.AutoApprove]: 'assisted',
 								[SessionConfigKey.Mode]: 'autopilot',
-								[ClaudeSessionConfigKey.PermissionMode]: 'auto',
-								[CodexSessionConfigKey.PermissionsPreset]: 'danger-full-access',
+								['permissionMode']: 'auto',
+								['codex.permissionsPreset']: 'danger-full-access',
 							},
 						},
 					},
 					[SessionConfigKey.AutoApprove]: 'assisted',
 					[SessionConfigKey.Mode]: 'autopilot',
-					[ClaudeSessionConfigKey.PermissionMode]: 'auto',
-					[CodexSessionConfigKey.PermissionsPreset]: 'danger-full-access',
+					['permissionMode']: 'auto',
+					['codex.permissionsPreset']: 'danger-full-access',
 				},
 			});
 			localService.dispatchAction(sourceChat, {
@@ -37973,8 +37840,8 @@ suite('AgentService (node dispatcher)', () => {
 			assert.deepStrictEqual(agent.createSessionConfigs.at(-1)?.config, {
 				[SessionConfigKey.AutoApprove]: 'default',
 				[SessionConfigKey.Mode]: 'interactive',
-				[ClaudeSessionConfigKey.PermissionMode]: 'acceptEdits',
-				[CodexSessionConfigKey.PermissionsPreset]: 'read-only',
+				['permissionMode']: 'acceptEdits',
+				['codex.permissionsPreset']: 'read-only',
 				[SessionConfigKey.Isolation]: 'worktree',
 			});
 		});
@@ -46700,41 +46567,6 @@ suite('AgentService (node dispatcher)', () => {
 			}, {
 				isolation: 'folder',
 				autoApprove: 'autoApprove',
-			});
-		});
-
-		test('restoreSession seeds the provider model into the default chat draft', async () => {
-			// Provider discovery and explicit restore can address different sessions concurrently.
-			const { service: sessionDataService, database } = createPerSessionDataService();
-			const localAgent = new MockAgent('codex');
-			const model = { id: '@provider=openai:gpt-5.6-sol' };
-			localAgent.sessionMetadataOverrides = { model } as typeof localAgent.sessionMetadataOverrides;
-			disposables.add(toDisposable(() => localAgent.dispose()));
-			const localService = disposables.add(createTestAgentService(new NullLogService(), fileService, sessionDataService, { _serviceBrand: undefined } as IProductService, createNoopGitService()));
-			registerTestAgentProvider(localService, localAgent);
-			const { session } = await createAgentSession(localAgent);
-			await database(session).setChatDraft(URI.parse(buildDefaultChatUri(session)), {
-				text: 'unsent text',
-				origin: { kind: MessageKind.User },
-				model: { id: 'codex-model:vscode-proxy:gpt-5-mini', config: { thinkingLevel: 'medium' } },
-			});
-			localAgent.sessionMessages = [
-				{ type: 'message', session, role: 'user', messageId: 'msg-1', content: 'Hello', toolRequests: [] },
-				{ type: 'message', session, role: 'assistant', messageId: 'msg-2', content: 'Hi', toolRequests: [] },
-			];
-
-			await localService.restoreSession(session);
-
-			assert.deepStrictEqual({
-				draft: getStateManager(localService).getDefaultChatState(session.toString())?.draft,
-				sessionModel: readCodexSessionModel(getStateManager(localService).getSessionSummary(session.toString())),
-			}, {
-				draft: {
-					text: 'unsent text',
-					origin: { kind: MessageKind.User },
-					model,
-				},
-				sessionModel: model,
 			});
 		});
 

@@ -31,7 +31,6 @@ import { activateAgentHostContributions } from './agentHostContributions.js';
 import { createAgentServiceFoundation } from './agentServiceFoundation.js';
 import { registerAgentHostCoreServices, registerAgentHostHostServices } from './agentHostServices.js';
 import { StrictServiceCollection } from '../../instantiation/common/strictServiceCollection.js';
-import { IAgentSdkDownloader, type IAgentSdkDownloadProgress } from './agentSdkDownloader.js';
 import { IByokLmBridgeRegistry, NullByokLmBridgeRegistry } from './byokLmBridgeRegistry.js';
 import { AgentHostClientCommandsRegistry, IAgentHostClientCommandsRegistry } from './agentHostClientCommandsRegistry.js';
 import { SessionDataService } from './sessionDataService.js';
@@ -74,7 +73,6 @@ export interface IAgentHostRuntime extends IDisposable {
 	readonly agentService: AgentService;
 	readonly agents: IObservable<readonly IAgent[]>;
 	readonly onDidStartTurn: Event<string>;
-	readonly sdkDownloadProgress: Event<IAgentSdkDownloadProgress>;
 }
 
 class AgentHostRuntime extends Disposable implements IAgentHostRuntime {
@@ -82,7 +80,6 @@ class AgentHostRuntime extends Disposable implements IAgentHostRuntime {
 	readonly agentService: AgentService;
 	readonly agents: IObservable<readonly IAgent[]>;
 	readonly onDidStartTurn: Event<string>;
-	readonly sdkDownloadProgress: Event<IAgentSdkDownloadProgress>;
 
 	constructor(
 		runtime: Omit<IAgentHostRuntime, 'dispose'>,
@@ -93,7 +90,6 @@ class AgentHostRuntime extends Disposable implements IAgentHostRuntime {
 		this.agentService = runtime.agentService;
 		this.agents = runtime.agents;
 		this.onDidStartTurn = runtime.onDidStartTurn;
-		this.sdkDownloadProgress = runtime.sdkDownloadProgress;
 		this._register(runtime.agentService);
 		this._register(runtime.instantiationService);
 		this._register(infrastructure);
@@ -233,7 +229,6 @@ export async function createAgentHostRuntime(options: ICreateAgentHostRuntimeOpt
 		agentServiceComposition.setContributions(instantiationService.invokeFunction(accessor => activateAgentHostContributions(accessor, instantiationService!)));
 		void agentServiceComposition.artifactRuntime.integrations.initialize().catch(error => logService.error('[ArtifactIntegrations] Failed to restore artifact automations', error));
 
-		const agentSdkDownloader = instantiationService.invokeFunction(accessor => accessor.get(IAgentSdkDownloader));
 		const startupPerformance = instantiationService.invokeFunction(accessor => accessor.get(IAgentHostStartupPerformance));
 		startup.mark('services', { since: 'telemetry' });
 		startupPerformance.mark('bootstrap', { since: 'processStart' });
@@ -243,7 +238,6 @@ export async function createAgentHostRuntime(options: ICreateAgentHostRuntimeOpt
 			agentService,
 			agents: agentServiceComposition.agents,
 			onDidStartTurn: agentServiceComposition.onDidStartTurn,
-			sdkDownloadProgress: agentSdkDownloader.onDidDownloadProgress,
 		}, infrastructure);
 	} catch (error) {
 		agentService?.dispose();

@@ -5,7 +5,7 @@
 
 import assert from 'assert';
 import { Event } from '../../../../../base/common/event.js';
-import { constObservable, observableValue } from '../../../../../base/common/observable.js';
+import { constObservable } from '../../../../../base/common/observable.js';
 import { isEqual } from '../../../../../base/common/resources.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { mock } from '../../../../../base/test/common/mock.js';
@@ -26,54 +26,9 @@ import { ISessionsManagementService } from '../../common/sessionsManagement.js';
 import { ISessionsProvidersService } from '../../browser/sessionsProvidersService.js';
 import { focusedSessionHostServiceOf, TestShown } from './sessionHostTestUtils.js';
 import { ISessionsProvider } from '../../common/sessionsProvider.js';
-import { assertCodexSkillItems, createCodexSkillCustomizations } from '../../../chat/test/browser/agentSessions/agentHostSkillDiscoveryTestUtils.js';
 
 suite('AgentHostCustomizationService', () => {
 	const store = ensureNoDisposablesAreLeakedInTestSuite();
-
-	test('agents window exposes Codex workspace skills and validation failures from session discovery', async () => {
-		const sessionResource = URI.parse('agent-host-codex:///session-1');
-		const session = new class extends mock<ISession>() {
-			override readonly resource = sessionResource;
-			override readonly providerId = 'agenthost-test';
-			override readonly sessionId = 'agenthost-test:session-1';
-		}();
-		const provider = new class extends mock<IAgentHostSessionsProvider>() {
-			override readonly id = 'agenthost-test';
-			override readonly onDidChangeCustomAgents = Event.None;
-			override readonly onDidChangeCustomizations = Event.None;
-			override getBackendSessionResource(): URI { return URI.parse('other-agent://tenant/conversations/opaque-session'); }
-			override getCustomizations(): Customization[] { return createCodexSkillCustomizations(); }
-			override getWorkingDirectory(): string { return 'file:///workspace'; }
-			override getWorkingDirectories(): readonly string[] { return ['file:///workspace']; }
-			override getRootConfig() { return undefined; }
-		}();
-		const instantiationService = store.add(new TestInstantiationService());
-		instantiationService.stub(ILoggerService, store.add(new NullLoggerService()));
-		instantiationService.stub(IOutputService, {
-			getChannel: () => undefined,
-			getChannelDescriptor: () => undefined,
-			showChannel: async () => { },
-		});
-		const service = store.add(new AgentHostCustomizationService(
-			new class extends mock<ISessionsManagementService>() {
-				override readonly onDidChangeSessions = Event.None;
-				override readonly automationSession = constObservable<ISession | undefined>(undefined);
-				override getSession(): ISession { return session; }
-			}(),
-			focusedSessionHostServiceOf(observableValue<TestShown | undefined>('activeSession', { session, chat: undefined })),
-			new class extends mock<ISessionsProvidersService>() {
-				constructor(private readonly _provider: ISessionsProvider) { super(); }
-				override getProvider<T extends ISessionsProvider>(): T { return this._provider as T; }
-			}(provider),
-			instantiationService,
-			new NullLogService(),
-			new class extends mock<IAgentHostActiveClientService>() { }(),
-			new TestNotificationService(),
-		));
-
-		await assertCodexSkillItems(service, sessionResource, store);
-	});
 
 	function createSut(provider: IAgentHostSessionsProvider, activeClientService?: IAgentHostActiveClientService, automationDraft = false): { service: AgentHostCustomizationService; sessionResource: URI } {
 		const sessionResource = URI.parse('agent-host-copilot:///session-1');

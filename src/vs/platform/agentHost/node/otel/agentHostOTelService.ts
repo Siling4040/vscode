@@ -5,7 +5,6 @@
 
 import { mkdir } from 'fs/promises';
 import { hostname, userInfo } from 'os';
-import { RunOnceScheduler } from '../../../../base/common/async.js';
 import { untildify } from '../../../../base/common/labels.js';
 import { dirname, isAbsolute, join, parse, resolve } from '../../../../base/common/path.js';
 import { Disposable, toDisposable } from '../../../../base/common/lifecycle.js';
@@ -237,19 +236,6 @@ interface IOtlpTracePayload {
 	resourceSpans?: IOtlpResourceSpans[];
 }
 
-export interface INormalizedAgentHostOtlpBody {
-	readonly body: Buffer;
-	readonly filteredSpanCount: number;
-}
-
-const CodexAuthPollingServiceName = 'codex-app-server';
-const CodexAuthPollingSpanName = 'auth';
-const CodexAuthPollingModuleName = 'codex_login::auth::manager';
-
-function attributeValue(attributes: readonly IOtlpAttribute[] | undefined, key: string): string | undefined {
-	return attributes?.find(attribute => attribute.key === key)?.value?.stringValue;
-}
-
 function upsertResourceAttribute(attributes: IOtlpAttribute[], key: string, value: string): void {
 	const existing = attributes.find(attribute => attribute.key === key);
 	if (existing) {
@@ -266,13 +252,11 @@ function stripIdentityAttributes(target: { attributes?: IOtlpAttribute[] }): voi
 }
 
 /** Apply the host's identity gate before persistence/fan-out and normalize provider resources. */
-export function normalizeAgentHostOtlpBody(body: Buffer, captureIdentity = false): INormalizedAgentHostOtlpBody {
+export function normalizeAgentHostOtlpBody(body: Buffer, captureIdentity = false): Buffer {
 	const payload = JSON.parse(body.toString('utf8')) as IOtlpTracePayload;
-	let filteredSpanCount = 0;
 	for (const resourceSpan of payload.resourceSpans ?? []) {
 		const resource = resourceSpan.resource ??= {};
 		const resourceAttributes = resource.attributes ??= [];
-		const isCodex = attributeValue(resourceAttributes, 'service.name') === CodexAuthPollingServiceName;
 		upsertResourceAttribute(resourceAttributes, 'service.namespace', AgentHostOTelServiceNamespace);
 		if (!captureIdentity) {
 			stripIdentityAttributes(resource);
@@ -281,25 +265,17 @@ export function normalizeAgentHostOtlpBody(body: Buffer, captureIdentity = false
 			if (!captureIdentity && scopeSpans.scope) {
 				stripIdentityAttributes(scopeSpans.scope);
 			}
-			const spans = scopeSpans.spans ?? [];
-			scopeSpans.spans = spans.filter(span => {
-				const shouldFilter = isCodex
-					&& span.name === CodexAuthPollingSpanName
-					&& attributeValue(span.attributes, 'code.module.name') === CodexAuthPollingModuleName;
-				if (shouldFilter) {
-					filteredSpanCount++;
-				}
-				if (!captureIdentity) {
+			if (!captureIdentity) {
+				for (const span of scopeSpans.spans ?? []) {
 					stripIdentityAttributes(span);
 					for (const entry of [...span.events ?? [], ...span.links ?? []]) {
 						stripIdentityAttributes(entry);
 					}
 				}
-				return !shouldFilter;
-			});
+			}
 		}
 	}
-	return { body: Buffer.from(JSON.stringify(payload)), filteredSpanCount };
+	return Buffer.from(JSON.stringify(payload));
 }
 
 export class AgentHostOTelService extends Disposable implements IAgentHostOTelService {
@@ -318,9 +294,6 @@ export class AgentHostOTelService extends Disposable implements IAgentHostOTelSe
 	private readonly _sessionContexts = new Map<string, IAgentHostTraceContext>();
 	private readonly _sessionComparisons = new Map<string, IAgentSessionComparisonMetadata>();
 	private _currentTraceContext: IAgentHostTraceContext | undefined;
-	private _pendingFilteredCodexAuthSpans = 0;
-	private _totalFilteredCodexAuthSpans = 0;
-	private readonly _filteredSpanLogScheduler: RunOnceScheduler;
 
 	constructor(
 		private readonly _options: {
@@ -333,7 +306,6 @@ export class AgentHostOTelService extends Disposable implements IAgentHostOTelSe
 		@INativeEnvironmentService environmentService: INativeEnvironmentService,
 	) {
 		super();
-		this._filteredSpanLogScheduler = this._register(new RunOnceScheduler(() => this._logFilteredCodexAuthSpans(), 60_000));
 		const env = this._options?.env ?? process.env;
 		this._config = readAgentHostOTelEnv(env, getCopilotHomePath(environmentService.userHome.fsPath, env));
 		if (this._config.filePathError) {
@@ -592,7 +564,6 @@ export class AgentHostOTelService extends Disposable implements IAgentHostOTelSe
 	}
 
 	async flush(): Promise<void> {
-		this._filteredSpanLogScheduler.flush();
 		await this._metadataExportQueue;
 		await this._startPromise;
 		if (this._forwarder) {
@@ -653,11 +624,7 @@ export class AgentHostOTelService extends Disposable implements IAgentHostOTelSe
 		// 3. Loopback OTLP/HTTP receiver.
 		const receiver = await startLocalOtlpHttpReceiver(
 			{
-				transformBody: body => {
-					const normalized = normalizeAgentHostOtlpBody(body, this._config.captureIdentity);
-					this._recordFilteredCodexAuthSpans(normalized.filteredSpanCount);
-					return normalized.body;
-				},
+				transformBody: body => normalizeAgentHostOtlpBody(body, this._config.captureIdentity),
 				onSpans: result => {
 					for (const span of result.spans) {
 						try {
@@ -721,25 +688,6 @@ export class AgentHostOTelService extends Disposable implements IAgentHostOTelSe
 		if (this._canForwardSyntheticSpan()) {
 			this._forwarder?.forwardRaw?.(this._encodeOtlpSpans(spans), 'application/json');
 		}
-	}
-
-	private _recordFilteredCodexAuthSpans(count: number): void {
-		if (count <= 0) {
-			return;
-		}
-		this._pendingFilteredCodexAuthSpans = Math.min(Number.MAX_SAFE_INTEGER, this._pendingFilteredCodexAuthSpans + count);
-		this._totalFilteredCodexAuthSpans = Math.min(Number.MAX_SAFE_INTEGER, this._totalFilteredCodexAuthSpans + count);
-		if (!this._filteredSpanLogScheduler.isScheduled()) {
-			this._filteredSpanLogScheduler.schedule();
-		}
-	}
-
-	private _logFilteredCodexAuthSpans(): void {
-		if (this._pendingFilteredCodexAuthSpans === 0) {
-			return;
-		}
-		this._logService.info(`[agentHost.otel] filtered ${this._pendingFilteredCodexAuthSpans} Codex 0.142 auth polling span(s); total=${this._totalFilteredCodexAuthSpans}`);
-		this._pendingFilteredCodexAuthSpans = 0;
 	}
 
 	private _canForwardSyntheticSpan(): boolean {

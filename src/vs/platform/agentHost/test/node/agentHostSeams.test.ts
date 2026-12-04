@@ -640,21 +640,19 @@ suite('AgentHost seam split guards', () => {
 		assert.deepStrictEqual({
 			noConfigurationResource,
 			// The scan reads the built production sources, so an empty or misdirected scan fails here instead of passing vacuously.
-			scannedProviders: ['common/agent.js', 'node/agentService.js', 'node/agentChatContext.js', 'node/claude/claudeAgent.js', 'node/codex/codexAgent.js'].filter(path => scanned.has(path)).length,
+			scannedProviders: ['common/agent.js', 'node/agentService.js', 'node/agentChatContext.js'].filter(path => scanned.has(path)).length,
 			productionUses: sources.filter(source => source.text.includes('configurationResource')).map(source => source.path),
-		}, { noConfigurationResource: true, scannedProviders: 5, productionUses: [] });
+		}, { noConfigurationResource: true, scannedProviders: 3, productionUses: [] });
 	});
 
 	test('production builds a fixed owner only for the legacy session-only form and runtimes no host context records', () => {
 		assert.deepStrictEqual(productionSources().filter(source => source.text.includes('fixedChatOwnerRef(')).map(source => source.path).sort(), [
 			// The definition and the legacy bare-session-URI context.
 			'common/agent.js',
-			// A runtime created before any chat binds to it.
-			'node/codex/codexAgent.js',
 		]);
 	});
 
-	test('no production field stores a chat\'s owner, directly or through a local, except a launch snapshot', () => {
+	test('no production field stores a chat\'s owner, directly or through a local', () => {
 		// An owner read (`owner.get()`, `_owner.get()`, `ownerRef.get()`, optionally stringified), across lines.
 		const ownerRead = String.raw`(?:[\w$]+\.)*_?owner(?:Ref)?\.get\(\)(?:\.toString\(\))?`;
 		const storedInField = (value: string) => new RegExp(String.raw`[\w$\]\)]\.(?<field>[A-Za-z_$][\w$]*)\s*=\s*` + value + String.raw`\s*[;,)\n]`, 'g');
@@ -673,13 +671,6 @@ suite('AgentHost seam split guards', () => {
 				}
 			}
 		}
-		// The owner a runtime was launched or materialized with (relaunch at the next turn when the chat's owner
-		// differs), and the owner Codex last published MCP state under (re-keyed on the next MCP event).
-		const launchSnapshots = new Set(['launchOwner', 'threadOwner', '_materializedOwner', 'mcpPublisherOwner']);
-		assert.deepStrictEqual({
-			// The launch snapshots are found, so a scan that stops matching fails here instead of passing vacuously.
-			snapshotsFound: stored.some(entry => entry.endsWith(' launchOwner')) && stored.some(entry => entry.endsWith(' _materializedOwner')),
-			otherFields: stored.filter(entry => !launchSnapshots.has(entry.split(' ')[1])),
-		}, { snapshotsFound: true, otherFields: [] });
+		assert.deepStrictEqual(stored, []);
 	});
 });

@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import assert from 'assert';
+import { TestNotificationService } from '../../../../../../platform/notification/test/common/testNotificationService.js';
 import { DeferredPromise } from '../../../../../../base/common/async.js';
 import { VSBuffer } from '../../../../../../base/common/buffer.js';
 import { CancellationTokenSource } from '../../../../../../base/common/cancellation.js';
@@ -30,7 +31,6 @@ import { createInMemoryFileService } from '../../../../../../platform/files/test
 import { ILogService, ILoggerService, NullLogService, NullLoggerService } from '../../../../../../platform/log/common/log.js';
 import { TestInstantiationService } from '../../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
 import { McpServerType } from '../../../../../../platform/mcp/common/mcpPlatformTypes.js';
-import { TestNotificationService } from '../../../../../../platform/notification/test/common/testNotificationService.js';
 import { IWorkspaceContextService, WorkspaceFolder } from '../../../../../../platform/workspace/common/workspace.js';
 import { Workspace } from '../../../../../../platform/workspace/test/common/testWorkspace.js';
 import { IOutputService } from '../../../../../services/output/common/output.js';
@@ -1042,7 +1042,7 @@ suite('CustomizationMigrationService', () => {
 		const promptsService = store.add(new TestPromptsService([
 			{ uri: URI.file('/workspace/.github/prompts/review.prompt.md'), storage: PromptsStorage.local, type: PromptsType.prompt, source: PromptFileSource.GitHubWorkspace },
 		]));
-		const harnessService = new TestCustomizationHarnessService(SessionType.AgentHostClaude, 'Claude');
+		const harnessService = new TestCustomizationHarnessService('agent-host-claude', 'Claude');
 		const activeClientService = new class extends mock<IAgentHostActiveClientService>() {
 			override acquireMcpServerSupportScope() { return undefined; }
 		}();
@@ -1052,7 +1052,7 @@ suite('CustomizationMigrationService', () => {
 		}();
 		const service = store.add(new CustomizationMigrationService(promptsService, harnessService, activeClientService, agentHostCustomizationService, {} as IFileService, new NullLogService(), store.add(createMigrationConfiguration()), configurationResolverService));
 
-		const hint = await service.computeMigrationHint(URI.from({ scheme: SessionType.AgentHostClaude, path: '/session' }));
+		const hint = await service.computeMigrationHint(URI.from({ scheme: 'agent-host-claude', path: '/session' }));
 
 		assert.deepStrictEqual(hint, {
 			migrationFlowId: 'test-migration-flow-id',
@@ -1068,7 +1068,7 @@ suite('CustomizationMigrationService', () => {
 			{ uri: URI.file('/user-data/prompts/three.prompt.md'), storage: PromptsStorage.user, type: PromptsType.prompt, source: PromptFileSource.UserData },
 			{ uri: URI.file('/user-data/prompts/four.agent.md'), storage: PromptsStorage.user, type: PromptsType.agent, source: PromptFileSource.UserData },
 		]));
-		const harnessService = new TestCustomizationHarnessService(SessionType.AgentHostClaude, 'Claude');
+		const harnessService = new TestCustomizationHarnessService('agent-host-claude', 'Claude');
 		const activeClientService = new class extends mock<IAgentHostActiveClientService>() {
 			override acquireMcpServerSupportScope() { return undefined; }
 		}();
@@ -1078,7 +1078,7 @@ suite('CustomizationMigrationService', () => {
 		}();
 		const service = store.add(new CustomizationMigrationService(promptsService, harnessService, activeClientService, agentHostCustomizationService, {} as IFileService, new NullLogService(), store.add(createMigrationConfiguration()), configurationResolverService));
 
-		const hint = await service.computeMigrationHint(URI.from({ scheme: SessionType.AgentHostClaude, path: '/session' }));
+		const hint = await service.computeMigrationHint(URI.from({ scheme: 'agent-host-claude', path: '/session' }));
 
 		assert.deepStrictEqual(hint, {
 			migrationFlowId: 'test-migration-flow-id',
@@ -1094,7 +1094,7 @@ suite('CustomizationMigrationService', () => {
 		const promptsService = store.add(new TestPromptsService([
 			{ uri: URI.file('/user-data/prompts/three.agent.md'), storage: PromptsStorage.user, type: PromptsType.agent, source: PromptFileSource.UserData },
 		]));
-		const harnessService = new TestCustomizationHarnessService(SessionType.AgentHostClaude, 'Claude');
+		const harnessService = new TestCustomizationHarnessService('agent-host-claude', 'Claude');
 		const activeClientService = new class extends mock<IAgentHostActiveClientService>() {
 			override acquireMcpServerSupportScope() { return undefined; }
 		}();
@@ -1104,7 +1104,7 @@ suite('CustomizationMigrationService', () => {
 		}();
 		const service = store.add(new CustomizationMigrationService(promptsService, harnessService, activeClientService, agentHostCustomizationService, {} as IFileService, new NullLogService(), store.add(createMigrationConfiguration()), configurationResolverService));
 
-		const hint = await service.computeMigrationHint(URI.from({ scheme: SessionType.AgentHostClaude, path: '/session' }));
+		const hint = await service.computeMigrationHint(URI.from({ scheme: 'agent-host-claude', path: '/session' }));
 
 		assert.deepStrictEqual(hint, {
 			migrationFlowId: 'test-migration-flow-id',
@@ -2092,7 +2092,6 @@ suite('CustomizationMigrationService', () => {
 				{ onDidDisposeSession: Event.None } as Partial<IChatService> as IChatService,
 				activeClientService,
 				{} as IMcpService,
-				store.add(createMigrationConfiguration()),
 				new TestNotificationService(),
 			));
 			const migrationService = store.add(new CustomizationMigrationService(

@@ -3230,48 +3230,48 @@ suite('SessionsManagementService', () => {
 		});
 
 		test('keeps session reads live and deduplicated across provider changes', () => {
-			const legacy = stubSession({
-				sessionId: 'legacy', providerId: 'test',
-				resource: URI.from({ scheme: COPILOT_CLI_EH_SCHEME, path: '/shared' }),
+			const existing = stubSession({
+				sessionId: 'existing', providerId: 'test',
+				resource: URI.from({ scheme: 'test', path: '/existing' }),
 			});
-			const migrated = stubSession({
-				sessionId: 'migrated', providerId: LOCAL_AGENT_HOST_PROVIDER_ID,
-				resource: URI.from({ scheme: COPILOT_CLI_LOCAL_AH_SCHEME, path: '/shared' }),
+			const incoming = stubSession({
+				sessionId: 'incoming', providerId: LOCAL_AGENT_HOST_PROVIDER_ID,
+				resource: URI.from({ scheme: 'test', path: '/incoming' }),
 			});
 			const added = stubSession({ sessionId: 'added', providerId: LOCAL_AGENT_HOST_PROVIDER_ID });
-			const sessions = [migrated];
+			const sessions = [incoming];
 			const onDidChangeSessions = disposables.add(new Emitter<ISessionChangeEvent>());
 			const provider = new class extends TestSessionsProvider {
 				override readonly id = LOCAL_AGENT_HOST_PROVIDER_ID;
 				override readonly onDidChangeSessions = onDidChangeSessions.event;
 				override getSessions(): ISession[] { return sessions; }
-			}(migrated);
+			}(incoming);
 			const providersService = createProvidersService();
-			disposables.add(providersService.registerProvider(new TestSessionsProvider(legacy)));
-			const { service } = createSessionsManagementService(legacy, disposables, providersService);
+			disposables.add(providersService.registerProvider(new TestSessionsProvider(existing)));
+			const { service } = createSessionsManagementService(existing, disposables, providersService);
 			const changes: ISessionChangeEvent[] = [];
-			const snapshots: ISession[][] = [];
+			const snapshots: string[][] = [];
 			disposables.add(service.onDidChangeSessions(e => {
 				changes.push(e);
-				snapshots.push(service.getSessions());
+				snapshots.push(service.getSessions().map(s => s.sessionId));
 			}));
 
 			const registration = disposables.add(providersService.registerProvider(provider));
-			const sameLegacySession = service.getSession(legacy.resource) === legacy;
-			const sameMigratedSession = service.getSession(migrated.resource) === migrated;
+			const sameExistingSession = service.getSession(existing.resource) === existing;
+			const sameIncomingSession = service.getSession(incoming.resource) === incoming;
 			sessions.push(added);
 			onDidChangeSessions.fire({ added: [], removed: [], changed: [] });
 			registration.dispose();
 
-			assert.deepStrictEqual({ changes, snapshots, sameLegacySession, sameMigratedSession }, {
+			assert.deepStrictEqual({ changes, snapshots, sameExistingSession, sameIncomingSession }, {
 				changes: [
-					{ added: [migrated], removed: [], changed: [] },
+					{ added: [incoming], removed: [], changed: [] },
 					{ added: [], removed: [], changed: [] },
 					{ added: [], removed: [], changed: [] },
 				],
-				snapshots: [[migrated], [migrated, added], [legacy]],
-				sameLegacySession: true,
-				sameMigratedSession: true,
+				snapshots: [['existing', 'incoming'], ['existing', 'incoming', 'added'], ['existing']],
+				sameExistingSession: true,
+				sameIncomingSession: true,
 			});
 		});
 
@@ -12671,15 +12671,6 @@ suite('SessionsManagementService', () => {
 			});
 		}
 
-		function migratedCliSession(): ISession {
-			return stubSession({
-				sessionId: `migrated-${RAW_ID}`,
-				providerId: LOCAL_AGENT_HOST_PROVIDER_ID,
-				sessionType: COPILOT_CLI_EH_SCHEME,
-				resource: URI.from({ scheme: COPILOT_CLI_LOCAL_AH_SCHEME, path: `/${RAW_ID}` }),
-			});
-		}
-
 		suite('resolveSessionResource', () => {
 
 			const legacyResource = URI.from({ scheme: COPILOT_CLI_EH_SCHEME, path: `/${RAW_ID}` });
@@ -12753,17 +12744,6 @@ suite('SessionsManagementService', () => {
 			return createSessionsManagementService(sessions[0], disposables, provider).service;
 		}
 
-		test('getSessions hides the legacy entry once its migrated agent-host entry exists', () => {
-			const legacy = legacyCliSession();
-			const migrated = migratedCliSession();
-			const service = serviceWithSessions([legacy, migrated]);
-
-			assert.deepStrictEqual(
-				service.getSessions().map(s => s.sessionId),
-				[migrated.sessionId],
-			);
-		});
-
 		test('getSessions keeps the legacy entry visible when no migrated entry exists', () => {
 			const legacy = legacyCliSession();
 			const service = serviceWithSessions([legacy]);
@@ -12771,22 +12751,6 @@ suite('SessionsManagementService', () => {
 			assert.deepStrictEqual(
 				service.getSessions().map(s => s.sessionId),
 				[legacy.sessionId],
-			);
-		});
-
-		test('getSession still resolves the hidden legacy entry so it can be migrated on open', () => {
-			const legacy = legacyCliSession();
-			const migrated = migratedCliSession();
-			const service = serviceWithSessions([legacy, migrated]);
-
-			// Hidden from the displayed list, yet still resolvable by resource so
-			// an explicit open can trigger migration.
-			assert.deepStrictEqual(
-				{
-					listed: service.getSessions().some(s => s.sessionId === legacy.sessionId),
-					resolved: service.getSession(legacy.resource)?.sessionId ?? null,
-				},
-				{ listed: false, resolved: legacy.sessionId },
 			);
 		});
 	});

@@ -116,7 +116,7 @@ suite('AgentHostChatInputState', () => {
 		});
 	});
 
-	test('keeps error severity for the initial check and a lock', () => {
+	test('keeps error severity for the initial check and a blocked state', () => {
 		const notices = new Notifications();
 		const input = observableValue<AgentChatInputState | undefined>('input', { kind: 'checking' });
 		const state = store.add(new AgentHostChatInputState(resource, input, async () => { assert.fail('No request expected'); }, notices));
@@ -128,7 +128,7 @@ suite('AgentHostChatInputState', () => {
 		input.set(locked, undefined);
 		assert.deepStrictEqual({ checking, locked: snapshot() }, {
 			checking: { message: 'Checking Conversation', severity: ChatInputNotificationSeverity.Error, actions: [], blocked: true },
-			locked: { message: 'This chat is open in another app', severity: ChatInputNotificationSeverity.Error, actions: ['Retry'], blocked: true },
+			locked: { message: 'Conversation Unavailable', severity: ChatInputNotificationSeverity.Error, actions: ['Retry'], blocked: true },
 		});
 	});
 

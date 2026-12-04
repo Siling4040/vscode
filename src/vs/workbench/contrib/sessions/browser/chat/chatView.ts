@@ -3,7 +3,6 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { isLocalAgentHostProviderDisabledByPolicy } from '../../../../../platform/agentHost/common/agentService.js';
 import './media/chatView.css';
 import { $, isHTMLElement, size } from '../../../../../base/browser/dom.js';
 import { renderAsPlaintext } from '../../../../../base/browser/markdownRenderer.js';
@@ -1022,13 +1021,6 @@ export class ChatView extends AbstractChatView {
 	private _reloadChatForReplacedProvider(addedSessionTypes: readonly string[]): void {
 		const resource = this._chatWithUnregisteredProvider;
 		if (!resource || !isEqual(resource, this._currentChatResource) || !addedSessionTypes.includes(getChatSessionType(resource))) {
-			return;
-		}
-		if (resource.scheme.startsWith('agent-host-') && isLocalAgentHostProviderDisabledByPolicy(resource.scheme.slice('agent-host-'.length), this.configurationService)) {
-			if (this._providerReloadCts) {
-				this._modelRef.value ??= this.chatService.acquireExistingSession(resource, 'ChatView#policyReapplied');
-				this._providerReloadCts.cancel();
-			}
 			return;
 		}
 		if (!this._modelRef.value) {

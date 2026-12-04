@@ -3082,40 +3082,6 @@ suite('AgentHostChatContribution', () => {
 
 	// ---- Download progress notification (editor window) -----------------
 
-	suite('download progress', () => {
-
-		function createWithProgressRecorder(isSessionsWindow: boolean) {
-			// AI features must be enabled (AIDisabled === false) or the download
-			// progress handler suppresses the notification; the default config
-			// stub returns `true` for every key, so override just this one.
-			const services = createTestServices(disposables, undefined, undefined, undefined, undefined, isSessionsWindow, undefined, { [ChatAIDisabledSettingId]: false });
-			const openedTitles: IProgressNotificationOptions['title'][] = [];
-			services.instantiationService.stub(IProgressService, {
-				withProgress: <R,>(options: IProgressNotificationOptions, task: (progress: IProgress<IProgressStep>) => Promise<R>) => {
-					openedTitles.push(options.title);
-					return task({ report: () => { } });
-				},
-			});
-			disposables.add(services.instantiationService.createInstance(AgentHostContribution));
-			return { agentHostService: services.agentHostService, openedTitles };
-		}
-
-		test('editor window renders SDK download progress from root/progress notifications', () => {
-			const { agentHostService, openedTitles } = createWithProgressRecorder(false);
-
-			agentHostService.fireNotification({ type: 'root/progress', channel: 'ahp-root://root', progressToken: 'claude', progress: 0, total: 1000, message: 'Downloading Claude Agent' });
-
-			assert.deepStrictEqual(openedTitles, ['Downloading Claude Agent']);
-		});
-
-		test('sessions window does not render download progress via the chat contribution', () => {
-			const { agentHostService, openedTitles } = createWithProgressRecorder(true);
-
-			agentHostService.fireNotification({ type: 'root/progress', channel: 'ahp-root://root', progressToken: 'claude', progress: 0, total: 1000, message: 'Downloading Claude Agent' });
-
-			assert.strictEqual(openedTitles.length, 0);
-		});
-	});
 
 	// ---- Request attachments --------------------------------------------
 
@@ -13062,29 +13028,6 @@ suite('AgentHostChatContribution', () => {
 			assert.ok(!collected.flat().some(p => p.kind === 'markdownContent' && (p as IChatMarkdownContent).content.value.includes('Something went wrong')), 'Error should not be duplicated as a markdown progress part');
 		}));
 
-		test('Codex writer lock explains the handoff without offering a turn retry', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
-			const { sessionHandler, agentHostService, chatAgentService } = createContribution(disposables);
-			const { turnPromise, collected, turnId, fire } = await startTurn(sessionHandler, agentHostService, chatAgentService, disposables);
-
-			fire({
-				type: ActionType.ChatError,
-				turnId,
-				duration: 0,
-				part: { kind: ResponsePartKind.Error, error: { errorType: 'CodexThreadInUse', message: 'thread locked-thread already has an active writer' } },
-			});
-			const result = await turnPromise;
-
-			assert.deepStrictEqual({
-				errorDetails: result.errorDetails,
-				markdown: collected.flat().filter(part => part.kind === 'markdownContent'),
-			}, {
-				errorDetails: {
-					message: 'This conversation is in use by another Codex app. Let any running task finish, then quit the app holding it open, such as ChatGPT, or exit the Codex CLI session. Then send your message again in VS Code. Your message has not been sent.',
-					isExpectedError: true,
-				},
-				markdown: [],
-			});
-		}));
 
 		for (const method of ['resolveSessionConfig', 'createSession'] as const) {
 			for (const timedOut of [false, true]) {
@@ -18265,76 +18208,8 @@ suite('AgentHostChatContribution', () => {
 			assert.strictEqual(turnAction.message.attachments, undefined);
 		}));
 
-		test('active editor implicit context for an untitled editor is inlined for the Codex backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
-			const { sessionHandler, agentHostService, chatAgentService, chatWidgetService, modelService } = createContribution(disposables, { provider: 'codex' });
-			const sessionResource = URI.from({ scheme: 'agent-host-copilot', path: '/copilot-implicit-untitled' });
-			const untitledUri = URI.from({ scheme: 'untitled', path: '/Untitled-1' });
-			modelService.setModelContent(untitledUri, 'console.log("draft")');
-			chatWidgetService.setWidgetForSession(sessionResource, [
-				{ kind: 'implicit', id: 'vscode.implicit.file', name: 'Untitled-1', isSelection: false, uri: untitledUri, value: untitledUri },
-			]);
 
-			const { turnPromise, session, turnId, fire } = await startTurn(sessionHandler, agentHostService, chatAgentService, disposables, {
-				message: 'what\'s in this file?',
-				sessionResource,
-			});
-			fire({ type: 'chat/turnComplete', endedAt: '2025-01-01T00:00:00.000Z', session, turnId } as ChatAction);
-			await turnPromise;
 
-			assert.strictEqual(agentHostService.turnActions.length, 1);
-			const turnAction = agentHostService.turnActions[0].action as ITurnStartedAction;
-			assert.deepStrictEqual(turnAction.message.attachments, [
-				{ type: MessageAttachmentKind.EmbeddedResource, label: 'Untitled-1', displayKind: 'document', data: encodeBase64(VSBuffer.fromString('console.log("draft")')), contentType: 'text/plain' },
-			]);
-		}));
-
-		test('active editor implicit context for a dirty saved file is inlined for the Codex backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
-			const { sessionHandler, agentHostService, chatAgentService, chatWidgetService, modelService, workingCopyService } = createContribution(disposables, { provider: 'codex' });
-			const sessionResource = URI.from({ scheme: 'agent-host-copilot', path: '/copilot-implicit-dirty' });
-			const fileUri = URI.file('/workspace/foo.ts');
-			modelService.setModelContent(fileUri, 'edited but not saved');
-			workingCopyService.setDirty(fileUri, true);
-			chatWidgetService.setWidgetForSession(sessionResource, [
-				{ kind: 'implicit', id: 'vscode.implicit.file', name: 'foo.ts', isSelection: false, uri: fileUri, value: fileUri },
-			]);
-
-			const { turnPromise, session, turnId, fire } = await startTurn(sessionHandler, agentHostService, chatAgentService, disposables, {
-				message: 'what\'s in this file?',
-				sessionResource,
-			});
-			fire({ type: 'chat/turnComplete', endedAt: '2025-01-01T00:00:00.000Z', session, turnId } as ChatAction);
-			await turnPromise;
-
-			assert.strictEqual(agentHostService.turnActions.length, 1);
-			const turnAction = agentHostService.turnActions[0].action as ITurnStartedAction;
-			assert.deepStrictEqual(turnAction.message.attachments, [
-				{ type: MessageAttachmentKind.EmbeddedResource, label: 'foo.ts', displayKind: 'document', data: encodeBase64(VSBuffer.fromString('edited but not saved')), contentType: 'text/plain' },
-			]);
-		}));
-
-		test('active editor implicit selection in an unsaved editor preserves the selection range when inlined for the Codex backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
-			const { sessionHandler, agentHostService, chatAgentService, chatWidgetService, modelService, workingCopyService } = createContribution(disposables, { provider: 'codex' });
-			const sessionResource = URI.from({ scheme: 'agent-host-copilot', path: '/copilot-implicit-dirty-selection' });
-			const fileUri = URI.file('/workspace/foo.ts');
-			modelService.setModelContent(fileUri, 'first line\nsecond line\nthird line\nfourth line content');
-			workingCopyService.setDirty(fileUri, true);
-			chatWidgetService.setWidgetForSession(sessionResource, [
-				{ kind: 'implicit', id: 'vscode.implicit.selection', name: 'foo.ts', isSelection: true, uri: fileUri, value: { uri: fileUri, range: new Range(2, 1, 4, 10) } },
-			]);
-
-			const { turnPromise, session, turnId, fire } = await startTurn(sessionHandler, agentHostService, chatAgentService, disposables, {
-				message: 'what\'s in this selection?',
-				sessionResource,
-			});
-			fire({ type: 'chat/turnComplete', endedAt: '2025-01-01T00:00:00.000Z', session, turnId } as ChatAction);
-			await turnPromise;
-
-			assert.strictEqual(agentHostService.turnActions.length, 1);
-			const turnAction = agentHostService.turnActions[0].action as ITurnStartedAction;
-			assert.deepStrictEqual(turnAction.message.attachments, [
-				{ type: MessageAttachmentKind.EmbeddedResource, label: 'foo.ts', displayKind: 'selection', data: encodeBase64(VSBuffer.fromString('second line\nthird line\nfourth li')), contentType: 'text/plain', selection: { range: { start: { line: 1, character: 0 }, end: { line: 3, character: 9 } } } },
-			]);
-		}));
 
 		test('active editor implicit context for a clean saved file is forwarded as a path for the Codex backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
 			const { sessionHandler, agentHostService, chatAgentService, chatWidgetService, modelService } = createContribution(disposables, { provider: 'codex' });
@@ -18359,50 +18234,7 @@ suite('AgentHostChatContribution', () => {
 			]);
 		}));
 
-		test('active editor implicit context over the size cap is dropped for an untitled editor on the Codex backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
-			const { sessionHandler, agentHostService, chatAgentService, chatWidgetService, modelService } = createContribution(disposables, { provider: 'codex' });
-			const sessionResource = URI.from({ scheme: 'agent-host-copilot', path: '/copilot-implicit-untitled-toolarge' });
-			const untitledUri = URI.from({ scheme: 'untitled', path: '/Untitled-1' });
-			modelService.setModelContent(untitledUri, 'x'.repeat(1024 * 1024 + 1));
-			chatWidgetService.setWidgetForSession(sessionResource, [
-				{ kind: 'implicit', id: 'vscode.implicit.file', name: 'Untitled-1', isSelection: false, uri: untitledUri, value: untitledUri },
-			]);
 
-			const { turnPromise, session, turnId, fire } = await startTurn(sessionHandler, agentHostService, chatAgentService, disposables, {
-				message: 'what\'s in this file?',
-				sessionResource,
-			});
-			fire({ type: 'chat/turnComplete', endedAt: '2025-01-01T00:00:00.000Z', session, turnId } as ChatAction);
-			await turnPromise;
-
-			assert.strictEqual(agentHostService.turnActions.length, 1);
-			const turnAction = agentHostService.turnActions[0].action as ITurnStartedAction;
-			assert.strictEqual(turnAction.message.attachments, undefined);
-		}));
-
-		test('active editor implicit context over the size cap falls back to a path for a dirty saved file on the Codex backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
-			const { sessionHandler, agentHostService, chatAgentService, chatWidgetService, modelService, workingCopyService } = createContribution(disposables, { provider: 'codex' });
-			const sessionResource = URI.from({ scheme: 'agent-host-copilot', path: '/copilot-implicit-dirty-toolarge' });
-			const fileUri = URI.file('/workspace/foo.ts');
-			modelService.setModelContent(fileUri, 'x'.repeat(1024 * 1024 + 1));
-			workingCopyService.setDirty(fileUri, true);
-			chatWidgetService.setWidgetForSession(sessionResource, [
-				{ kind: 'implicit', id: 'vscode.implicit.file', name: 'foo.ts', isSelection: false, uri: fileUri, value: fileUri },
-			]);
-
-			const { turnPromise, session, turnId, fire } = await startTurn(sessionHandler, agentHostService, chatAgentService, disposables, {
-				message: 'what\'s in this file?',
-				sessionResource,
-			});
-			fire({ type: 'chat/turnComplete', endedAt: '2025-01-01T00:00:00.000Z', session, turnId } as ChatAction);
-			await turnPromise;
-
-			assert.strictEqual(agentHostService.turnActions.length, 1);
-			const turnAction = agentHostService.turnActions[0].action as ITurnStartedAction;
-			assert.deepStrictEqual(turnAction.message.attachments, [
-				{ type: MessageAttachmentKind.Resource, uri: fileUri.toString(), label: 'foo.ts', displayKind: 'document' },
-			]);
-		}));
 
 		test('non-file URI variables (e.g. untitled documents) are forwarded as attachments', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
 			const { sessionHandler, agentHostService, chatAgentService } = createContribution(disposables, { provider: 'claude' });
@@ -18426,52 +18258,7 @@ suite('AgentHostChatContribution', () => {
 			]);
 		}));
 
-		test('explicitly attached untitled editor is inlined for the Codex backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
-			const { sessionHandler, agentHostService, chatAgentService, modelService } = createContribution(disposables, { provider: 'codex' });
-			const untitledUri = URI.from({ scheme: 'untitled', path: '/Untitled-1' });
-			modelService.setModelContent(untitledUri, 'console.log("draft")');
 
-			const { turnPromise, session, turnId, fire } = await startTurn(sessionHandler, agentHostService, chatAgentService, disposables, {
-				message: 'check this',
-				variables: {
-					variables: [
-						upcastPartial({ kind: 'file', id: 'v-file', name: 'Untitled-1', value: untitledUri }),
-					],
-				},
-			});
-			fire({ type: 'chat/turnComplete', endedAt: '2025-01-01T00:00:00.000Z', session, turnId } as ChatAction);
-			await turnPromise;
-
-			assert.strictEqual(agentHostService.turnActions.length, 1);
-			const turnAction = agentHostService.turnActions[0].action as ITurnStartedAction;
-			assert.deepStrictEqual(turnAction.message.attachments, [
-				{ type: MessageAttachmentKind.EmbeddedResource, label: 'Untitled-1', displayKind: 'document', data: encodeBase64(VSBuffer.fromString('console.log("draft")')), contentType: 'text/plain' },
-			]);
-		}));
-
-		test('explicitly attached dirty saved file is inlined for the Codex backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
-			const { sessionHandler, agentHostService, chatAgentService, modelService, workingCopyService } = createContribution(disposables, { provider: 'codex' });
-			const fileUri = URI.file('/workspace/foo.ts');
-			modelService.setModelContent(fileUri, 'edited but not saved');
-			workingCopyService.setDirty(fileUri, true);
-
-			const { turnPromise, session, turnId, fire } = await startTurn(sessionHandler, agentHostService, chatAgentService, disposables, {
-				message: 'check this',
-				variables: {
-					variables: [
-						upcastPartial({ kind: 'file', id: 'v-file', name: 'foo.ts', value: fileUri }),
-					],
-				},
-			});
-			fire({ type: 'chat/turnComplete', endedAt: '2025-01-01T00:00:00.000Z', session, turnId } as ChatAction);
-			await turnPromise;
-
-			assert.strictEqual(agentHostService.turnActions.length, 1);
-			const turnAction = agentHostService.turnActions[0].action as ITurnStartedAction;
-			assert.deepStrictEqual(turnAction.message.attachments, [
-				{ type: MessageAttachmentKind.EmbeddedResource, label: 'foo.ts', displayKind: 'document', data: encodeBase64(VSBuffer.fromString('edited but not saved')), contentType: 'text/plain' },
-			]);
-		}));
 
 		test('explicitly attached clean saved file is forwarded as a path for the Codex backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
 			const { sessionHandler, agentHostService, chatAgentService, modelService } = createContribution(disposables, { provider: 'codex' });
@@ -18496,119 +18283,6 @@ suite('AgentHostChatContribution', () => {
 			]);
 		}));
 
-		test('explicitly attached unsaved file is not duplicated by the active editor for the Codex backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
-			const { sessionHandler, agentHostService, chatAgentService, chatWidgetService, modelService, workingCopyService } = createContribution(disposables, { provider: 'codex' });
-			const sessionResource = URI.from({ scheme: 'agent-host-copilot', path: '/copilot-explicit-implicit-dedup' });
-			const fileUri = URI.file('/workspace/foo.ts');
-			modelService.setModelContent(fileUri, 'edited but not saved');
-			workingCopyService.setDirty(fileUri, true);
-			chatWidgetService.setWidgetForSession(sessionResource, [
-				{ kind: 'implicit', id: 'vscode.implicit.file', name: 'foo.ts', isSelection: false, uri: fileUri, value: fileUri },
-			]);
-
-			const { turnPromise, session, turnId, fire } = await startTurn(sessionHandler, agentHostService, chatAgentService, disposables, {
-				message: 'what\'s in this file?',
-				sessionResource,
-				variables: {
-					variables: [
-						upcastPartial({ kind: 'file', id: 'v-file', name: 'foo.ts', value: fileUri }),
-					],
-				},
-			});
-			fire({ type: 'chat/turnComplete', endedAt: '2025-01-01T00:00:00.000Z', session, turnId } as ChatAction);
-			await turnPromise;
-
-			assert.strictEqual(agentHostService.turnActions.length, 1);
-			const turnAction = agentHostService.turnActions[0].action as ITurnStartedAction;
-			assert.deepStrictEqual(turnAction.message.attachments, [
-				{ type: MessageAttachmentKind.EmbeddedResource, label: 'foo.ts', displayKind: 'document', data: encodeBase64(VSBuffer.fromString('edited but not saved')), contentType: 'text/plain' },
-			]);
-		}));
-
-		for (const provider of ['codex']) {
-			test(`inlined unsaved attachment preserves _meta and selection for ${provider}`, () => runWithFakedTimers({ useFakeTimers: true }, async () => {
-				const { sessionHandler, agentHostService, chatAgentService, modelService, workingCopyService } = createContribution(disposables, { provider });
-				const fileUri = URI.file('/workspace/foo.ts');
-				modelService.setModelContent(fileUri, 'first line\nsecond line\nthird line\nfourth line content');
-				workingCopyService.setDirty(fileUri, true);
-
-				const { turnPromise, session, turnId, fire } = await startTurn(sessionHandler, agentHostService, chatAgentService, disposables, {
-					message: 'check this',
-					variables: {
-						variables: [
-							upcastPartial({ kind: 'file', id: 'v-file', name: 'foo.ts', value: { uri: fileUri, range: new Range(2, 1, 4, 10) }, _meta: { provider: 'fs', score: 0.42 } }),
-						],
-					},
-				});
-				fire({ type: 'chat/turnComplete', endedAt: '2025-01-01T00:00:00.000Z', session, turnId } as ChatAction);
-				await turnPromise;
-
-				const turnAction = agentHostService.turnActions[0].action as ITurnStartedAction;
-				assert.deepStrictEqual(turnAction.message.attachments, [
-					{ type: MessageAttachmentKind.EmbeddedResource, label: 'foo.ts', displayKind: 'selection', data: encodeBase64(VSBuffer.fromString('second line\nthird line\nfourth li')), contentType: 'text/plain', selection: { range: { start: { line: 1, character: 0 }, end: { line: 3, character: 9 } } }, _meta: { provider: 'fs', score: 0.42 } },
-				]);
-			}));
-
-			for (const uri of [URI.file('/workspace/foo.ts'), URI.from({ scheme: Schemas.untitled, path: '/Untitled-1' })]) {
-				test(`symbol completions embed selected live text from an unsaved ${uri.scheme} buffer for ${provider}`, async () => {
-					const { sessionHandler, agentHostService, chatAgentService, modelService, workingCopyService } = createContribution(disposables, { provider });
-					modelService.setModelContent(uri, 'before\nfunction run() {}\nafter');
-					workingCopyService.setDirty(uri, true);
-					const location = { uri, range: new Range(2, 1, 2, 18) };
-					const { turnPromise, session, turnId, fire } = await startTurn(sessionHandler, agentHostService, chatAgentService, disposables, {
-						message: 'explain #sym:run',
-						variables: {
-							variables: [{
-								kind: 'generic',
-								id: `vscode.symbol/${JSON.stringify(location)}`,
-								name: 'sym:run',
-								fullName: 'run',
-								value: location,
-								range: { start: 8, endExclusive: 16 },
-								_meta: { source: 'symbol' },
-							}],
-						},
-					});
-					fire({ type: 'chat/turnComplete', endedAt: '2025-01-01T00:00:00.000Z', session, turnId } as ChatAction);
-					await turnPromise;
-
-					const turnAction = agentHostService.turnActions[0].action as ITurnStartedAction;
-					assert.deepStrictEqual(turnAction.message.attachments, [{
-						type: MessageAttachmentKind.EmbeddedResource,
-						label: 'run',
-						displayKind: 'selection',
-						data: encodeBase64(VSBuffer.fromString('function run() {}')),
-						contentType: 'text/plain',
-						selection: { range: { start: { line: 1, character: 0 }, end: { line: 1, character: 17 } } },
-						range: { start: { line: 0, character: 8 }, end: { line: 0, character: 16 } },
-						_meta: { source: 'symbol' },
-					}]);
-				});
-			}
-		}
-
-		test('dirty non-file resource that cannot be inlined is dropped for the Codex backend', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
-			const { sessionHandler, agentHostService, chatAgentService, workingCopyService } = createContribution(disposables, { provider: 'codex' });
-			// A dirty resource with no loaded text model (e.g. a notebook cell or remote URI) can't be inlined; for the
-			// CLI a non-file path is unreadable, so it must be dropped rather than forwarded as a broken path.
-			const remoteUri = URI.from({ scheme: 'vscode-remote', authority: 'ssh-remote+host', path: '/remote/foo.ts' });
-			workingCopyService.setDirty(remoteUri, true);
-
-			const { turnPromise, session, turnId, fire } = await startTurn(sessionHandler, agentHostService, chatAgentService, disposables, {
-				message: 'check this',
-				variables: {
-					variables: [
-						upcastPartial({ kind: 'file', id: 'v-file', name: 'foo.ts', value: remoteUri }),
-					],
-				},
-			});
-			fire({ type: 'chat/turnComplete', endedAt: '2025-01-01T00:00:00.000Z', session, turnId } as ChatAction);
-			await turnPromise;
-
-			assert.strictEqual(agentHostService.turnActions.length, 1);
-			const turnAction = agentHostService.turnActions[0].action as ITurnStartedAction;
-			assert.strictEqual(turnAction.message.attachments, undefined);
-		}));
 
 		test('tool variables are skipped', () => runWithFakedTimers({ useFakeTimers: true }, async () => {
 			const { sessionHandler, agentHostService, chatAgentService } = createContribution(disposables);
@@ -19037,60 +18711,9 @@ suite('AgentHostChatContribution', () => {
 			});
 		});
 
-		test('policy-disabled providers retain history-only registrations without root agents', async () => {
-			const { instantiationService, agentHostService, chatSessionContributions, chatSessionItemControllers } = createTestServices(disposables);
-			for (const provider of ['claude', 'codex']) {
-				agentHostService.addSession({ session: AgentSession.uri(provider, 'saved'), provider, startTime: 0, modifiedTime: 0 });
-			}
-			instantiationService.stub(IAgentHostService, 'readSavedChat', async (session: URI) => ({ session, chat: URI.parse(buildDefaultChatUri(session)), provider: session.scheme, identity: 'saved-read', availability: { kind: 'available' }, title: 'Saved', turns: [], workspace: { kind: 'none' } }));
-			instantiationService.stub(IConfigurationService, new class extends TestConfigurationService {
-				override inspect<T>(key: string) {
-					const value = super.inspect<T>(key);
-					return { ...value, policyValue: key === 'chat.agentHost.claudeAgent.enabled' || key === 'chat.agentHost.codexAgent.enabled' ? value.value : undefined };
-				}
-			}({ 'chat.agentHost.claudeAgent.enabled': false, 'chat.agentHost.codexAgent.enabled': false, 'chat.editor.codex.preferAgentHost': true }));
-			const contentProviders = new Map<string, IChatSessionContentProvider>();
-			instantiationService.stub(IChatSessionsService, 'registerChatSessionContentProvider', (type: string, provider: IChatSessionContentProvider) => {
-				contentProviders.set(type, provider);
-				return toDisposable(() => contentProviders.delete(type));
-			});
-			disposables.add(instantiationService.createInstance(AgentHostContribution));
-			disposables.add(instantiationService.createInstance(AgentHostSessionListContribution));
-			agentHostService.setRootState({ agents: [], activeSessions: 0 });
-			assert.deepStrictEqual({
-				contributions: chatSessionContributions.map(c => c.type),
-				items: chatSessionItemControllers.map(c => ({ type: c.type, canCreate: !!c.controller.newChatSessionItem })),
-				content: [...contentProviders.keys()],
-			}, {
-				contributions: [],
-				items: [{ type: 'agent-host-claude', canCreate: false }, { type: 'agent-host-codex', canCreate: false }],
-				content: ['agent-host-claude', 'agent-host-codex'],
-			});
-			for (const [type, provider] of contentProviders) {
-				const session = disposables.add(await provider.provideChatSessionContent(URI.from({ scheme: type, path: '/saved' }), CancellationToken.None));
-				assert.deepStrictEqual({ history: session.history, readOnly: session.isReadOnly?.get(), requestHandler: session.requestHandler }, {
-					history: [], readOnly: true, requestHandler: undefined,
-				});
-			}
-		});
 
-		for (const policy of [false, true]) {
-			test(`history registration preserves manual disablement and editor Codex routing (policy=${policy})`, () => {
-				const { instantiationService, chatSessionItemControllers } = createTestServices(disposables);
-				instantiationService.stub(IConfigurationService, new class extends TestConfigurationService {
-					override inspect<T>(key: string) {
-						const value = super.inspect<T>(key);
-						return { ...value, policyValue: policy ? value.value : undefined };
-					}
-				}({ 'chat.agentHost.claudeAgent.enabled': false, 'chat.agentHost.codexAgent.enabled': false, 'chat.editor.codex.preferAgentHost': false }));
-				disposables.add(instantiationService.createInstance(AgentHostSessionListContribution));
-				assert.deepStrictEqual(chatSessionItemControllers.map(controller => controller.type), policy ? ['agent-host-claude'] : []);
-			});
-		}
 
 		suite('unavailable root snapshots', () => {
-			const claudeSetting = 'chat.agentHost.claudeAgent.enabled';
-			const codexSetting = 'chat.agentHost.codexAgent.enabled';
 			const rootState: RootState = {
 				agents: [
 					{ provider: 'copilot', displayName: 'Copilot', description: 'test', models: [] },
@@ -19099,21 +18722,11 @@ suite('AgentHostChatContribution', () => {
 				activeSessions: 0,
 			};
 
-			function createRegistrationServices(policy = false, configuration: Record<string, unknown> = {}) {
+			function createRegistrationServices() {
 				const services = createTestServices(disposables);
 				const { instantiationService, agentHostService } = services;
-				agentHostService.addSession({ session: AgentSession.uri('claude', 'saved'), provider: 'claude', startTime: 0, modifiedTime: 0 });
-				instantiationService.stub(IAgentHostService, 'readSavedChat', async (session: URI) => ({ session, chat: URI.parse(buildDefaultChatUri(session)), provider: 'claude', identity: 'saved-read', availability: { kind: 'available' }, title: 'Saved', turns: [], workspace: { kind: 'none' } }));
-				const configurationService = new class extends TestConfigurationService {
-					override inspect<T>(key: string) {
-						const value = super.inspect<T>(key);
-						return { ...value, policyValue: policy && key === claudeSetting ? value.value : undefined };
-					}
-				}({ [claudeSetting]: true, [codexSetting]: true, 'chat.editor.codex.preferAgentHost': true, ...configuration });
-				disposables.add(configurationService.onDidChangeConfigurationEmitter);
-				instantiationService.stub(IConfigurationService, configurationService);
 				const subscription = disposables.add(new RootStateSubscription('root-snapshot-test', () => { }));
-				const rootStateStub = sinon.stub(agentHostService, 'rootState').value(subscription);
+				sinon.stub(agentHostService, 'rootState').value(subscription);
 				const contentProviders = new Map<string, IChatSessionContentProvider>();
 				instantiationService.stub(IChatSessionsService, 'registerChatSessionContentProvider', (type: string, provider: IChatSessionContentProvider) => {
 					assert.ok(!contentProviders.has(type), `Content provider for ${type} is already registered`);
@@ -19130,22 +18743,6 @@ suite('AgentHostChatContribution', () => {
 					subscription,
 					contentProviders,
 					modelProviders,
-					makeRootUnavailable: (kind: 'Error' | 'undefined') => {
-						if (kind === 'Error') {
-							subscription.setError(new Error('Root subscription failed'));
-						} else {
-							rootStateStub.value(disposables.add(new RootStateSubscription('pending-root-snapshot-test', () => { })));
-						}
-					},
-					changePreference: async (key: string, value: boolean) => {
-						await configurationService.setUserConfiguration(key, value);
-						configurationService.onDidChangeConfigurationEmitter.fire({
-							source: ConfigurationTarget.USER,
-							affectedKeys: new Set([key]),
-							change: { keys: [key], overrides: [] },
-							affectsConfiguration: setting => setting === key,
-						});
-					},
 				};
 			}
 
@@ -19157,95 +18754,6 @@ suite('AgentHostChatContribution', () => {
 				assert.deepStrictEqual(chatSessionContributions.map(contribution => [contribution.type, contribution.requiresCustomModels]), [['agent-host-copilot', true], ['agent-host-claude', true]]);
 			});
 
-			test('surfaces Codex in an editor window only while the Chat view shows the sessions of the Agents window, following that setting live', async () => {
-				const { instantiationService, subscription, changePreference, chatSessionContributions } = createRegistrationServices(false, { 'chat.editor.codex.preferAgentHost': false, [ChatConfiguration.ChatViewSessionsListEnabled]: false });
-				disposables.add(instantiationService.createInstance(AgentHostContribution));
-				subscription.handleSnapshot({ ...rootState, agents: [...rootState.agents, { provider: 'codex', displayName: 'Codex', description: 'test', models: [] }] }, 0);
-				await timeout(0);
-				const types = () => chatSessionContributions.map(contribution => contribution.type);
-				const off = types();
-				await changePreference(ChatConfiguration.ChatViewSessionsListEnabled, true);
-				await timeout(0);
-				const on = types();
-				await changePreference(ChatConfiguration.ChatViewSessionsListEnabled, false);
-				await timeout(0);
-
-				assert.deepStrictEqual({ off, on, offAgain: types() }, {
-					off: ['agent-host-copilot', 'agent-host-claude'],
-					on: ['agent-host-copilot', 'agent-host-claude', 'agent-host-codex'],
-					offAgain: ['agent-host-copilot', 'agent-host-claude'],
-				});
-			});
-
-			for (const kind of ['Error', 'undefined'] as const) {
-				test(`configuration changes preserve executable registrations with an ${kind} root snapshot`, async () => {
-					const { instantiationService, agentHostService, subscription, makeRootUnavailable, changePreference, chatSessionContributions, contentProviders, modelProviders } = createRegistrationServices();
-					disposables.add(instantiationService.createInstance(AgentHostContribution));
-					subscription.handleSnapshot(rootState, 0);
-					await timeout(0);
-					assert.deepStrictEqual(chatSessionContributions.map(contribution => contribution.type), ['agent-host-copilot', 'agent-host-claude']);
-					const authenticationPending = sinon.spy(agentHostService, 'setAuthenticationPending');
-					makeRootUnavailable(kind);
-					await changePreference(codexSetting, false);
-					await timeout(0);
-					assert.deepStrictEqual({
-						contributions: chatSessionContributions.map(contribution => contribution.type),
-						content: [...contentProviders.keys()],
-						models: [...modelProviders],
-						authenticationPending: authenticationPending.args,
-					}, {
-						contributions: ['agent-host-copilot', 'agent-host-claude'],
-						content: ['agent-host-copilot', 'agent-host-claude'],
-						models: ['agent-host-copilot', 'agent-host-claude'],
-						authenticationPending: [],
-					});
-				});
-
-				test(`configuration changes preserve sidebar controllers with an ${kind} root snapshot`, async () => {
-					const { instantiationService, subscription, makeRootUnavailable, changePreference, chatSessionItemControllers } = createRegistrationServices();
-					disposables.add(instantiationService.createInstance(AgentHostSessionListContribution));
-					subscription.handleSnapshot(rootState, 0);
-					assert.deepStrictEqual(chatSessionItemControllers.map(controller => controller.type), ['agent-host-copilot', 'agent-host-claude']);
-					makeRootUnavailable(kind);
-					await changePreference(codexSetting, false);
-					assert.deepStrictEqual(chatSessionItemControllers.map(({ type, controller }) => ({ type, canCreate: !!controller.newChatSessionItem })), [
-						{ type: 'agent-host-copilot', canCreate: true },
-						{ type: 'agent-host-claude', canCreate: true },
-					]);
-				});
-
-				for (const policy of [false, true]) {
-					test(`disablement still replaces executable registrations with an ${kind} root snapshot (policy=${policy})`, async () => {
-						const { instantiationService, subscription, makeRootUnavailable, changePreference, chatSessionContributions, chatSessionItemControllers, contentProviders, modelProviders } = createRegistrationServices(policy);
-						disposables.add(instantiationService.createInstance(AgentHostContribution));
-						disposables.add(instantiationService.createInstance(AgentHostSessionListContribution));
-						subscription.handleSnapshot(rootState, 0);
-						assert.deepStrictEqual({
-							contributions: chatSessionContributions.map(contribution => contribution.type),
-							items: chatSessionItemControllers.map(controller => controller.type),
-						}, { contributions: ['agent-host-copilot', 'agent-host-claude'], items: ['agent-host-copilot', 'agent-host-claude'] });
-						makeRootUnavailable(kind);
-						await changePreference(claudeSetting, false);
-						const history = await contentProviders.get('agent-host-claude')?.provideChatSessionContent(URI.parse('agent-host-claude:/saved'), CancellationToken.None);
-						if (history) {
-							disposables.add(history);
-						}
-						assert.deepStrictEqual({
-							contributions: chatSessionContributions.map(contribution => contribution.type),
-							items: chatSessionItemControllers.map(({ type, controller }) => ({ type, canCreate: !!controller.newChatSessionItem })),
-							content: [...contentProviders.keys()],
-							models: [...modelProviders],
-							history: history && { readOnly: history.isReadOnly?.get(), canSend: !!history.requestHandler },
-						}, {
-							contributions: ['agent-host-copilot'],
-							items: [{ type: 'agent-host-copilot', canCreate: true }, ...(policy ? [{ type: 'agent-host-claude', canCreate: false }] : [])],
-							content: ['agent-host-copilot', ...(policy ? ['agent-host-claude'] : [])],
-							models: ['agent-host-copilot'],
-							history: policy ? { readOnly: true, canSend: false } : undefined,
-						});
-					});
-				}
-			}
 
 			test('a valid empty root snapshot removes executable registrations', () => {
 				const { instantiationService, subscription, chatSessionContributions, chatSessionItemControllers, contentProviders, modelProviders } = createRegistrationServices();

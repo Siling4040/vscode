@@ -533,11 +533,9 @@ export class SessionTypePicker extends Disposable {
 	/** Availability shared by the desktop popup and the mobile picker sheet. */
 	protected _getPickerAvailability(sessionType: ISessionType): SessionTypeAvailability {
 		const modelTarget = sessionType.chatSessionType ?? sessionType.id;
-		const initialization = sessionType.initializationOnSelection;
 		return getSessionTypePickerAvailability(
 			modelTarget,
 			getSessionTypeAvailability(this.chatSessionsService, this.chatEntitlementService, this.languageModelsService, modelTarget),
-			initialization !== undefined,
 		);
 	}
 

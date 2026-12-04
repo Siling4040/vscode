@@ -278,7 +278,7 @@ suite('AgentSessionsRenderer', () => {
 			// Provider supplied icon override (e.g. worktree) does not replace the harness icon
 			render(createSession(AgentSessionProviders.Background, 'Copilot CLI', Codicon.worktree, AgentSessionStatus.Completed)),
 			// Harness icon stays visible when the details row only shows the in-progress description
-			render(createSession(AgentSessionProviders.AgentHostClaude, 'Claude', Codicon.claude, AgentSessionStatus.InProgress, 'Thinking')),
+			render(createSession('agent-host-claude', 'Claude', Codicon.claude, AgentSessionStatus.InProgress, 'Thinking')),
 			render(createSession(AgentSessionProviders.Codex, 'Codex', Codicon.openai, AgentSessionStatus.Completed)),
 			render(createSession(AgentSessionProviders.Cloud, 'Cloud', Codicon.cloud, AgentSessionStatus.Failed)),
 			// Unknown providers fall back to their contributed icon

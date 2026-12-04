@@ -22,7 +22,6 @@ import { IWorkspaceContextService } from '../../../../../../platform/workspace/c
 import { IAgentHostEnablementService } from '../../../../../../platform/agentHost/common/agentHostEnablementService.js';
 import { IManagedSettingsService } from '../../../../../../platform/policy/common/copilotManagedSettings.js';
 import { IChatEntitlementService } from '../../../../../services/chat/common/chatEntitlementService.js';
-import { IAgentSdkSetupService } from '../../../../../services/agentHost/browser/agentSdkSetupService.js';
 import { IChatSessionsService } from '../../../common/chatSessionsService.js';
 import { ILanguageModelsService } from '../../../common/languageModels.js';
 import { ACTION_ID_NEW_CHAT } from '../../actions/chatActions.js';
@@ -59,13 +58,12 @@ export class DelegationSessionPickerActionItem extends SessionTypePickerActionIt
 		@IStorageService storageService: IStorageService,
 		@IWorkspaceContextService workspaceContextService: IWorkspaceContextService,
 		@IAgentHostEnablementService agentHostEnablementService: IAgentHostEnablementService,
-		@IAgentSdkSetupService agentSdkSetupService: IAgentSdkSetupService,
 		@IChatHarnessSwitchFeedbackSurveyService harnessSwitchFeedbackSurveyService: IChatHarnessSwitchFeedbackSurveyService,
 		@IGitService private readonly gitService: IGitService,
 		@IManagedSettingsService managedSettingsService: IManagedSettingsService,
 		@ILocalChatAvailabilityService localChatAvailabilityService: ILocalChatAvailabilityService,
 	) {
-		super(action, chatSessionPosition, delegate, pickerOptions, inputUri, actionWidgetService, keybindingService, contextKeyService, chatSessionsService, commandService, openerService, telemetryService, chatEntitlementService, languageModelsService, configurationService, storageService, workspaceContextService, agentHostEnablementService, agentSdkSetupService, harnessSwitchFeedbackSurveyService, managedSettingsService, localChatAvailabilityService);
+		super(action, chatSessionPosition, delegate, pickerOptions, inputUri, actionWidgetService, keybindingService, contextKeyService, chatSessionsService, commandService, openerService, telemetryService, chatEntitlementService, languageModelsService, configurationService, storageService, workspaceContextService, agentHostEnablementService, harnessSwitchFeedbackSurveyService, managedSettingsService, localChatAvailabilityService);
 	}
 
 	protected override _run(sessionTypeItem: ISessionTypeItem): void {

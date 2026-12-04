@@ -20,7 +20,6 @@ import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../../../ba
 import { upcastPartial } from '../../../../../../../base/test/common/mock.js';
 import { runWithFakedTimers } from '../../../../../../../base/test/common/virtualScheduling/index.js';
 import { TestConfigurationService } from '../../../../../../../platform/configuration/test/common/testConfigurationService.js';
-import { AgentHostClaudeAgentEnabledSettingId } from '../../../../../../../platform/agentHost/common/agentService.js';
 import { COPILOT_TEMPORARY_ALLOW_LOCAL_HARNESS_KEY, NullManagedSettingsService } from '../../../../../../../platform/policy/common/copilotManagedSettings.js';
 import { NullLogService } from '../../../../../../../platform/log/common/log.js';
 import { AccountPolicyGateState } from '../../../../../../services/policies/common/accountPolicyService.js';
@@ -1378,51 +1377,6 @@ suite('ChatViewPane chat open diagnostics', () => {
 	});
 });
 
-suite('ChatViewPane restored chat with a harness disabled by policy', () => {
-	const store = ensureNoDisposablesAreLeakedInTestSuite();
-
-	async function restore(sessionResource: URI, hasRequests: boolean, claudeDisabled: boolean) {
-		const configurationService = new TestConfigurationService();
-		const inspect = configurationService.inspect.bind(configurationService);
-		configurationService.inspect = <T>(key: string) => {
-			const value = inspect<T>(key);
-			return claudeDisabled && key === AgentHostClaudeAgentEnabledSettingId ? { ...value, policyValue: false as T } : value;
-		};
-		let disposed = false;
-		const pane: { acquireTransferredOrPersistedSession(token: CancellationToken, debugOwner: string): Promise<{ modelRef?: IChatModelReference }> } = Object.assign(Object.create(ChatViewPane.prototype), {
-			viewState: { sessionResource },
-			managedSettingsService: new NullManagedSettingsService(),
-			configurationService,
-			workspaceContextService: new TestContextService(),
-			storageService: store.add(new TestStorageService()),
-			chatSessionsService: new MockChatSessionsService(),
-			agentHostEnablementService: { enabled: constObservable(true), managedSandboxEnforced: constObservable(false) },
-			localChatAvailabilityService: { hidden: constObservable(false) },
-			chatService: {
-				transferredSessionResource: undefined,
-				acquireOrLoadSession: async (resource: URI): Promise<IChatModelReference> => ({ object: upcastPartial<IChatModel>({ sessionResource: resource, hasRequests }), dispose: () => { disposed = true; } }),
-			},
-		});
-		const { modelRef } = await pane.acquireTransferredOrPersistedSession(CancellationToken.None, 'test');
-		return { restored: !!modelRef, disposed };
-	}
-
-	test('skips only an empty draft of the disabled harness', async () => {
-		const draft = URI.from({ scheme: SessionType.AgentHostClaude, path: '/untitled-abc' });
-		const saved = URI.from({ scheme: SessionType.AgentHostClaude, path: '/abc' });
-		assert.deepStrictEqual({
-			emptyDraft: await restore(draft, false, true),
-			draftWithRequests: await restore(draft, true, true),
-			savedChat: await restore(saved, false, true),
-			allowedDraft: await restore(draft, false, false),
-		}, {
-			emptyDraft: { restored: false, disposed: true },
-			draftWithRequests: { restored: true, disposed: false },
-			savedChat: { restored: true, disposed: false },
-			allowedDraft: { restored: true, disposed: false },
-		});
-	});
-});
 
 suite('ChatViewPane widget readiness', () => {
 

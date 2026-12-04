@@ -24,8 +24,6 @@ export enum AgentSessionProviders {
 	Codex = SessionType.Codex,
 	Growth = SessionType.Growth,
 	AgentHostCopilot = SessionType.AgentHostCopilot,
-	AgentHostClaude = SessionType.AgentHostClaude,
-	AgentHostCodex = SessionType.AgentHostCodex,
 }
 
 /**
@@ -50,8 +48,6 @@ export function getAgentSessionProvider(sessionResource: URI | string): AgentSes
 		case AgentSessionProviders.Cloud:
 		case AgentSessionProviders.Codex:
 		case AgentSessionProviders.AgentHostCopilot:
-		case AgentSessionProviders.AgentHostClaude:
-		case AgentSessionProviders.AgentHostCodex:
 			return type;
 		default:
 			return undefined;
@@ -66,10 +62,7 @@ export function getAgentSessionProviderName(provider: AgentSessionTarget): strin
 			return localize('chat.session.providerLabel.background', "Copilot CLI");
 		case AgentSessionProviders.Cloud:
 			return localize('chat.session.providerLabel.cloud', "Cloud");
-		case AgentSessionProviders.AgentHostClaude:
-			return 'Claude';
 		case AgentSessionProviders.Codex:
-		case AgentSessionProviders.AgentHostCodex:
 			return 'Codex';
 		case AgentSessionProviders.Growth:
 			return 'Growth';
@@ -89,10 +82,7 @@ export function getAgentSessionProviderIcon(provider: AgentSessionTarget): Theme
 		case AgentSessionProviders.Cloud:
 			return Codicon.cloud;
 		case AgentSessionProviders.Codex:
-		case AgentSessionProviders.AgentHostCodex:
 			return Codicon.openai;
-		case AgentSessionProviders.AgentHostClaude:
-			return Codicon.claude;
 		case AgentSessionProviders.Growth:
 			return Codicon.lightbulb;
 		case AgentSessionProviders.AgentHostCopilot:
@@ -109,9 +99,7 @@ export function isFirstPartyAgentSessionProvider(provider: AgentSessionTarget): 
 		case AgentSessionProviders.Cloud:
 		case AgentSessionProviders.AgentHostCopilot:
 			return true;
-		case AgentSessionProviders.AgentHostClaude:
 		case AgentSessionProviders.Codex:
-		case AgentSessionProviders.AgentHostCodex:
 		case AgentSessionProviders.Growth:
 			return false;
 		default:
@@ -181,12 +169,8 @@ export function getAgentSessionProviderDescription(provider: AgentSessionTarget)
 			return localize('chat.session.providerDescription.background', "Delegate tasks to a background agent running locally on your machine. The agent iterates via chat and works asynchronously in a Git worktree to implement changes isolated from your main workspace using the GitHub Copilot CLI.");
 		case AgentSessionProviders.Cloud:
 			return localize('chat.session.providerDescription.cloud', "Delegate tasks to the GitHub Copilot coding agent. The agent iterates via chat and works asynchronously in the cloud to implement changes and pull requests as needed.");
-		case AgentSessionProviders.AgentHostClaude:
-			return localize('chat.session.providerDescription.claude', "Delegate tasks to the Claude Agent SDK using the Claude models included in your GitHub Copilot subscription. The agent iterates via chat and works interactively to implement changes on your main workspace.");
 		case AgentSessionProviders.Codex:
 			return localize('chat.session.providerDescription.codex', "Open a new Codex session using the Codex extension from OpenAI. Codex sessions can be managed from the chat sessions view.");
-		case AgentSessionProviders.AgentHostCodex:
-			return localize('chat.session.providerDescription.agentHostCodex', "Work with OpenAI's Codex agent using your ChatGPT or GitHub Copilot subscription.");
 		case AgentSessionProviders.Growth:
 			return localize('chat.session.providerDescription.growth', "Learn about Copilot features.");
 		case AgentSessionProviders.AgentHostCopilot:

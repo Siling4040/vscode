@@ -21,7 +21,7 @@ import { buildDefaultChatUri, buildChatUri, buildSubagentSessionUri, ChatOriginK
 import { AgentConfigurationService, seedMultipleChatProvidersFromEnvironment, getEffectiveWorkingDirectories, getSessionSummaryWorkingDirectories } from '../../node/agentConfigurationService.js';
 import { AgentHostStateManager } from '../../node/agentHostStateManager.js';
 import { ChatProvidersConfigKey, chatProvidersRootConfigSchema } from '../../common/agentHostChatProviders.js';
-import { AgentHostMultipleChatProvidersEnabledEnvVar, buildAgentSdkEnv } from '../../common/agentService.js';
+import { AgentHostMultipleChatProvidersEnabledEnvVar, buildAgentHostProviderEnv } from '../../common/agentService.js';
 
 suite('AgentConfigurationService', () => {
 
@@ -671,7 +671,7 @@ suite('AgentConfigurationService', () => {
 	});
 
 	test('a local host is seeded with chats with their own agents from its starter\'s environment, only when the setting is on', () => {
-		const sdkEnv = (multipleChatProvidersEnabled: boolean | undefined, inherited: Record<string, string | undefined> = {}) => buildAgentSdkEnv({ multipleChatProvidersEnabled }, inherited)[AgentHostMultipleChatProvidersEnabledEnvVar];
+		const providerEnv = (multipleChatProvidersEnabled: boolean | undefined, inherited: Record<string, string | undefined> = {}) => buildAgentHostProviderEnv(multipleChatProvidersEnabled === true, inherited)[AgentHostMultipleChatProvidersEnabledEnvVar];
 		const seeded = (env: Record<string, string | undefined>) => {
 			const stateManager = disposables.add(new AgentHostStateManager(new NullLogService()));
 			const configuration = disposables.add(new AgentConfigurationService(stateManager, new NullLogService()));
@@ -679,7 +679,7 @@ suite('AgentConfigurationService', () => {
 			return configuration.getRootValue(chatProvidersRootConfigSchema, ChatProvidersConfigKey.Enabled);
 		};
 		assert.deepStrictEqual({
-			starter: [sdkEnv(true), sdkEnv(false), sdkEnv(undefined), sdkEnv(true, { [AgentHostMultipleChatProvidersEnabledEnvVar]: 'false' })],
+			starter: [providerEnv(true), providerEnv(false), providerEnv(undefined), providerEnv(true, { [AgentHostMultipleChatProvidersEnabledEnvVar]: 'false' })],
 			host: [seeded({ [AgentHostMultipleChatProvidersEnabledEnvVar]: 'true' }), seeded({}), seeded({ [AgentHostMultipleChatProvidersEnabledEnvVar]: 'false' })],
 		}, {
 			// Forwarded only when on; a developer's own value wins.

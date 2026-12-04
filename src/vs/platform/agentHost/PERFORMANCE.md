@@ -220,11 +220,11 @@ Copilot background discovery coalesces changes and paces SDK catalog listings by
 | `hostReady` | In `markStartupComplete` in [the agent service](node/agentService.ts), called by [the utility/child-process entry point](node/agentHostMain.ts) or [the standalone server entry point](node/agentHostServerMain.ts). |
 | `firstSessionList` | In `_recordSessionListCompleted` in [the agent service](node/agentService.ts), on the first successful computation. |
 | `startupSettled` | In `_openStartupSettled` in [the agent service](node/agentService.ts), before the barrier opens. |
-| `providerContext` | At existing catalog-access checks in [Copilot](node/copilot/copilotAgent.ts), [Claude](node/claude/claudeAgent.ts) and [Codex](node/codex/codexAgent.ts). |
+| `providerContext` | At existing catalog-access checks in the provider. |
 | `sessionListStart`, `sessionList` | Around `_computeSessions` in [the agent service](node/agentService.ts). |
 | `sessionMigrationStart`, `sessionMigration` | Around provider catalog import in [the agent service](node/agentService.ts). |
-| `sessionMigrationScanStart`, `sessionMigrationScan`, `sessionDiscoveryScanStart`, `sessionDiscoveryScan` | Around enumeration in [Copilot](node/copilot/copilotAgent.ts), [Claude](node/claude/claudeAgent.ts) and [Codex](node/codex/codexAgent.ts). |
-| `firstSessionDiscoveryResult` | After result processing and candidate emission in [Copilot](node/copilot/copilotAgent.ts), [Claude](node/claude/claudeAgent.ts) and [Codex](node/codex/codexAgent.ts), including normally completed empty results. |
+| `sessionMigrationScanStart`, `sessionMigrationScan`, `sessionDiscoveryScanStart`, `sessionDiscoveryScan` | Around enumeration in the provider. |
+| `firstSessionDiscoveryResult` | After result processing and candidate emission in the provider, including normally completed empty results. |
 | `sessionDiscoveryRegistrationStart`, `sessionDiscoveryRegistration`, `firstSessionDiscoveryRegistration` | In `_registerDiscoveredChatsWithStartupTelemetry`, wrapping registration after the existing queued migration in [the agent service](node/agentService.ts). |
 | `sessionMetadataScanStart`, `sessionMetadataScan` | In the SDK enumeration wrapper used by `prewarmSessionMetadata` in [Copilot](node/copilot/copilotAgent.ts). |
 
@@ -232,7 +232,7 @@ Copilot background discovery coalesces changes and paces SDK catalog listings by
 
 The successful `sessionList` end marker and `firstSessionList` milestone carry the following metrics when collection was enabled for the computation:
 
-- `registeredSessionCount` and `copilotSessionCount`, `claudeSessionCount`, `codexSessionCount`, `otherSessionCount`: registrations **before** visibility filtering, from the final computation's existing registry snapshot.
+- `registeredSessionCount` and `copilotSessionCount`, `otherSessionCount`: registrations **before** visibility filtering, from the final computation's existing registry snapshot.
 - `visibleSessionCount`, `hiddenSessionCount`, and `stateFallbackCount`: returned rows, rows hidden by the external-session mode, and live-state overlay rows.
 - `catalogServedCount` and `providerFallbackCount`: rows served from the central catalog versus rows requiring provider metadata fallback in the final pass.
 - `externalSessionsMode`: the listing's execution mode.
@@ -269,7 +269,7 @@ For process readiness by **provider-wide** volume, join `hostReady` to a success
 
 `hostReady`, `firstSessionList`, and `startupSettled` include a small snapshot:
 
-- `copilotRegistered`, `claudeRegistered`, `codexRegistered`: whether each provider is registered at that milestone, not whether it is authenticated, connected, or has its SDK installed.
+- `copilotRegistered`: whether Copilot is registered at that milestone, not whether it is authenticated, connected, or has its SDK installed.
 - `externalSessionsMode`: the mode at the milestone; on `firstSessionList`, this is the winning computation's mode rather than a concurrent request's mode.
 
 Each observed `sessionMigration` end marker carries `migrationState`: `backfilled`, `required`, or `unknown` if the existing backfill check failed. `migrationForced` distinguishes forced enumeration of an already-backfilled catalog. The values come from the migration's existing decision, before work runs, and survive deferred/unavailable/error outcomes; telemetry does not repeat the database read. These describe catalog warmness, not OS cache state.

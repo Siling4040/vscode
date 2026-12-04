@@ -13,7 +13,6 @@ import { AgentChatInputState } from '../../../../../platform/agentHost/common/me
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { AgentHostChatInputState, RETRY_CHAT_PREPARATION_COMMAND } from '../../../../../workbench/contrib/chat/browser/agentSessions/agentHost/agentHostChatInputState.js';
 import { IChatInputNotification, IChatInputNotificationService } from '../../../../../workbench/contrib/chat/browser/widget/input/chatInputNotificationService.js';
-import { SessionType } from '../../../../../workbench/contrib/chat/common/chatSessionsService.js';
 import { renderChatInput } from '../../../../../workbench/test/browser/componentFixtures/chat/renderChatInput.js';
 import { shortNameModels } from '../../../../../workbench/test/browser/componentFixtures/chat/chatInput.fixture.js';
 import { ComponentFixtureContext, defineComponentFixture, defineThemedFixtureGroup } from '../../../../../workbench/test/browser/componentFixtures/fixtureUtils.js';
@@ -83,7 +82,7 @@ async function renderCodexWriterLock(context: ComponentFixtureContext, width: nu
 				...responsiveModel.metadata,
 				id: 'gpt-5.3-codex',
 				name: 'GPT-5.3-Codex',
-				targetChatSessionType: SessionType.AgentHostCodex,
+				targetChatSessionType: 'agent-host-codex',
 				configurationSchema: undefined,
 			},
 		}],

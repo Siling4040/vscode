@@ -4097,7 +4097,7 @@ suite('ChatThinkingContentPart', () => {
 			mainWindow.document.body.appendChild(part.domNode);
 			disposables.add(toDisposable(() => part.domNode.remove()));
 
-			const title = 'Edit [](claudeAgent.ts)';
+			const title = 'Edit [](exampleAgent.ts)';
 			const progress = observableValue<{ message?: string | IMarkdownString; progress: number | undefined }>('progress', { progress: 0 });
 			const editTool = createMockExecutingToolInvocation('edit', title, 'call-markdown', progress);
 			part.appendItem(() => ({ domNode: $('div.test-item') }), editTool.toolId, editTool);
@@ -4122,10 +4122,10 @@ suite('ChatThinkingContentPart', () => {
 				ariaLabel: button?.ariaLabel,
 			}, {
 				initialPill: undefined,
-				updatedPill: 'claudeAgent.ts',
+				updatedPill: 'exampleAgent.ts',
 				pillInsideCollapseButton: false,
-				restoredPill: 'claudeAgent.ts',
-				ariaLabel: 'Working: Edit claudeAgent.ts',
+				restoredPill: 'exampleAgent.ts',
+				ariaLabel: 'Working: Edit exampleAgent.ts',
 			});
 		});
 

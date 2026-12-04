@@ -28,7 +28,6 @@ import { AgentSession } from '../../../../../../platform/agentHost/common/agent.
 import { AGENT_HOST_ACCEPT_CHANGES_OPERATION_ID, AGENT_HOST_DISCARD_CHANGES_OPERATION_ID } from '../../../../../../platform/agentHost/common/agentHostChangesetOperationService.js';
 import { IAgentHostConnectionsService, IAgentHostSessionResolution } from '../../../../../../platform/agentHost/common/agentHostConnectionsService.js';
 import { toAgentHostUri } from '../../../../../../platform/agentHost/common/agentHostUri.js';
-import { affectsAgentHostProviderPreference, isLocalAgentHostProviderDisabledByPolicy } from '../../../../../../platform/agentHost/common/agentService.js';
 import { ChangesetKind, branchChangesetLabel, resolveChangesetUriTemplate, resolveChatChangesetCatalogue, selectDefaultChangeset, sessionChangesetLabel, uncommittedChangesetLabel, type DefaultChangesetKind } from '../../../../../../platform/agentHost/common/changesetUri.js';
 import { supportsAgentHostArtifactRemoval } from '../../../../../../platform/agentHost/common/meta/agentHostArtifactRemovalMeta.js';
 import { isNativeAgentHost } from '../../../../../../platform/agentHost/common/meta/agentHostSessionUrisMeta.js';
@@ -1360,19 +1359,11 @@ export class AgentHostSessionWorkingSet extends Disposable {
 		const workingSetConfigured = observableConfigValue(ChatConfiguration.EditorWorkingSetEnabled, false, this._configurationService);
 		const sessionResolutionChanged = observableSignalFromEvent(this, connectionsService.onDidChangeSessionResolution);
 		const provisionalSessionChanged = observableSignalFromEvent(this, provisionalSessions.onDidChange);
-		const policyChanged = observableSignalFromEvent(this, Event.filter(this._configurationService.onDidChangeConfiguration, event => affectsAgentHostProviderPreference(event, true)));
 		const resolution = this.resolution = derivedOpts<IAgentHostSessionResolution | undefined>({ owner: this, equalsFn: resolutionEquals }, reader => {
 			sessionResolutionChanged.read(reader);
 			const resource = sessionResource.read(reader);
 			if (!resource) {
 				return undefined;
-			}
-			const localProvider = getLocalAgentHostSessionProvider(resource);
-			if (localProvider) {
-				policyChanged.read(reader);
-				if (isLocalAgentHostProviderDisabledByPolicy(localProvider, this._configurationService)) {
-					return undefined;
-				}
 			}
 			provisionalSessionChanged.read(reader);
 			const provisionalBackend = provisionalSessions.get(resource);

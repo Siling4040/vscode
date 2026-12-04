@@ -7,7 +7,7 @@ import { Emitter, Event } from '../../../../base/common/event.js';
 import { CancellationToken } from '../../../../base/common/cancellation.js';
 import { Disposable, DisposableStore, MutableDisposable } from '../../../../base/common/lifecycle.js';
 import { URI } from '../../../../base/common/uri.js';
-import { mock, upcastPartial } from '../../../../base/test/common/mock.js';
+import { upcastPartial } from '../../../../base/test/common/mock.js';
 import { INativeEnvironmentService } from '../../../environment/common/environment.js';
 import { IFileService } from '../../../files/common/files.js';
 import { InMemoryFileSystemProvider } from '../../../files/common/inMemoryFilesystemProvider.js';
@@ -32,9 +32,7 @@ import { IAgentHostDatabase } from '../../node/agentHostDatabase.js';
 import { IAgentHostSessionStateStore } from '../../common/agentHostSessionStateStore.js';
 import { AgentHostFileMonitorService, IAgentHostFileMonitorService } from '../../node/agentHostFileMonitorService.js';
 import { AgentHostProxyResolver, IAgentHostProxyResolver } from '../../node/agentHostProxyResolver.js';
-import { AgentService } from '../../node/agentService.js';
-import { IAgentSdkDownloader } from '../../node/agentSdkDownloader.js';
-import { IClaudeAgentSdkService } from '../../node/claude/claudeAgentSdkService.js';
+import { AgentService, type IAgentServiceOptions } from '../../node/agentService.js';
 import type { IAgentHostCatalogReconciliationOptions } from '../../node/agentHostCatalogReconciliationService.js';
 import { createAgentServiceComposition, type IAgentServiceComposition } from '../../node/agentServiceComposition.js';
 import { activateAgentHostContributions } from '../../node/agentHostContributions.js';
@@ -271,7 +269,7 @@ export function createTestAgentService(
 	catalogReconciliationOptions?: IAgentHostCatalogReconciliationOptions,
 	startupPerformance?: IAgentHostStartupPerformance,
 	initialTitleGenerationStrategy: AutomaticTitleGenerationStrategy = 'utility',
-	claudeSdkService?: IClaudeAgentSdkService,
+	savedChatReaders?: IAgentServiceOptions['savedChatReaders'],
 ): AgentService {
 	const effectiveFileMonitorService = fileMonitorService ?? new AgentHostFileMonitorService(fileService, logService);
 	const clientConnectionService = new AgentHostClientConnectionService();
@@ -290,6 +288,7 @@ export function createTestAgentService(
 		[IAgentHostMacAccessibilityTrustService, new AgentHostMacAccessibilityTrustService()],
 	);
 	const options = {
+		savedChatReaders,
 		rootConfigResource,
 		providerConfigurations,
 		hostLaunchKind,
@@ -319,8 +318,6 @@ export function createTestAgentService(
 		hostLaunchKind,
 	});
 	services.set(IAgentHostFileMonitorService, effectiveFileMonitorService);
-	services.set(IAgentSdkDownloader, new class extends mock<IAgentSdkDownloader>() { }());
-	services.set(IClaudeAgentSdkService, claudeSdkService ?? new class extends mock<IClaudeAgentSdkService>() { }());
 	services.set(IAgentEditAttributionService, new NullAgentEditAttributionService());
 	services.set(IAgentHostOTelService, NullAgentHostOTelService);
 	// Automation startup cleanup touches the plugin directory, so back it with a provider even when callers pass a bare file service.

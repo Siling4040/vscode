@@ -31,7 +31,6 @@ import { readAgentHostBuild, readAgentHostUpgradeMethod } from '../../common/met
 import { readChatInputState, withChatInputState } from '../../common/meta/agentHostChatInputState.js';
 import { readAgentSandboxCertificate, withAgentSandboxCertificate, type IAgentSandboxCertificateStatus } from '../../common/meta/agentSandboxCertificate.js';
 import { readSessionInitiator, withSessionInitiator } from '../../common/meta/agentSessionInitiatorMeta.js';
-import { readCodexSessionModel, withCodexSessionModel } from '../../common/meta/codexSessionModel.js';
 import { DeferredPromise, raceCancellationError, raceTimeout, timeout } from '../../../../base/common/async.js';
 import { Emitter, Event } from '../../../../base/common/event.js';
 import { Disposable, DisposableStore, toDisposable } from '../../../../base/common/lifecycle.js';
@@ -8251,25 +8250,6 @@ suite('ProtocolServerHandler', () => {
 		assert.deepStrictEqual(result.items.map(item => readSessionExternal(item._meta)), [true]);
 	});
 
-	test('listSessions carries the provider-qualified Codex model on namespaced _meta', async () => {
-		agentService.listedSessions.push({
-			session: URI.parse(sessionUri),
-			startTime: 1000,
-			modifiedTime: 2000,
-			summary: 'Codex Session',
-			model: { id: '@provider=openai:gpt-5.6-sol' },
-			_meta: withCodexSessionModel(undefined, { id: '@provider=openai:gpt-5.6-sol' }),
-		});
-
-		const transport = connectClient('client-list-codex-model');
-		transport.sent.length = 0;
-		const responsePromise = waitForResponse(transport, 2);
-		transport.simulateMessage(request(2, 'listSessions'));
-		const response = await responsePromise;
-		const result = (response as unknown as { result: ListSessionsResult }).result;
-
-		assert.deepStrictEqual(result.items.map(item => readCodexSessionModel(item)), [{ id: '@provider=openai:gpt-5.6-sol' }]);
-	});
 
 	test('listSessions carries ordered lightweight chats and default chat identity', async () => {
 		const defaultChat = URI.parse(`${sessionUri}/chat/default`);

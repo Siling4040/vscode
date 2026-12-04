@@ -197,7 +197,7 @@ export class ExternalSessionBanner extends Disposable {
 			const visible = !this._dismissed.read(reader) && session?.isExternal?.read(reader) === true && session.isAutomation?.read(reader) !== true;
 			const grouped = groupExternalSessions.read(reader);
 			const text = grouped
-				? this._getContinuationDescription(session?.sessionType)
+				? localize('externalSessionBanner.continue', "You can continue this session here.")
 				: localize('externalSessionBanner.description', "Choose how you want external sessions to appear in {0}. You can change this later in Settings.", this._productService.nameShort);
 			const contentChanged = description.textContent !== text;
 			description.textContent = text;
@@ -214,17 +214,6 @@ export class ExternalSessionBanner extends Disposable {
 			}
 			this._setVisible(visible);
 		}));
-	}
-
-	private _getContinuationDescription(sessionType: string | undefined): string {
-		switch (sessionType) {
-			case 'codex':
-				return localize('externalSessionBanner.continue.codex', "You can continue this session here with your ChatGPT or Copilot subscription. Choose your subscription in the model picker.");
-			case 'claude':
-				return localize('externalSessionBanner.continue.claude', "You can continue this session here with your Copilot subscription.");
-			default:
-				return localize('externalSessionBanner.continue', "You can continue this session here.");
-		}
 	}
 
 	get visible(): boolean {

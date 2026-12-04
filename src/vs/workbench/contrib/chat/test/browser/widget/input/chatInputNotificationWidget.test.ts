@@ -121,7 +121,7 @@ suite('ChatInputNotificationWidget', () => {
 
 	test('keeps the blocking conversation notice above a session warning until input is available', () => {
 		const notificationService = createNotificationService();
-		const sessionResource = URI.parse('agent-host-codex:/locked');
+		const sessionResource = URI.parse('agent-host-copilotcli:/locked');
 		const input = observableValue<AgentChatInputState | undefined>('input', { kind: 'checking' });
 		store.add(new AgentHostChatInputState(sessionResource, input, async () => { }, notificationService));
 		notificationService.setNotification({
@@ -139,15 +139,15 @@ suite('ChatInputNotificationWidget', () => {
 			return { message: notice?.message, actions: notice?.actions.map(action => action.label) };
 		};
 		const checking = snapshot();
-		input.set({ kind: 'blocked', error: { errorType: 'CodexThreadInUse', message: 'Thread is in use' } }, undefined);
+		input.set({ kind: 'blocked', error: { errorType: 'PrepareFailed', message: 'Thread is in use' } }, undefined);
 		const locked = snapshot();
 		input.set({ kind: 'checking' }, undefined);
 		const rechecking = snapshot();
 		input.set(undefined, undefined);
 		assert.deepStrictEqual({ checking, locked, rechecking, available: snapshot() }, {
 			checking: { message: 'Checking Conversation', actions: [] },
-			locked: { message: 'This chat is open in another app', actions: ['Retry'] },
-			rechecking: { message: 'This chat is open in another app', actions: ['Retry'] },
+			locked: { message: 'Conversation Unavailable', actions: ['Retry'] },
+			rechecking: { message: 'Conversation Unavailable', actions: ['Retry'] },
 			available: { message: 'Sandboxing is unavailable in this environment', actions: [] },
 		});
 	});

@@ -30,8 +30,6 @@ import { IAgentHostService } from '../../../../../../platform/agentHost/common/a
 import { agentHostConnectionKinds } from '../../../../../../platform/agentHost/test/common/testAgentHostResourceUriMappers.js';
 import { ResolveSessionConfigResult } from '../../../../../../platform/agentHost/common/state/protocol/commands.js';
 import { AgentCustomization, CustomizationType } from '../../../../../../platform/agentHost/common/state/protocol/state.js';
-import { ClaudeSessionConfigKey } from '../../../../../../platform/agentHost/common/claudeSessionConfigKeys.js';
-import { CodexSessionConfigKey } from '../../../../../../platform/agentHost/common/codexSessionConfigKeys.js';
 import { SessionConfigKey } from '../../../../../../platform/agentHost/common/sessionConfigKeys.js';
 import { IConfigurationService, IConfigurationValue } from '../../../../../../platform/configuration/common/configuration.js';
 import { TestConfigurationService } from '../../../../../../platform/configuration/test/common/testConfigurationService.js';
@@ -410,34 +408,6 @@ suite('Mobile workbench - MobileChatPhoneInputPresenter', () => {
 		};
 	}
 
-	for (const provider of ['claude', 'codex'] as const) {
-		for (const running of [false, true]) {
-			test(`${provider} ${running ? 'running' : 'draft'} approvals pill uses the same sheet and advertised values`, async () => {
-				const harness = createHarness();
-				const key = provider === 'claude' ? ClaudeSessionConfigKey.PermissionMode : CodexSessionConfigKey.PermissionsPreset;
-				const value = provider === 'claude' ? 'acceptEdits' : 'auto-review';
-				harness.updateConfig({
-					schema: { type: 'object', properties: { [key]: { type: 'string', title: 'Approvals', enum: ['default', value], enumLabels: ['Manual', 'Selected permissions'], default: 'default', sessionMutable: true } } },
-					values: { [key]: 'default' },
-				});
-				const { instantiationService } = harness;
-				store.add(instantiationService.createInstance(AgentHostSessionConfigPickerContribution));
-				const actionId = `sessions.agentHost.${running ? 'running' : 'new'}Session${provider === 'claude' ? 'PermissionMode' : 'CodexApprovals'}Picker`;
-				const factory = instantiationService.get(IActionViewItemService).lookUp(running ? MenuId.ChatInputSecondary : Menus.NewSessionControl, actionId)!;
-				const action = instantiationService.createInstance(MenuItemAction, { id: actionId, title: 'Approvals' }, undefined, undefined, undefined, undefined);
-				const picker = store.add(factory(action, {}, instantiationService, mainWindow.vscodeWindowId)!);
-				const host = dom.append(harness.container, dom.$('div'));
-				picker.render(host);
-				host.querySelector<HTMLElement>('.action-label')!.click();
-				const title = harness.currentSheet()?.querySelector('.mobile-picker-sheet-title')?.textContent;
-				harness.row('Selected permissions').click();
-				await harness.waitForSelection();
-				harness.close();
-				await timeout(300);
-				assert.deepStrictEqual({ title, writes: harness.configWrites }, { title: 'Configure Session', writes: [{ key, value }] });
-			});
-		}
-	}
 
 	for (const cloud of [false, true]) {
 		test(`${cloud ? 'Cloud fallback' : 'Agent Host'} new-chat model stays readable at phone toolbar widths`, () => {

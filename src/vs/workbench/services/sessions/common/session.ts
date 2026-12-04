@@ -49,14 +49,6 @@ export interface ISessionType {
 	 * credentials come and go).
 	 */
 	readonly authRequirement: SessionTypeAuthRequirement;
-	/**
-	 * Selection-time initialization advertised by the provider while this type
-	 * is not usable yet. Absent when selecting the type cannot make progress.
-	 */
-	readonly initializationOnSelection?: {
-		/** Whether the provider can discover or use its own authentication without GitHub. */
-		readonly canInitializeWithoutGitHub: boolean;
-	};
 }
 
 /**

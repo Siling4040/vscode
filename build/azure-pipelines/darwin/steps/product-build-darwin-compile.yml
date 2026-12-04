@@ -75,11 +75,6 @@ steps:
     displayName: Prepare Electron types
 
   - ${{ if eq(parameters.VSCODE_BUILD_PRODUCT_ASSETS, true) }}:
-    - template: ../../common/agent-sdk-produce.yml@self
-      parameters:
-        vscodePlatform: darwin
-        VSCODE_PRIVILEGED_CONNECTIONS: ${{ parameters.VSCODE_PRIVILEGED_CONNECTIONS }}
-
     - template: ../../common/dictation-runtime-produce.yml@self
       parameters:
         vscodePlatform: darwin

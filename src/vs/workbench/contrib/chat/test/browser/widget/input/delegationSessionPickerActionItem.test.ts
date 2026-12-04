@@ -32,8 +32,6 @@ import { NullTelemetryService } from '../../../../../../../platform/telemetry/co
 import { IWorkspaceContextService } from '../../../../../../../platform/workspace/common/workspace.js';
 import { IsSessionsWindowContext } from '../../../../../../common/contextkeys.js';
 import { IGitService } from '../../../../../git/common/gitService.js';
-import { IAgentSdkSetupService } from '../../../../../../services/agentHost/browser/agentSdkSetupService.js';
-import { ICodexAccountService } from '../../../../../../services/agentHost/browser/codexAccountService.js';
 import { IChatEntitlementService } from '../../../../../../services/chat/common/chatEntitlementService.js';
 import { TestChatEntitlementService, TestContextService } from '../../../../../../test/common/workbenchTestServices.js';
 import { OpenDelegationPickerAction } from '../../../../browser/actions/chatExecuteActions.js';
@@ -58,8 +56,8 @@ suite('DelegationSessionPickerActionItem', () => {
 	const store = ensureNoDisposablesAreLeakedInTestSuite();
 	const harnesses = [
 		{ type: AgentSessionProviders.AgentHostCopilot, label: 'Copilot', icon: Codicon.copilot },
-		{ type: AgentSessionProviders.AgentHostClaude, label: 'Claude', icon: Codicon.claude },
-		{ type: AgentSessionProviders.AgentHostCodex, label: 'Codex', icon: Codicon.openai },
+		{ type: 'agent-host-claude', label: 'Claude', icon: Codicon.claude },
+		{ type: 'agent-host-codex', label: 'Codex', icon: Codicon.openai },
 		{ type: 'remote-test-host-copilot', label: 'Copilot (Test Host)', icon: Codicon.copilot },
 	];
 	const contributions: ResolvedChatSessionsExtensionPoint[] = harnesses.map(harness => ({
@@ -144,8 +142,6 @@ suite('DelegationSessionPickerActionItem', () => {
 		instantiationService.stub(ILanguageModelsService, new class extends mock<ILanguageModelsService>() {
 			override getLanguageModelIds() { return []; }
 		}());
-		instantiationService.stub(IAgentSdkSetupService, { setups: [] });
-		instantiationService.stub(ICodexAccountService, { account: { status: 'unknown' } });
 		instantiationService.stub(IGitService, new class extends mock<IGitService>() { }());
 		instantiationService.stub(IChatHarnessSwitchFeedbackSurveyService, { prompt: () => { } });
 
@@ -234,7 +230,7 @@ suite('DelegationSessionPickerActionItem', () => {
 
 	test('keeps the current harness identifiable when compact or when the active session changes', () => {
 		const { picker, element, compact, setActiveProvider } = createPicker(AgentSessionProviders.AgentHostCopilot);
-		setActiveProvider(AgentSessionProviders.AgentHostClaude);
+		setActiveProvider('agent-host-claude');
 		compact.set(true, undefined);
 		assert.deepStrictEqual({
 			text: element.textContent,
@@ -281,7 +277,7 @@ suite('DelegationSessionPickerActionItem', () => {
 			label: 'Claude',
 			ariaDisabled: 'false',
 			tooltip: 'Delegate Session',
-			pendingTarget: AgentSessionProviders.AgentHostClaude,
+			pendingTarget: 'agent-host-claude',
 		});
 	});
 

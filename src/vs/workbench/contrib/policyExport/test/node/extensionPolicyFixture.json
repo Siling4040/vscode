@@ -18,11 +18,6 @@
 			"category": "InteractiveSession",
 			"description": "Enables the code review agent."
 		},
-		"github.copilot.chat.claudeAgent.enabled": {
-			"policyReference": {
-				"name": "Claude3PIntegration"
-			}
-		},
 		"github.copilot.chat.otel.enabled": {
 			"policyReference": {
 				"name": "CopilotOtelEnabled"

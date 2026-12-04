@@ -30,7 +30,7 @@ import { IAgentHostEnablementService } from '../../../../../../platform/agentHos
 import { IWorkbenchEnvironmentService } from '../../../../../services/environment/common/environmentService.js';
 import { IActionWidgetService } from '../../../../../../platform/actionWidget/browser/actionWidget.js';
 import { IActionListDelegate, IActionListItem } from '../../../../../../platform/actionWidget/browser/actionList.js';
-import { ConfigurationTarget, IConfigurationService } from '../../../../../../platform/configuration/common/configuration.js';
+import { IConfigurationService } from '../../../../../../platform/configuration/common/configuration.js';
 import { TestConfigurationService } from '../../../../../../platform/configuration/test/common/testConfigurationService.js';
 import { IDialogService } from '../../../../../../platform/dialogs/common/dialogs.js';
 import { TestDialogService } from '../../../../../../platform/dialogs/test/common/testDialogService.js';
@@ -489,67 +489,12 @@ suite('AgentHostGenericConfigChips', () => {
 		assert.deepStrictEqual({ trustChecks, requests: rigs.map(rig => rig.requests.length) }, { trustChecks: 1, requests: [1, 1] });
 	});
 
-	for (const generic of [false, true]) {
-		for (const provider of ['claude', 'codex']) {
-			for (const untitled of [false, true]) {
-				for (const initiallyBlocked of [false, true]) {
-					test(`policy-disabled ${provider} ${generic ? 'generic' : 'dedicated'} config chips suspend provider access (untitled=${untitled}, cold=${initiallyBlocked})`, async () => {
-						const setting = `chat.agentHost.${provider}Agent.enabled`;
-						const configuration = new class extends TestConfigurationService {
-							blocked = initiallyBlocked;
-							override inspect<T>(key: string) {
-								const value = super.inspect<T>(key);
-								return { ...value, policyValue: key === setting && this.blocked ? value.value : undefined };
-							}
-						}({ [setting]: !initiallyBlocked });
-						const sessionResource = URI.parse(`agent-host-${provider}:/${untitled ? 'untitled-' : ''}policy`);
-						const rig = createChips(generic, { sessionResource, configuration });
-						await timeout(0);
-						const snapshot = () => ({ acquired: rig.acquired.length, released: rig.released.length, requests: rig.requests.length, provisionals: rig.provisionalRequests.length });
-						const opened = snapshot();
-						const setPolicy = async (blocked: boolean) => {
-							configuration.blocked = blocked;
-							await configuration.setUserConfiguration(setting, !blocked);
-							configuration.onDidChangeConfigurationEmitter.fire({
-								source: ConfigurationTarget.USER,
-								affectedKeys: new Set([setting]),
-								change: { keys: [setting], overrides: [] },
-								affectsConfiguration: key => key === setting,
-							});
-						};
-						await setPolicy(true);
-						rig.changed.fire({ previousSessionResource: sessionResource, currentSessionResource: sessionResource });
-						rig.restarted.fire();
-						await timeout(0);
-						const blocked = snapshot();
-						for (const answer of rig.answers) {
-							await answer.complete({ schema: { type: 'object', properties: {} }, values: {} });
-						}
-						await setPolicy(false);
-						await timeout(0);
-						assert.deepStrictEqual({ opened, blocked, recovered: snapshot() }, {
-							opened: { acquired: !untitled && !initiallyBlocked ? 1 : 0, released: 0, requests: untitled && !initiallyBlocked ? 1 : 0, provisionals: untitled && !generic && !initiallyBlocked ? 1 : 0 },
-							blocked: { acquired: !untitled && !initiallyBlocked ? 1 : 0, released: !untitled && !initiallyBlocked ? 1 : 0, requests: untitled && !initiallyBlocked ? 1 : 0, provisionals: untitled && !generic && !initiallyBlocked ? 1 : 0 },
-							recovered: { acquired: untitled ? 0 : initiallyBlocked ? 1 : 2, released: !untitled && !initiallyBlocked ? 1 : 0, requests: untitled ? initiallyBlocked ? 1 : 2 : 0, provisionals: untitled && !generic ? initiallyBlocked ? 1 : 2 : 0 },
-						});
-					});
-				}
-			}
-		}
-	}
 
 	for (const provider of ['copilotcli', 'codex', 'claude']) {
 		for (const remote of [false, true]) {
 			test(`peer selection subscribes only to its owning ${provider} session (${remote ? 'remote' : 'local'})`, () => {
 				const acquired: string[] = [];
 				const released: string[] = [];
-				const configuration = new class extends TestConfigurationService {
-					override inspect<T>(key: string) {
-						const value = super.inspect<T>(key);
-						return { ...value, policyValue: remote ? value.value : undefined };
-					}
-				}({ 'chat.agentHost.claudeAgent.enabled': false, 'chat.agentHost.codexAgent.enabled': false });
-				disposables.add(configuration.onDidChangeConfigurationEmitter);
 				const agentHost = new class extends mock<IAgentHostService>() {
 					override readonly initializeResult = constObservable(undefined);
 					override readonly onAgentHostStart = Event.None;
@@ -588,7 +533,6 @@ suite('AgentHostGenericConfigChips', () => {
 						new class extends mock<IAgentHostNewSessionFolderService>() { }(),
 						new NullLogService(),
 						agentHost,
-						configuration,
 						disposables.add(new TestWorkspaceTrustManagementService()),
 					));
 					chips.dispose();
@@ -652,7 +596,6 @@ suite('AgentHostGenericConfigChips', () => {
 			{} as IAgentHostNewSessionFolderService,
 			new NullLogService(),
 			agentHostService,
-			configuration,
 			disposables.add(new TestWorkspaceTrustManagementService()),
 		));
 

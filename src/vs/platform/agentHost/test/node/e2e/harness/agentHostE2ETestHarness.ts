@@ -9,7 +9,7 @@
 
 import assert from 'assert';
 import { execSync } from 'child_process';
-import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'fs';
+import { chmodSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'fs';
 import { rm } from 'fs/promises';
 import { homedir, tmpdir, userInfo } from 'os';
 import { fileURLToPath } from 'url';
@@ -335,14 +335,6 @@ export interface IAgentHostE2EProviderConfig {
 	 * entirely (mirrors `suite.skip(...)`).
 	 */
 	readonly enabled: boolean;
-	/**
-	 * Optional path to a locally installed `@anthropic-ai/claude-agent-sdk`
-	 * package. Forwarded to the target's `launch` so the agent host registers
-	 * the Claude provider.
-	 */
-	readonly claudeSdkRoot?: string;
-	/** Optional path to a locally installed `codex` binary. Forwarded to the target's `launch`. */
-	readonly codexSdkRoot?: string;
 	readonly sessionConfig?: Readonly<Record<string, unknown>>;
 	/**
 	 * Provider implements `config.isolation: 'worktree'` and resolves the
@@ -894,17 +886,15 @@ export class AgentHostE2EServerLease {
 	private _testsOnCurrentServer = 0;
 	private _cleanupClientSeq = 1_000_000;
 	private _currentCapiReplay: ReturnType<typeof capiReplayFor> | undefined;
-	private _startOptions: { readonly claudeSdkRoot?: string; readonly codexSdkRoot?: string; readonly codexHomeDir: string; readonly homeDir: string; readonly userDataDir: string; readonly env: Readonly<Record<string, string>> };
+	private _startOptions: { readonly homeDir: string; readonly userDataDir: string; readonly env: Readonly<Record<string, string>> };
 	private readonly _target: IAgentHostTarget;
 
 	constructor(
 		private readonly _config: IAgentHostE2EProviderConfig,
-		startOptions: { readonly claudeSdkRoot?: string; readonly codexSdkRoot?: string; readonly target?: IAgentHostTarget; readonly env?: Readonly<Record<string, string>> } = {},
+		startOptions: { readonly target?: IAgentHostTarget; readonly env?: Readonly<Record<string, string>> } = {},
 	) {
 		this._target = startOptions.target ?? defaultAgentHostTarget;
 		this._startOptions = {
-			claudeSdkRoot: startOptions.claudeSdkRoot,
-			codexSdkRoot: startOptions.codexSdkRoot,
 			...this._createDataDirectories(),
 			env: {
 				[AgentHostSessionResidencyLimitEnvVar]: '0',
@@ -924,9 +914,7 @@ export class AgentHostE2EServerLease {
 	private _createDataDirectories() {
 		const homeDir = createTestDirectory(join(tmpdir(), 'vscode-agent-host-e2e-'));
 		this._dataDirs.push(homeDir);
-		const codexHomeDir = join(homeDir, '.codex');
-		mkdirSync(codexHomeDir);
-		return { homeDir, userDataDir: join(homeDir, 'user-data'), codexHomeDir };
+		return { homeDir, userDataDir: join(homeDir, 'user-data') };
 	}
 
 	/** Acquire a server + connected client for a test, returning both. */

@@ -17,7 +17,6 @@ import { observableValue } from '../../../../../../base/common/observable.js';
 import { mock } from '../../../../../../base/test/common/mock.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../../base/test/common/utils.js';
 import { AMBIENT_AGENT_HOST_AUTHORITY, IAgentHostConnectionsService } from '../../../../../../platform/agentHost/common/agentHostConnectionsService.js';
-import { remoteAgentHostSessionTypeId } from '../../../../../../platform/agentHost/common/agentHostSessionType.js';
 import { MCP_SERVER_LOGS_META_KEY } from '../../../../../../platform/agentHost/common/otlp/mcpServerLogsChannel.js';
 import type { OtlpExportLogsParams } from '../../../../../../platform/agentHost/common/state/protocol/channels-otlp/notifications.js';
 import { SessionConfigKey } from '../../../../../../platform/agentHost/common/sessionConfigKeys.js';
@@ -35,7 +34,7 @@ import { IOutputService } from '../../../../../services/output/common/output.js'
 import { TestInstantiationService } from '../../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
 import { AbstractMessageLogger, ILogService, ILoggerService, LogLevel, NullLogService, NullLoggerService } from '../../../../../../platform/log/common/log.js';
 import { ILabelService } from '../../../../../../platform/label/common/label.js';
-import { ConfigurationTarget, IConfigurationService } from '../../../../../../platform/configuration/common/configuration.js';
+import { IConfigurationService } from '../../../../../../platform/configuration/common/configuration.js';
 import { IDefaultAccountService } from '../../../../../../platform/defaultAccount/common/defaultAccount.js';
 import { INotification, INotificationHandle, INotificationService, Severity } from '../../../../../../platform/notification/common/notification.js';
 import { TestNotificationService } from '../../../../../../platform/notification/test/common/testNotificationService.js';
@@ -55,7 +54,6 @@ import { IChatService } from '../../../common/chatService/chatService.js';
 import { isUntitledChatSession } from '../../../common/model/chatUri.js';
 import { ContributionEnablementState } from '../../../common/enablement.js';
 import { IAgentHostActiveClientService } from '../../../browser/agentSessions/agentHost/agentHostActiveClientService.js';
-import { assertCodexSkillItems, createCodexSkillCustomizations } from './agentHostSkillDiscoveryTestUtils.js';
 import { createInstalledMcpServerDetailInput } from '../../../browser/aiCustomization/mcpListWidget.js';
 
 class FakeTarget implements IAgentHostCustomizationTarget {
@@ -1549,11 +1547,6 @@ suite('AbstractAgentHostCustomizationService', () => {
 suite('WorkbenchAgentHostCustomizationService', () => {
 	const store = ensureNoDisposablesAreLeakedInTestSuite();
 
-	function trackConfiguration(configuration = new TestConfigurationService()): TestConfigurationService {
-		store.add(configuration.onDidChangeConfigurationEmitter);
-		return configuration;
-	}
-
 	test('notifies when customization enablement changes', () => {
 		const sessionResource = URI.parse('untitled:chat');
 		const backendSession = URI.parse('copilot:/session');
@@ -1627,7 +1620,6 @@ suite('WorkbenchAgentHostCustomizationService', () => {
 			}(),
 			new class extends mock<IAgentHostActiveClientService>() { }(),
 			mcpService,
-			trackConfiguration(),
 			new TestNotificationService(),
 		));
 		let changes = 0;
@@ -1704,7 +1696,6 @@ suite('WorkbenchAgentHostCustomizationService', () => {
 			}(),
 			new class extends mock<IAgentHostActiveClientService>() { }(),
 			new class extends mock<IMcpService>() { }(),
-			trackConfiguration(),
 			new TestNotificationService(),
 		));
 		const createState = (workingDirectories: readonly URI[]): SessionState => createSessionState({
@@ -1834,7 +1825,6 @@ suite('WorkbenchAgentHostCustomizationService', () => {
 			}(),
 			new class extends mock<IAgentHostActiveClientService>() { }(),
 			new class extends mock<IMcpService>() { }(),
-			trackConfiguration(configuration),
 			new TestNotificationService(),
 		));
 		const directory: Customization = {
@@ -1859,99 +1849,6 @@ suite('WorkbenchAgentHostCustomizationService', () => {
 		};
 		return { service, subscription, sessionResource, stateWithDirectory, references };
 	}
-
-	function createPolicyConfiguration(provider: string, initiallyBlocked: boolean) {
-		const setting = `chat.agentHost.${provider}Agent.enabled`;
-		const configuration = new class extends TestConfigurationService {
-			blocked = initiallyBlocked;
-			override inspect<T>(key: string) {
-				const value = super.inspect<T>(key);
-				return { ...value, policyValue: key === setting && this.blocked ? value.value : undefined };
-			}
-		}({ [setting]: !initiallyBlocked });
-		const setPolicy = async (blocked: boolean) => {
-			configuration.blocked = blocked;
-			await configuration.setUserConfiguration(setting, !blocked);
-			configuration.onDidChangeConfigurationEmitter.fire({
-				source: ConfigurationTarget.USER,
-				affectedKeys: new Set([setting]),
-				change: { keys: [setting], overrides: [] },
-				affectsConfiguration: key => key === setting,
-			});
-		};
-		return { configuration, setPolicy };
-	}
-
-	for (const provider of ['claude', 'codex']) {
-		for (const initiallyBlocked of [false, true]) {
-			for (const untitled of [false, true]) {
-				test(`policy-disabled ${provider} customization queries suspend session access (cold=${initiallyBlocked}, untitled=${untitled})`, async () => {
-					const { configuration, setPolicy } = createPolicyConfiguration(provider, initiallyBlocked);
-					const sessionResource = URI.parse(`agent-host-${provider}:/${untitled ? 'untitled-' : ''}session`);
-					const { service, subscription, stateWithDirectory, references } = createReadinessSut(provider, { configuration, sessionResource });
-					subscription.setSnapshot({ ...stateWithDirectory, _meta: { 'vscode.folderPicker': { hidden: true } } });
-					let changes = 0;
-					store.add(service.onDidChangeCustomizations(() => changes++));
-					const query = () => ({
-						folder: service.getFolderPickerDecision(sessionResource),
-						customizations: service.getCustomizations(sessionResource).map(customization => customization.id),
-					});
-					const opened = { ...query(), ...references };
-					if (!initiallyBlocked) {
-						await setPolicy(true);
-					}
-					const revoked = { ...references };
-					const blocked = { ...query(), ready: await service.whenCustomizationsReady(sessionResource), ...references };
-					await setPolicy(false);
-					const recovered = { ...query(), ready: await service.whenCustomizationsReady(sessionResource), ...references };
-					assert.deepStrictEqual({ opened, revoked, blocked, recovered, changes }, {
-						opened: { folder: initiallyBlocked ? undefined : { hidden: true }, customizations: initiallyBlocked ? [] : ['dir-1'], acquired: initiallyBlocked ? 0 : 1, released: 0 },
-						revoked: { acquired: initiallyBlocked ? 0 : 1, released: initiallyBlocked ? 0 : 1 },
-						blocked: { folder: undefined, customizations: [], ready: false, acquired: initiallyBlocked ? 0 : 1, released: initiallyBlocked ? 0 : 1 },
-						recovered: { folder: { hidden: true }, customizations: ['dir-1'], ready: true, acquired: initiallyBlocked ? 1 : 2, released: initiallyBlocked ? 0 : 1 },
-						changes: initiallyBlocked ? 1 : 2,
-					});
-				});
-			}
-		}
-
-		test(`policy-disabled local ${provider} leaves remote customization access intact`, async () => {
-			const { configuration, setPolicy } = createPolicyConfiguration(provider, false);
-			const sessionResource = URI.from({ scheme: remoteAgentHostSessionTypeId('remote-host', provider), path: '/session' });
-			const { service, subscription, stateWithDirectory, references } = createReadinessSut(provider, { configuration, sessionResource, connectionAuthority: 'remote-host' });
-			subscription.setSnapshot(stateWithDirectory);
-			service.getCustomizations(sessionResource);
-			await setPolicy(true);
-			assert.deepStrictEqual({ customizations: service.getCustomizations(sessionResource).map(customization => customization.id), ...references }, {
-				customizations: ['dir-1'], acquired: 1, released: 0,
-			});
-		});
-
-		test(`policy-disabled ${provider} settles a pending customization readiness wait`, async () => {
-			const { configuration, setPolicy } = createPolicyConfiguration(provider, false);
-			const sessionResource = URI.parse(`agent-host-${provider}:/session`);
-			const { service, subscription, stateWithDirectory, references } = createReadinessSut(provider, { configuration, sessionResource });
-			let result: boolean | undefined;
-			const ready = service.whenCustomizationsReady(sessionResource).then(value => { result = value; });
-			await setPolicy(true);
-			await timeout(0);
-			const revoked = { result, ...references };
-			subscription.setSnapshot(stateWithDirectory);
-			await ready;
-			assert.deepStrictEqual(revoked, { result: false, acquired: 1, released: 1 });
-		});
-	}
-
-	test('editor window exposes Codex workspace skills and validation failures from session discovery', async () => {
-		const { service, subscription, sessionResource, stateWithDirectory } = createReadinessSut('codex');
-		subscription.setSnapshot({
-			...stateWithDirectory,
-			workingDirectories: ['file:///workspace'],
-			customizations: createCodexSkillCustomizations(),
-		});
-
-		await assertCodexSkillItems(service, sessionResource, store);
-	});
 
 	test('whenCustomizationsReady defers until the first snapshot rather than reporting no customizations', async () => {
 		const { service, subscription, sessionResource, stateWithDirectory } = createReadinessSut();

@@ -190,11 +190,6 @@ steps:
     displayName: Clear package feed credentials
     condition: always()
 
-  - script: node build/azure-pipelines/common/checkNativeOptionalDeps.ts
-    displayName: Verify native optional dependency binaries
-    ${{ if eq(parameters.VSCODE_WORKSPACE_IMAGE, 'build') }}:
-      condition: and(succeeded(), eq(variables['WORKSPACE_IMAGE_USED'], 'true'))
-
   - ${{ if ne(parameters.VSCODE_WORKSPACE_IMAGE, 'build') }}:
     - script: node build/azure-pipelines/distro/mixin-npm.ts
       displayName: Mixin distro node modules

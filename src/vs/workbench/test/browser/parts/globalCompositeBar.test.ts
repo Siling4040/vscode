@@ -246,7 +246,7 @@ suite('AccountsActivityActionViewItem - account tiers', () => {
 		]);
 	});
 
-	test('places shared sign-in before ChatGPT and unrelated account commands', async () => {
+	test('places shared sign-in before unrelated account commands', async () => {
 		const actionDisposables = disposables.add(new DisposableStore());
 		const github = disposables.add(new Action('github', 'Sign in with GitHub'));
 		const manage = disposables.add(new Action('manage', 'Manage Language Model Access'));
@@ -255,8 +255,6 @@ suite('AccountsActivityActionViewItem - account tiers', () => {
 
 		assert.deepStrictEqual(actions.map(action => action instanceof Separator ? 'separator' : action.label), [
 			'Sign in with GitHub',
-			'separator',
-			'Sign in to ChatGPT',
 			'separator',
 			'Manage Language Model Access',
 		]);

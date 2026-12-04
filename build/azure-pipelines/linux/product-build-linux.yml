@@ -65,12 +65,6 @@ jobs:
           sbomEnabled: false
           isProduction: false
           condition: and(succeeded(), ne(variables['COMPILATION_PUBLISHED'], 'true'))
-        - output: pipelineArtifact
-          targetPath: $(Build.SourcesDirectory)/.build/agent-sdk/tarballs
-          artifactName: agent_sdk_linux_$(VSCODE_ARCH)_tarballs
-          displayName: Publish agent SDK tarballs
-          sbomEnabled: false
-          condition: and(succeededOrFailed(), eq(variables['AGENT_SDK_TARBALLS_PRODUCED'], 'true'), ne(variables['AGENT_SDK_TARBALLS_PUBLISHED'], 'true'))
     steps:
       - template: ./steps/product-build-linux-compile.yml@self
         parameters:
@@ -113,7 +107,6 @@ jobs:
       - script: >-
           node build/azure-pipelines/common/checkForArtifact.ts
           COMPILATION_PUBLISHED compilation_linux_$(VSCODE_ARCH)
-          AGENT_SDK_TARBALLS_PUBLISHED agent_sdk_linux_$(VSCODE_ARCH)_tarballs
         env:
           SYSTEM_ACCESSTOKEN: $(System.AccessToken)
         condition: succeededOrFailed()

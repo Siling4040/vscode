@@ -28,19 +28,8 @@ export enum SessionTypeAvailability {
 	DisabledByPolicy,
 }
 
-/**
- * The picker's view of {@link getSessionTypeAvailability}, which keeps a harness
- * selectable when the user can make it usable by selecting it. Agent SDK model
- * discovery is intentionally demand-driven, so an advertised setup path must be
- * allowed to cross that activation boundary before it has published any models.
- */
-export function getSessionTypePickerAvailability(type: string, availability: SessionTypeAvailability, canInitializeOnSelection: boolean): SessionTypeAvailability {
-	if (availability === SessionTypeAvailability.DisabledByPolicy) {
-		return availability;
-	}
-	if (canInitializeOnSelection) {
-		return SessionTypeAvailability.Available;
-	}
+/** Allows selecting Copilot to start sign-in when needed. */
+export function getSessionTypePickerAvailability(type: string, availability: SessionTypeAvailability): SessionTypeAvailability {
 	if (type === SessionType.AgentHostCopilot && availability === SessionTypeAvailability.SignInRequired) {
 		return SessionTypeAvailability.Available;
 	}

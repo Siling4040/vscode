@@ -18,7 +18,7 @@ import type { AgentHostClientType } from './agentHostClientInfo.js';
 import type { AgentMessageProvenance } from './agentMessageProvenance.js';
 import type { IAgentHostCredentialSource } from './agentHostCredentials.js';
 import type { IAgentHostProcessExitEvent } from './agentHostProcessExit.js';
-import type { AgentHostPrewarmSkipReason, CodexModelProvider, IAgentTurnTelemetryCorrelation, IAgentHostClientTelemetryContext, IAgentProviderSendStageRecorder, IAgentProviderTurnTelemetryContext } from './agentHostTelemetry.js';
+import type { AgentHostPrewarmSkipReason, IAgentTurnTelemetryCorrelation, IAgentHostClientTelemetryContext, IAgentProviderSendStageRecorder, IAgentProviderTurnTelemetryContext } from './agentHostTelemetry.js';
 import type { IAgentChatInputResponseMeta } from './meta/agentChatInputResponseMeta.js';
 import type { AgentPermissionDecisionSource } from './meta/agentPermissionResponseMeta.js';
 import type { IChatSurfaceMeta } from './meta/agentChatSurfaceMeta.js';
@@ -833,18 +833,12 @@ export type IAgentTurnDiagnosticSnapshot = {
 	readonly state: 'missingChat' | 'missingTurn';
 };
 
-/** Well-known agent provider id for the Claude agent-host backend. */
-export const CLAUDE_AGENT_PROVIDER_ID = 'claude' as const;
-
-/** Well-known agent provider id for the Codex agent-host backend. */
-export const CODEX_AGENT_PROVIDER_ID = 'codex' as const;
-
 /** Well-known agent provider id for the Copilot CLI agent-host backend. */
 export const COPILOT_CLI_AGENT_PROVIDER_ID = 'copilotcli' as const;
 
 /**
  * Static capability facts an agent backend advertises about itself. Each flag
- * is opt-in (absent means unsupported) so single-chat agents (e.g. Codex) can omit
+ * is opt-in (absent means unsupported) so single-chat agents can omit
  * the bag entirely. Discovered over IPC alongside the rest of
  * {@link IAgentDescriptor} and surfaced to the sessions UI so features are
  * capability-gated instead of switched on the provider id.
@@ -921,7 +915,7 @@ export interface AuthenticateResult {
 /**
  * Canonical {@link ProtectedResourceMetadata} for the GitHub Copilot
  * resource. Shared between every agent provider that consumes a GitHub
- * Copilot bearer token (e.g. Copilot CLI, Claude) so they advertise an
+ * Copilot bearer token (e.g. Copilot CLI) so they advertise an
  * identical resource identifier to the auth flow — clients dispatch by
  * `resource`, and divergent metadata would silently route the same
  * token down separate code paths.
@@ -961,8 +955,8 @@ export const GITHUB_REPO_PROTECTED_RESOURCE: ProtectedResourceMetadata = {
  * Returns `true` iff the agent advertises the canonical GitHub Copilot
  * protected resource ({@link GITHUB_COPILOT_PROTECTED_RESOURCE}) with
  * `required !== false`. Provider-agnostic by design: an agent that drops the
- * resource entirely (e.g. Claude in native mode) or advertises it with
- * `required: false` (e.g. Codex on OpenAI) does not require a GitHub sign-in.
+ * resource entirely or advertises it with
+ * `required: false` does not require a GitHub sign-in.
  *
  * An absent `required` field is treated the same as `true` (see
  * {@link ProtectedResourceMetadata.required}).
@@ -1131,7 +1125,6 @@ export interface IAgentChatContext {
 	readonly turnTelemetryContext?: IAgentProviderTurnTelemetryContext;
 	readonly turnTelemetryCorrelation?: IAgentTurnTelemetryCorrelation;
 	/** Records provider-owned dispatch facts on the addressed turn, before progress can complete it. */
-	readonly reportCodexModelProvider?: (provider: CodexModelProvider) => void;
 	/**
 	 * Records, before progress can complete the addressed turn, that its send
 	 * found a provider session started before the first message: without a
@@ -1424,7 +1417,7 @@ export interface IAgentCreateChatResult {
 	/**
 	 * The SDK-level session URI that backs this chat, when the agent mints one in
 	 * the same session store its own {@link IAgent.listSessions} enumerates
-	 * (e.g. Claude). First-class and non-opaque — unlike {@link providerData} the
+	 *. First-class and non-opaque — unlike {@link providerData} the
 	 * orchestrator reads it to correlate and suppress the backing session so it
 	 * never surfaces as a top-level session. `undefined` when the agent keeps no
 	 * separately-enumerable backing session.

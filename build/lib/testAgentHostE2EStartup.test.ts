@@ -112,7 +112,7 @@ test('Agent Host E2E startup reuses, repairs, forces and explicitly skips Electr
 			defaultFullProfile: firstRun.includes('Agent Host test profile: full (default)'),
 			prProfile: prRun.includes('Agent Host test profile: pr (default)'),
 			preparations: await fs.readFile(path.join(repoRoot, '.build/preparations'), 'utf8'),
-		}, { reused: true, suitesPassed: 6, defaultFullProfile: true, prProfile: true, preparations: 'prepared\nprepared\n' });
+		}, { reused: true, suitesPassed: 2, defaultFullProfile: true, prProfile: true, preparations: 'prepared\nprepared\n' });
 	} finally {
 		await fs.rm(repoRoot, { recursive: true, force: true });
 	}
@@ -124,24 +124,23 @@ test('Agent Host E2E runs only the suites that a --runList file lists, and prepa
 		const { executable, run } = await createRunnerRepository(repoRoot);
 		// The test plan lists the files as `src/` paths; also with Windows line endings and separators, empty lines
 		// and unit test files.
-		await fs.writeFile(path.join(repoRoot, 'two.txt'), [
-			'src/vs/platform/agentHost/test/node/e2e/providers/claudeAgentHostE2E.integrationTest.ts',
+		await fs.writeFile(path.join(repoRoot, 'listed.txt'), [
 			'src\\vs\\platform\\agentHost\\test\\node\\e2e\\conformance\\agentHostConformance.integrationTest.ts',
 			'',
 			'src/vs/base/test/common/strings.test.ts',
 		].join('\r\n'));
 		await fs.writeFile(path.join(repoRoot, 'none.txt'), 'src/vs/platform/agentHost/test/node/protocol/handshake.integrationTest.ts\n');
-		const twoListed = run({}, ['--runList', 'two.txt']);
+		const listed = run({}, ['--runList', 'listed.txt']);
 		// Without the runtime, a run that prepares it records a preparation.
 		await fs.rm(path.join(repoRoot, executable));
 		const noneListed = run({}, ['--runList=none.txt']);
 		assert.deepStrictEqual({
-			suitesPassed: [...twoListed.matchAll(/^ {2}PASS (?<suite>[^:]+):/gm)].map(match => match.groups!.suite),
-			noneListed: noneListed.includes('None of the 3 Agent Host E2E suites is listed in'),
+			suitesPassed: [...listed.matchAll(/^ {2}PASS (?<suite>[^:]+):/gm)].map(match => match.groups!.suite),
+			noneListed: noneListed.includes('None of the 1 Agent Host E2E suites is listed in'),
 			prepared: await exists(path.join(repoRoot, '.build/preparations')),
 		}, {
 			// The longest suites run in two processes that split their tests.
-			suitesPassed: ['Conformance (1/2)', 'Conformance (2/2)', 'Claude (1/2)', 'Claude (2/2)'],
+			suitesPassed: ['Conformance (1/2)', 'Conformance (2/2)'],
 			noneListed: true,
 			prepared: false,
 		});
@@ -150,35 +149,27 @@ test('Agent Host E2E runs only the suites that a --runList file lists, and prepa
 	}
 });
 
-test('Agent Host E2E shards take the processes of the listed suites in turn, and a shard without any prepares nothing', async () => {
+test('Agent Host E2E shards run the selected conformance processes', async () => {
 	const repoRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'vscode-e2e-shard-'));
 	try {
-		const { executable, run } = await createRunnerRepository(repoRoot);
-		await fs.writeFile(path.join(repoRoot, 'three.txt'), [
+		const { run } = await createRunnerRepository(repoRoot);
+		await fs.writeFile(path.join(repoRoot, 'listed.txt'), [
 			'src/vs/platform/agentHost/test/node/e2e/conformance/agentHostConformance.integrationTest.ts',
-			'src/vs/platform/agentHost/test/node/e2e/providers/claudeAgentHostE2E.integrationTest.ts',
-			'src/vs/platform/agentHost/test/node/e2e/providers/codexAgentHostE2E.integrationTest.ts',
 		].join('\n'));
-		await fs.writeFile(path.join(repoRoot, 'one.txt'), 'src/vs/platform/agentHost/test/node/e2e/providers/codexAgentHostE2E.integrationTest.ts\n');
 		const passed = (output: string) => [...output.matchAll(/^ {2}PASS (?<suite>[^:]+):/gm)].map(match => match.groups!.suite);
 		const everySuite = run({}, ['--shard', '2/2']);
-		const firstListed = run({}, ['--shard', '1/2', '--runList', 'three.txt']);
-		const secondListed = run({}, ['--shard=2/2', '--runList', 'three.txt']);
-		// Without the runtime, a run that prepares it records a preparation.
-		await fs.rm(path.join(repoRoot, executable));
-		const emptyShard = run({}, ['--shard', '3/3', '--runList', 'one.txt']);
+		const firstListed = run({}, ['--shard', '1/2', '--runList', 'listed.txt']);
+		const secondListed = run({}, ['--shard=2/2', '--runList', 'listed.txt']);
 		assert.deepStrictEqual({
 			everySuite: passed(everySuite),
 			firstListed: passed(firstListed),
 			secondListed: passed(secondListed),
-			emptyShard: emptyShard.includes('Agent Host E2E shard 3/3 has none of the 2 processes of the selected suites.'),
 			prepared: await exists(path.join(repoRoot, '.build/preparations')),
 		}, {
-			// The longest suites run in two processes, the longest suite first.
-			everySuite: ['Conformance (2/2)', 'Claude (2/2)', 'Codex (2/2)'],
-			firstListed: ['Conformance (1/2)', 'Claude (1/2)', 'Codex (1/2)'],
-			secondListed: ['Conformance (2/2)', 'Claude (2/2)', 'Codex (2/2)'],
-			emptyShard: true,
+			// Conformance runs in two processes.
+			everySuite: ['Conformance (2/2)'],
+			firstListed: ['Conformance (1/2)'],
+			secondListed: ['Conformance (2/2)'],
 			prepared: false,
 		});
 	} finally {

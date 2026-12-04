@@ -32,13 +32,7 @@ interface ICoverageMetric {
 
 type Coverage = Record<MetricName, ICoverageMetric>;
 
-const providerPackages = [
-	'@anthropic-ai/claude-agent-sdk',
-	'@openai/codex',
-];
-
 const incompatibleFlags = [
-	'AGENT_HOST_REAL_CODEX',
 	'AGENT_HOST_REPLAY_RECORD',
 	'AGENT_HOST_UPDATE_AHP_SNAPSHOTS',
 	'AGENT_HOST_UPDATE_SNAPSHOTS',
@@ -102,10 +96,6 @@ function validateEnvironment(): void {
 		throw new Error(`Agent host E2E coverage requires deterministic replay; unset ${enabledFlags.join(', ')}`);
 	}
 
-	const missingPackages = providerPackages.filter(packageName => !existsSync(join(repoRoot, 'node_modules', ...packageName.split('/'))));
-	if (missingPackages.length > 0) {
-		throw new Error(`Agent host E2E coverage requires all provider dependencies; run pnpm install to add ${missingPackages.join(', ')}`);
-	}
 }
 
 function run(command: string, args: readonly string[], environment: NodeJS.ProcessEnv): void {
@@ -160,7 +150,7 @@ function writeStats(): void {
 				'src/vs/platform/agentHost/common/**/*.ts',
 				'src/vs/platform/agentHost/node/**/*.ts',
 			],
-			suites: ['conformance', 'claude', 'codex'],
+			suites: ['conformance'],
 		},
 		total,
 		files,

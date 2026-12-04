@@ -38,11 +38,10 @@ import { ChatPetAppearanceTarget, ChatPetVariant, IChatPetService } from '../../
 import { ChatPetCustomizationTab } from '../../../../../workbench/contrib/chat/browser/chatPetAchievementsEditorInput.js';
 import { NullHoverService } from '../../../../../platform/hover/test/browser/nullHoverService.js';
 import { IHoverService } from '../../../../../platform/hover/browser/hover.js';
-import { ICodexAccountService } from '../../../../../workbench/services/agentHost/browser/codexAccountService.js';
 import { IAuthenticationService } from '../../../../../workbench/services/authentication/common/authentication.js';
 import { ChatEntitlement, IChatEntitlementService } from '../../../../../workbench/services/chat/common/chatEntitlementService.js';
 import { AgentsWindowMenus } from '../../../../browser/agentsWindowMenus.js';
-import { getChatGPTRateLimitResetHover, shouldShowAccountPanelSummary, TitleBarAccountWidget } from '../../browser/account.contribution.js';
+import { shouldShowAccountPanelSummary, TitleBarAccountWidget } from '../../browser/account.contribution.js';
 import { getSessionsChatPetAchievementBadges, SessionsChatPetAchievementBadges } from '../../browser/chatPetAchievementBadges.js';
 
 suite('Sessions - Account Menu', () => {
@@ -114,10 +113,6 @@ suite('Sessions - Account Menu', () => {
 				override readonly onDidChangeSentiment = Event.None;
 				override readonly onDidChangeQuotaExceeded = Event.None;
 				override readonly onDidChangeQuotaRemaining = Event.None;
-			}());
-			instantiationService.stub(ICodexAccountService, new class extends mock<ICodexAccountService>() {
-				override readonly account = { status: 'signedOut' as const };
-				override readonly onDidChangeAccount = Event.None;
 			}());
 			const menuActions = [signedIn ? 'Settings' : 'First Action', 'Second Action'].map((title, index) => instantiationService.createInstance(
 				MenuItemAction, { id: signedIn && index === 0 ? 'workbench.action.openSettings' : `test.action${index}`, title }, undefined, undefined, undefined, undefined,
@@ -295,10 +290,6 @@ suite('Sessions - Account Menu', () => {
 			override readonly onDidChangeQuotaExceeded = Event.None;
 			override readonly onDidChangeQuotaRemaining = Event.None;
 		}());
-		instantiationService.stub(ICodexAccountService, new class extends mock<ICodexAccountService>() {
-			override readonly account = { status: 'signedOut' as const };
-			override readonly onDidChangeAccount = Event.None;
-		}());
 		const menuActions = [instantiationService.createInstance(MenuItemAction, { id: 'workbench.action.openSettings', title: 'Settings' }, undefined, undefined, undefined, undefined)];
 		instantiationService.stub(IMenuService, new class extends mock<IMenuService>() {
 			override createMenu() {
@@ -380,17 +371,6 @@ suite('Sessions - Account Menu', () => {
 		});
 	});
 
-	test('formats exact ChatGPT rate-limit reset hovers', () => {
-		const weeklyReset = new Date(2026, 9, 5, 16, 59);
-		const fiveHourReset = new Date(2026, 9, 5, 15, 6);
-		assert.deepStrictEqual({
-			weekly: getChatGPTRateLimitResetHover({ usedPercent: 1, windowDurationMins: 7 * 24 * 60, resetsAt: weeklyReset.getTime() / 1000 }),
-			fiveHour: getChatGPTRateLimitResetHover({ usedPercent: 3, windowDurationMins: 5 * 60, resetsAt: fiveHourReset.getTime() / 1000 }),
-		}, {
-			weekly: 'Resets on Oct 5, 2026 at 4:59 PM',
-			fiveHour: 'Resets at 3:06 PM',
-		});
-	});
 
 	test('shows unlocked badges first while the pet is enabled', () => {
 		assert.deepStrictEqual({

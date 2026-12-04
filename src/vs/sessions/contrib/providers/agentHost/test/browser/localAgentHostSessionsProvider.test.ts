@@ -12,7 +12,6 @@ import { buildAnnotationsUri } from '../../../../../../platform/agentHost/common
 import { toAgentHostClientCustomization } from '../../../../../../workbench/contrib/chat/common/agentHostSessionCustomizations.js';
 import { getAgentHostChatId } from '../../../../../../platform/agentHost/common/agentHostChatIdentity.js';
 import { agentModelConfigurationReportKey } from '../../../../../../platform/agentHost/common/agentModelConfiguration.js';
-import { resolveSignedOutWindowGate, SignedOutWindowGate } from '../../../../../../workbench/services/sessions/browser/sessionsAuthGate.js';
 import { withSessionSandboxPolicy } from '../../../../../../platform/agentHost/common/meta/agentSandboxPolicyMeta.js';
 import { withChatSandboxState, withSessionSandboxState } from '../../../../../../platform/agentHost/common/meta/agentSandboxStateMeta.js';
 import { spy, stub } from 'sinon';
@@ -30,15 +29,13 @@ import { basename, ExtUri, extUriIgnorePathCase, IExtUri, isEqual } from '../../
 import { mock, upcastPartial } from '../../../../../../base/test/common/mock.js';
 import { runWithFakedTimers } from '../../../../../../base/test/common/timeTravelScheduler.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../../base/test/common/utils.js';
-import { AgentSession, CODEX_AGENT_PROVIDER_ID, type IAgentCanvasCloseRequest, type IAgentCanvasInfo, type IAgentCanvasOpenRequest, type AgentCanvasOpenResult, type IAgentCreateChatRequestOptions, type IAgentCreateChatWorkspace, type IAgentCreateSessionConfig, type IAgentSessionConfigCompletionsParams, type IAgentSessionMetadata } from '../../../../../../platform/agentHost/common/agent.js';
+import { AgentSession, type IAgentCanvasCloseRequest, type IAgentCanvasInfo, type IAgentCanvasOpenRequest, type AgentCanvasOpenResult, type IAgentCreateChatRequestOptions, type IAgentCreateChatWorkspace, type IAgentCreateSessionConfig, type IAgentSessionConfigCompletionsParams, type IAgentSessionMetadata } from '../../../../../../platform/agentHost/common/agent.js';
 import { ChatProvidersConfigKey, ChatProvidersSettingId } from '../../../../../../platform/agentHost/common/agentHostChatProviders.js';
-import { agentSdkSetupStatusKey } from '../../../../../../platform/agentHost/common/agentSdkSetup.js';
 import { IAgentHostConnectionsService } from '../../../../../../platform/agentHost/common/agentHostConnectionsService.js';
-import { AgentHostCodexAgentEnabledSettingId, AgentHostPrewarmSessionsSettingId, IAgentHostService } from '../../../../../../platform/agentHost/common/agentService.js';
+import { AgentHostPrewarmSessionsSettingId, IAgentHostService } from '../../../../../../platform/agentHost/common/agentService.js';
 import { getAgentHostExtensionInitializeResultMeta } from '../../../../../../platform/agentHost/common/agentHostExtensionProtocol.js';
 import { AgentHostAutonomousAutomationsCapabilityMetaKey, agentHostAutomationSessionOrigin } from '../../../../../../platform/agentHost/common/meta/agentHostAutomationsMeta.js';
 import { AgentHostCreateChatWorkspaceCapabilityMetaKey } from '../../../../../../platform/agentHost/common/meta/agentHostCreateChatWorkspaceMeta.js';
-import { CODEX_ACCOUNT_META_KEY } from '../../../../../../platform/agentHost/common/codexAccount.js';
 import type { IAgentSubscription } from '../../../../../../platform/agentHost/common/state/agentSubscription.js';
 import type { InitializeResult } from '../../../../../../platform/agentHost/common/state/protocol/common/commands.js';
 import { BackgroundWorkKind, type BackgroundShellWork, type BackgroundSubagentWork, type BackgroundWork } from '../../../../../../platform/agentHost/common/state/protocol/channels-chat/state.js';
@@ -1274,49 +1271,6 @@ suite('LocalAgentHostSessionsProvider', () => {
 		]);
 	});
 
-	test('session types publish provider-neutral selection-time initialization', () => {
-		const configurationService = new TestConfigurationService();
-		configurationService.setUserConfiguration(AgentHostCodexAgentEnabledSettingId, true);
-		const codexAgent = { provider: CODEX_AGENT_PROVIDER_ID, displayName: 'Codex', description: '', models: [] } as AgentInfo;
-		const setup = { download: 'ready' as const, signInProviderName: 'ChatGPT' };
-		const rootState = (accountStatus: 'unknown' | 'signedIn' | 'signedOut', hasSetup = true): RootState => ({
-			agents: [codexAgent],
-			_meta: {
-				...(hasSetup ? { [agentSdkSetupStatusKey(CODEX_AGENT_PROVIDER_ID)]: setup } : {}),
-				[CODEX_ACCOUNT_META_KEY]: { status: accountStatus },
-			},
-		});
-		agentHost.setRootState(rootState('unknown'));
-		const provider = createProvider(disposables, agentHost, undefined, { configurationService });
-		let changes = 0;
-		disposables.add(provider.onDidChangeSessionTypes(() => changes++));
-
-		const initialization = () => provider.sessionTypes[0]?.initializationOnSelection;
-		const windowGate = () => resolveSignedOutWindowGate(provider.sessionTypes.map(type => type.authRequirement), initialization()?.canInitializeWithoutGitHub);
-		const states = [initialization()];
-		const windowGates = [windowGate()];
-		agentHost.setRootState(rootState('signedIn'));
-		states.push(initialization());
-		windowGates.push(windowGate());
-		agentHost.setRootState(rootState('signedOut'));
-		states.push(initialization());
-		windowGates.push(windowGate());
-		agentHost.setRootState(rootState('signedOut', false));
-		states.push(initialization());
-		windowGates.push(windowGate());
-
-		assert.deepStrictEqual({ states, windowGates, changes, configRequests: agentHost.resolveSessionConfigRequests }, {
-			states: [
-				{ canInitializeWithoutGitHub: true },
-				{ canInitializeWithoutGitHub: true },
-				{ canInitializeWithoutGitHub: false },
-				undefined,
-			],
-			windowGates: [SignedOutWindowGate.Proceed, SignedOutWindowGate.Proceed, SignedOutWindowGate.ForceGitHubSignIn, SignedOutWindowGate.ForceGitHubSignIn],
-			changes: 2,
-			configRequests: [],
-		});
-	});
 
 	test('shares the root-state listener across session adapters', () => {
 		agentHost.setAgents([{ provider: 'copilotcli', displayName: 'Copilot', description: '', models: [], capabilities: {} } as AgentInfo]);
@@ -1660,36 +1614,6 @@ suite('LocalAgentHostSessionsProvider', () => {
 		});
 	}));
 
-	for (const providerId of ['codex', 'copilotcli'] as const) {
-		test(`${providerId} external discovery notifications update the same session facade without refreshing the window`, () => runWithFakedTimers({}, async () => {
-			agentHost.setAgents([{ provider: providerId, displayName: providerId, description: '', models: [] } as AgentInfo]);
-			const configurationService = new TestConfigurationService();
-			configurationService.setUserConfiguration(AgentHostCodexAgentEnabledSettingId, true);
-			const provider = createProvider(disposables, agentHost, undefined, { configurationService });
-			await timeout(0);
-			const session = AgentSession.uri(providerId, 'external-live');
-			agentHost.fireNotification({
-				channel: 'ahp-root://', type: NotificationType.SessionAdded,
-				summary: {
-					resource: session.toString(), provider: providerId, title: 'Created externally',
-					status: ProtocolSessionStatus.Idle, createdAt: new Date(1000).toISOString(), modifiedAt: new Date(1000).toISOString(),
-					_meta: withSessionExternal(undefined, true),
-				},
-			});
-			await timeout(100);
-			const facade = provider.getSessions()[0];
-			fireSessionSummaryChanged(agentHost, 'external-live', {
-				title: 'Renamed externally', modifiedAt: new Date(2000).toISOString(),
-				workingDirectories: ['file:///project'], _meta: withSessionExternal(undefined, true),
-			}, providerId);
-			await timeout(100);
-			assert.deepStrictEqual({
-				identityPreserved: provider.getSessions()[0] === facade,
-				title: facade.title.get(), updatedAt: facade.updatedAt.get().getTime(),
-				external: facade.isExternal?.get(), listCalls: agentHost.listSessionsCallCount,
-			}, { identityPreserved: true, title: 'Renamed externally', updatedAt: 2000, external: true, listCalls: 1 });
-		}));
-	}
 
 	for (const delivery of ['action', 'summary', 'reconnect'] as const) {
 		test(`external adoption metadata updates the same facade via ${delivery}`, () => runWithFakedTimers({}, async () => {
@@ -1794,7 +1718,7 @@ suite('LocalAgentHostSessionsProvider', () => {
 		assert.deepStrictEqual(provider.sessionTypes, []);
 	});
 
-	test('session type icons use per-agent codicons', () => {
+	test('session type icons use the generic codicon', () => {
 		agentHost.setAgents([
 			{ provider: 'claude', displayName: 'Claude', description: '', models: [] } as AgentInfo,
 			{ provider: 'openai', displayName: 'OpenAI', description: '', models: [] } as AgentInfo,
@@ -1804,8 +1728,8 @@ suite('LocalAgentHostSessionsProvider', () => {
 		assert.deepStrictEqual(
 			provider.sessionTypes.map(t => ({ id: t.id, icon: t.icon.id, supportsWorktreeConfiguration: t.supportsWorktreeConfiguration })),
 			[
-				{ id: 'claude', icon: 'claude', supportsWorktreeConfiguration: true },
-				{ id: 'openai', icon: 'openai', supportsWorktreeConfiguration: true },
+				{ id: 'claude', icon: 'vm', supportsWorktreeConfiguration: true },
+				{ id: 'openai', icon: 'vm', supportsWorktreeConfiguration: true },
 				{ id: 'unknown-agent', icon: 'vm', supportsWorktreeConfiguration: true },
 			],
 		);
@@ -1858,112 +1782,10 @@ suite('LocalAgentHostSessionsProvider', () => {
 		});
 	});
 
-	test('always advertises agent-host Claude', () => {
-		agentHost.setAgents([
-			{ provider: 'copilotcli', displayName: 'Copilot', description: '', models: [] } as AgentInfo,
-			{ provider: 'claude', displayName: 'Claude', description: '', models: [] } as AgentInfo,
-		]);
-		const provider = createProvider(disposables, agentHost);
 
-		assert.deepStrictEqual(provider.sessionTypes.map(t => t.id), ['copilotcli', 'claude']);
-	});
 
-	test('gates agent-host Codex in the Agents window on the provider enablement setting', () => {
-		agentHost.setAgents([
-			{ provider: 'copilotcli', displayName: 'Copilot', description: '', models: [] } as AgentInfo,
-			{ provider: 'codex', displayName: 'Codex', description: '', models: [] } as AgentInfo,
-		]);
-		const configService = new TestConfigurationService();
-		configService.setUserConfiguration(AgentHostCodexAgentEnabledSettingId, false);
-		const provider = createProvider(disposables, agentHost, undefined, { configurationService: configService, isSessionsWindow: true });
 
-		assert.deepStrictEqual(provider.sessionTypes.map(t => t.id), ['copilotcli']);
 
-		let sessionTypesChanged = false;
-		disposables.add(provider.onDidChangeSessionTypes(() => { sessionTypesChanged = true; }));
-		configService.setUserConfiguration(AgentHostCodexAgentEnabledSettingId, true);
-		fireConfigChange(configService, AgentHostCodexAgentEnabledSettingId);
-
-		assert.deepStrictEqual({
-			sessionTypesChanged,
-			sessionTypes: provider.sessionTypes.map(t => t.id),
-		}, {
-			sessionTypesChanged: true,
-			sessionTypes: ['copilotcli', 'codex'],
-		});
-	});
-
-	test('policy-disabled saved sessions remain visible without advertising creation', () => {
-		const configurationService = new class extends TestConfigurationService {
-			override inspect<T>(key: string) {
-				const value = super.inspect<T>(key);
-				return { ...value, policyValue: key === 'chat.agentHost.claudeAgent.enabled' || key === 'chat.agentHost.codexAgent.enabled' ? value.value : undefined };
-			}
-		}({ 'chat.agentHost.claudeAgent.enabled': false, 'chat.agentHost.codexAgent.enabled': false });
-		const provider = createProvider(disposables, agentHost, undefined, { configurationService, isSessionsWindow: true });
-		fireSessionAdded(agentHost, 'claude-saved', { title: 'Claude saved', provider: 'claude' });
-		fireSessionAdded(agentHost, 'codex-saved', { title: 'Codex saved', provider: 'codex' });
-		assert.deepStrictEqual({
-			saved: provider.getSessions().map(s => s.sessionType).sort(),
-			creation: provider.sessionTypes.map(t => t.id),
-			interactivity: provider.getSessions().map(session => session.mainChat.get().interactivity.get()),
-		}, { saved: ['claude', 'codex'], creation: ['copilotcli'], interactivity: [ChatInteractivity.ReadOnly, ChatInteractivity.ReadOnly] });
-	});
-
-	test('listing policy-disabled saved sessions reads the policy once per agent, not once per session', () => {
-		let inspects = 0;
-		const configurationService = new class extends TestConfigurationService {
-			override inspect<T>(key: string) {
-				inspects++;
-				const value = super.inspect<T>(key);
-				return { ...value, policyValue: key === 'chat.agentHost.claudeAgent.enabled' ? value.value : undefined };
-			}
-		}({ 'chat.agentHost.claudeAgent.enabled': false });
-		const provider = createProvider(disposables, agentHost, undefined, { configurationService, isSessionsWindow: true });
-		for (let index = 0; index < 50; index++) {
-			fireSessionAdded(agentHost, `claude-${index}`, { title: `Claude ${index}`, provider: 'claude' });
-		}
-		provider.getSessions();
-		inspects = 0;
-		const listed = provider.getSessions().length;
-		assert.deepStrictEqual({ listed, inspects }, { listed: 50, inspects: 2 });
-	});
-
-	test('getSession finds by key exactly the saved sessions the agent gates list, without listing them', () => {
-		let listings = 0;
-		const configurationService = new class extends TestConfigurationService {
-			override inspect<T>(key: string) {
-				const value = super.inspect<T>(key);
-				return { ...value, policyValue: key === 'chat.agentHost.claudeAgent.enabled' ? value.value : undefined };
-			}
-		}({ 'chat.agentHost.claudeAgent.enabled': false, [AgentHostCodexAgentEnabledSettingId]: false });
-		const provider = createProvider(disposables, agentHost, undefined, {
-			configurationService,
-			isSessionsWindow: true,
-			providerCtor: class extends LocalAgentHostSessionsProvider {
-				override getAllSessions(): ISession[] {
-					listings++;
-					return super.getAllSessions();
-				}
-			},
-		});
-		fireSessionAdded(agentHost, 'copilot-saved');
-		fireSessionAdded(agentHost, 'claude-saved', { provider: 'claude' });
-		fireSessionAdded(agentHost, 'codex-saved', { provider: 'codex' });
-		const resources = ['agent-host-copilotcli:/copilot-saved', 'agent-host-claude:/claude-saved', 'agent-host-codex:/codex-saved', 'agent-host-copilotcli:/missing'].map(resource => URI.parse(resource));
-		const lookUp = () => resources.map(resource => provider.getSession(resource)?.resource.toString());
-		listings = 0;
-		const codexDisabled = lookUp();
-		configurationService.setUserConfiguration(AgentHostCodexAgentEnabledSettingId, true);
-		fireConfigChange(configurationService, AgentHostCodexAgentEnabledSettingId);
-		const codexEnabled = lookUp();
-
-		assert.deepStrictEqual({ listings, codexDisabled, codexEnabled }, {
-			listings: 0,
-			codexDisabled: [resources[0].toString(), resources[1].toString(), undefined, undefined],
-			codexEnabled: [resources[0].toString(), resources[1].toString(), resources[2].toString(), undefined],
-		});
-	});
 
 	test('getSession finds a parent session and the subagent fragment row an older host also lists, as either is removed', () => runWithFakedTimers<void>({ useFakeTimers: true }, async () => {
 		const parent = createSession('parent', { summary: 'Parent' });
@@ -2012,40 +1834,6 @@ suite('LocalAgentHostSessionsProvider', () => {
 		assert.deepStrictEqual({ added: management.getSession(added)?.resource.toString(), removed: management.getSession(removed)?.resource.toString() }, { added: added.toString(), removed: undefined });
 	});
 
-	for (const initiallyBlocked of [false, true]) {
-		test(`policy-disabled history never passively restores and releases existing subscriptions (cold=${initiallyBlocked})`, () => {
-			const setting = 'chat.agentHost.claudeAgent.enabled';
-			const configurationService = new class extends TestConfigurationService {
-				blocked = initiallyBlocked;
-				override inspect<T>(key: string) {
-					const value = super.inspect<T>(key);
-					return { ...value, policyValue: key === setting && this.blocked ? value.value : undefined };
-				}
-			}({ [setting]: !initiallyBlocked });
-			const provider = createProvider(disposables, agentHost, undefined, { configurationService, isSessionsWindow: true });
-			fireSessionAdded(agentHost, 'claude-policy', { title: 'Saved', provider: 'claude' });
-			const session = provider.getSessions()[0];
-			const backend = 'claude:/claude-policy';
-			const observe = () => disposables.add(autorun(reader => provider.getAgentMergeClientStateObservable(session.sessionId).read(reader)));
-			provider.getSessionByResource(session.resource);
-			const observer = observe();
-			const before = agentHost.sessionSubscribeCounts.get(backend) ?? 0;
-			configurationService.blocked = true;
-			configurationService.setUserConfiguration(setting, false);
-			fireConfigChange(configurationService, setting);
-			observer.dispose();
-			observe();
-			provider.getSessionByResource(session.resource);
-			provider.getSessionConfig(session.sessionId, session.mainChat.get().resource);
-			assert.deepStrictEqual({
-				before,
-				after: agentHost.sessionSubscribeCounts.get(backend) ?? 0,
-				released: agentHost.sessionUnsubscribeCounts.get(backend) ?? 0,
-				retained: provider.getSessions()[0] === session,
-				interactivity: session.mainChat.get().interactivity.get(),
-			}, { interactivity: ChatInteractivity.ReadOnly, before: initiallyBlocked ? 0 : 2, after: initiallyBlocked ? 0 : 2, released: initiallyBlocked ? 0 : 2, retained: true });
-		});
-	}
 
 	test('feedback follows advertised annotation resources and gracefully handles their absence', () => runWithFakedTimers<void>({ useFakeTimers: true }, async () => {
 		agentHost.initializeResult.set({ ...agentHost.initializeResult.get(), _meta: undefined }, undefined);
@@ -2171,141 +1959,9 @@ suite('LocalAgentHostSessionsProvider', () => {
 		}));
 	}
 
-	for (const agentProvider of ['claude', 'codex']) {
-		for (const initiallyBlocked of [false, true]) {
-			test(`policy-disabled ${agentProvider} history suspends changeset and feedback access (cold=${initiallyBlocked})`, () => {
-				const setting = `chat.agentHost.${agentProvider}Agent.enabled`;
-				const configurationService = new class extends TestConfigurationService {
-					blocked = initiallyBlocked;
-					override inspect<T>(key: string) {
-						const value = super.inspect<T>(key);
-						return { ...value, policyValue: key === setting && this.blocked ? value.value : undefined };
-					}
-				}({ [setting]: !initiallyBlocked });
-				const activeSession = observableValue<ITestSessionWithChat | undefined>('test.activeSession', undefined);
-				const provider = createProvider(disposables, agentHost, undefined, { configurationService, activeSession, isSessionsWindow: true });
-				const backend = `${agentProvider}:/policy-changes`;
-				const chatUri = buildDefaultChatUri(backend);
-				const changesetUri = `${chatUri}/changeset/uncommitted`;
-				agentHost.setSessionState('policy-changes', agentProvider, {
-					provider: agentProvider, title: 'Saved', status: ProtocolSessionStatus.Idle,
-					lifecycle: SessionLifecycle.Ready, activeClients: [], chats: [],
-					annotations: { resource: buildAnnotationsUri(backend), annotationCount: 0, entryCount: 0 },
-				});
-				agentHost.setChatState(chatUri, {
-					resource: chatUri, title: '', status: ProtocolSessionStatus.Idle,
-					modifiedAt: new Date(0).toISOString(), turns: [],
-					changesets: [{ label: 'Uncommitted Changes', uriTemplate: changesetUri, changeKind: 'uncommitted' }],
-				});
-				agentHost.setChangesetState(changesetUri, { status: ChangesetStatus.Ready, files: [] });
-				fireSessionAdded(agentHost, 'policy-changes', { title: 'Saved', provider: agentProvider });
-				const session = provider.getSessions()[0];
-				activeSession.set(new class extends mock<ITestSessionWithChat>() {
-					override readonly resource = session.resource;
-				}(), undefined);
-				disposables.add(autorun(reader => {
-					for (const changeset of session.mainChat.read(reader).changesets.read(reader) ?? []) {
-						changeset.changes.read(reader);
-					}
-				}));
-				const hasLiveSourceSubscriptions = () => [...agentHost.sessionSubscribeCounts].some(([resource, count]) =>
-					resource.startsWith(backend) && count > (agentHost.sessionUnsubscribeCounts.get(resource) ?? 0));
-				const before = { subscribed: hasLiveSourceSubscriptions(), feedback: !!provider.getFeedbackAnnotationsChannel(session.sessionId) };
-				configurationService.blocked = true;
-				configurationService.setUserConfiguration(setting, false);
-				fireConfigChange(configurationService, setting);
-				const blocked = { subscribed: hasLiveSourceSubscriptions(), feedback: !!provider.getFeedbackAnnotationsChannel(session.sessionId), interactivity: session.mainChat.get().interactivity.get() };
-				configurationService.blocked = false;
-				configurationService.setUserConfiguration(setting, true);
-				fireConfigChange(configurationService, setting);
-				assert.deepStrictEqual({
-					before,
-					blocked,
-					recovered: { subscribed: hasLiveSourceSubscriptions(), feedback: !!provider.getFeedbackAnnotationsChannel(session.sessionId) },
-					retained: provider.getSessions()[0] === session,
-				}, {
-					before: { subscribed: !initiallyBlocked, feedback: !initiallyBlocked },
-					blocked: { subscribed: false, feedback: false, interactivity: ChatInteractivity.ReadOnly },
-					recovered: { subscribed: true, feedback: true },
-					retained: true,
-				});
-			});
-		}
-	}
 
-	test('policy-disabled saved rows reject mutations and honor explicit deletion', async () => {
-		const setting = 'chat.agentHost.claudeAgent.enabled';
-		const configurationService = new class extends TestConfigurationService {
-			override inspect<T>(key: string) {
-				const value = super.inspect<T>(key);
-				return { ...value, policyValue: key === setting ? value.value : undefined };
-			}
-		}({ [setting]: false });
-		const provider = createProvider(disposables, agentHost, undefined, { configurationService, isSessionsWindow: true });
-		fireSessionAdded(agentHost, 'claude-policy', { title: 'Saved', provider: 'claude' });
-		const session = provider.getSessions()[0];
-		await assert.rejects(provider.renameSession(session.sessionId, 'Changed'), /organization has disabled/);
-		await assert.rejects(provider.createNewChat(session.sessionId), /organization has disabled/);
-		await assert.rejects(provider.forkChat(session.sessionId, session.resource, 'turn'), /organization has disabled/);
-		await assert.rejects(provider.createSideChat(session.sessionId, session.resource, 'turn'), /organization has disabled/);
-		await assert.rejects(provider.deleteSession(session.sessionId), /organization has disabled/);
-		await assert.rejects(provider.sendRequest(session.sessionId, session.resource, { query: 'Do not send' }), /organization has disabled/);
-		assert.strictEqual(session.title.get(), 'Saved');
-		fireSessionRemoved(agentHost, 'claude-policy', 'claude');
-		assert.deepStrictEqual(provider.getSessions(), []);
-	});
 
-	test('policy-disabled cached rows survive omission even when a sibling is listed', async () => {
-		const setting = 'chat.agentHost.claudeAgent.enabled';
-		const configurationService = new class extends TestConfigurationService {
-			override inspect<T>(key: string) {
-				const value = super.inspect<T>(key);
-				return { ...value, policyValue: key === setting ? value.value : undefined };
-			}
-		}({ [setting]: false });
-		agentHost.addSession(createSession('claude-kept', { provider: 'claude', summary: 'Kept' }));
-		agentHost.addSession(createSession('claude-omitted', { provider: 'claude', summary: 'Omitted' }));
-		const provider = createRefreshableProvider(disposables, agentHost, { configurationService, isSessionsWindow: true });
-		await provider.refreshForTest();
-		const original = provider.getSessions();
-		agentHost.stopListingSessions('claude-omitted');
-		await provider.refreshForTest();
-		assert.deepStrictEqual(provider.getSessions().map(session => session.title.get()).sort(), ['Kept', 'Omitted']);
-		assert.ok(provider.getSessions().every(session => original.includes(session)));
-	});
 
-	for (const removedBeforeResolve of [false, true]) {
-		test(`policy revoked during draft preconditions preserves the draft (removedBeforeResolve=${removedBeforeResolve})`, async () => {
-			const setting = 'chat.agentHost.claudeAgent.enabled';
-			const configurationService = new class extends TestConfigurationService {
-				blocked = false;
-				override inspect<T>(key: string) {
-					const value = super.inspect<T>(key);
-					return { ...value, policyValue: key === setting && this.blocked ? value.value : undefined };
-				}
-			}({ [setting]: true });
-			agentHost.setAgents([{ provider: 'claude', displayName: 'Claude', description: '', models: [] }]);
-			const barrier = new DeferredPromise<void>();
-			const provider = createProvider(disposables, agentHost, undefined, { configurationService, isSessionsWindow: true, workspaceTrustBarrier: barrier });
-			const draft = provider.createNewSession(URI.file('/home/user/project'), 'claude');
-			configurationService.blocked = true;
-			await configurationService.setUserConfiguration(setting, false);
-			fireConfigChange(configurationService, setting);
-			assert.strictEqual(draft.mainChat.get().interactivity.get(), ChatInteractivity.ReadOnly);
-			if (removedBeforeResolve) {
-				configurationService.blocked = false;
-				await configurationService.setUserConfiguration(setting, true);
-				fireConfigChange(configurationService, setting);
-			}
-			await barrier.complete();
-			await timeout(0);
-			assert.deepStrictEqual({ saved: provider.getSessions().length, created: agentHost.createdSessionUris.length }, { saved: 0, created: 0 });
-			configurationService.blocked = false;
-			await configurationService.setUserConfiguration(setting, true);
-			fireConfigChange(configurationService, setting);
-			assert.strictEqual(provider.getSessionByResource(draft.resource)?.resource.toString(), draft.resource.toString());
-		});
-	}
 
 	test('getSessions includes agent-host Claude sessions', () => {
 		agentHost.setAgents([
@@ -2334,7 +1990,7 @@ suite('LocalAgentHostSessionsProvider', () => {
 		assert.deepStrictEqual(
 			provider.getSessions().map(s => ({ sessionType: s.sessionType, icon: s.icon.id })).sort((a, b) => a.sessionType.localeCompare(b.sessionType)),
 			[
-				{ sessionType: 'claude', icon: 'claude' },
+				{ sessionType: 'claude', icon: 'vm' },
 				{ sessionType: 'unknown-agent', icon: 'vm' },
 			],
 		);
@@ -2937,38 +2593,6 @@ suite('LocalAgentHostSessionsProvider', () => {
 		}, { attempts: 6, rejectedSessions: 0, recovered: ['agent-host-copilotcli:/registration-retry'] });
 	});
 
-	test('a session whose agent reports nothing survives the refresh', () => runWithFakedTimers<void>({ useFakeTimers: true }, async () => {
-		// The host aggregates one listing across all of its agents, and an
-		// agent that cannot enumerate yet (SDK not downloaded) contributes an
-		// empty list instead of failing. Codex going quiet must not evict its
-		// sessions: `removed` is treated as a definitive deletion downstream
-		// and would discard the user's pins and groups.
-		agentHost.setAgents([
-			{ provider: 'copilotcli', displayName: 'Copilot', description: '', models: [] } as AgentInfo,
-			{ provider: 'codex', displayName: 'Codex', description: '', models: [] } as AgentInfo,
-		]);
-		const configurationService = new TestConfigurationService();
-		configurationService.setUserConfiguration(AgentHostCodexAgentEnabledSettingId, true);
-		agentHost.addSession(createSession('codex-1', { provider: 'codex', summary: 'Codex One' }));
-		agentHost.addSession(createSession('cli-1', { provider: 'copilotcli', summary: 'CLI One' }));
-
-		const provider = createRefreshableProvider(disposables, agentHost, { configurationService });
-		await timeout(0);
-
-		const changes: ISessionChangeEvent[] = [];
-		disposables.add(provider.onDidChangeSessions(e => changes.push(e)));
-
-		agentHost.stopListingSessions('codex-1');
-		await provider.refreshForTest();
-
-		assert.deepStrictEqual({
-			removed: changes.flatMap(c => c.removed.map(s => s.title.get())),
-			cachedTitles: provider.getSessions().map(s => s.title.get()).sort(),
-		}, {
-			removed: [],
-			cachedTitles: ['CLI One', 'Codex One'],
-		});
-	}));
 
 	test('a session missing while its agent still reports others is evicted', () => runWithFakedTimers<void>({ useFakeTimers: true }, async () => {
 		// The agent answered and listed a sibling session, so its namespace is
@@ -3218,7 +2842,7 @@ suite('LocalAgentHostSessionsProvider', () => {
 			storageService.store(cacheKey, JSON.stringify([{
 				session: backend.toString(), provider: 'ahp-session', startTime: 1000, modifiedTime: 2000,
 			}]), StorageScope.APPLICATION, StorageTarget.USER);
-			const configurationService = new TestConfigurationService({ 'chat.agentHost.codexAgent.enabled': true });
+			const configurationService = new TestConfigurationService();
 			const currentRun = disposables.add(new DisposableStore());
 			const host = new MockAgentHostService();
 			currentRun.add(toDisposable(() => host.dispose()));
@@ -3437,7 +3061,7 @@ suite('LocalAgentHostSessionsProvider', () => {
 		const nextHost = new MockAgentHostService();
 		disposables.add(toDisposable(() => nextHost.dispose()));
 		nextHost.setAuthenticationPending(true);
-		const provider = createProvider(disposables, nextHost, undefined, { storageService, configurationService: new TestConfigurationService({ 'chat.agentHost.codexAgent.enabled': true }) });
+		const provider = createProvider(disposables, nextHost, undefined, { storageService, configurationService: new TestConfigurationService() });
 		const rows = provider.getSessions().map(session => {
 			assert.ok(session instanceof AgentHostSessionAdapter);
 			return [session.resource.toString(), session.backendUri.toString(), session.agentProvider, session.sessionId];
@@ -10665,25 +10289,6 @@ suite('LocalAgentHostSessionsProvider', () => {
 		}
 	}
 
-	test('comparison permissions translate allow-all intent to each target harness without copying the source mode', async () => {
-		const provider = createProvider(disposables, agentHost);
-		const sourceSessionType = provider.sessionTypes[0].id;
-		const source = provider.createNewSession(URI.file('/home/user/project'), sourceSessionType, {
-			permissionId: 'autoApprove',
-			modeId: 'interactive',
-		});
-		await waitForSessionConfig(provider, source, config => config?.values.mode === 'interactive' && config.values.autoApprove === 'autoApprove');
-
-		const claude = provider.getComparisonPermissionOptionForSession(source.sessionId, 'claude');
-		const codex = provider.getComparisonPermissionOptionForSession(source.sessionId, CODEX_AGENT_PROVIDER_ID);
-		assert.deepStrictEqual({
-			claude: claude && { id: claude.id, mode: claude.comparisonModeId, allowAll: claude.isAllowAll },
-			codex: codex && { id: codex.id, mode: codex.comparisonModeId, allowAll: codex.isAllowAll },
-		}, {
-			claude: { id: 'bypassPermissions', mode: undefined, allowAll: true },
-			codex: { id: 'full-access', mode: undefined, allowAll: true },
-		});
-	});
 
 	test('comparison permissions inherit a running chat without requiring an unsent draft', () => {
 		const provider = createProvider(disposables, agentHost);
@@ -10697,14 +10302,11 @@ suite('LocalAgentHostSessionsProvider', () => {
 			config: { schema: createVSCodeSessionConfigSchema(), values: { mode: 'plan', autoApprove: 'assisted' } },
 		});
 		const permission = provider.getComparisonPermissionOptionForSession(session.sessionId, 'copilotcli', chat);
-		const translated = provider.getComparisonPermissionOptionForSession(session.sessionId, 'claude', chat);
 		assert.deepStrictEqual({
 			permission: permission && { id: permission.id, mode: permission.comparisonModeId },
-			translated: translated && { id: translated.id, allowAll: translated.isAllowAll },
 			withoutChat: provider.getPermissionOptionForSession(session.sessionId),
 		}, {
 			permission: { id: 'assisted', mode: 'plan' },
-			translated: { id: 'default', allowAll: undefined },
 			withoutChat: undefined,
 		});
 	});
@@ -12129,45 +11731,6 @@ suite('LocalAgentHostSessionsProvider', () => {
 		);
 	});
 
-	for (const agentProvider of ['copilotcli', 'codex', 'claude']) {
-		for (const supported of [false, true]) {
-			test(`${agentProvider} eager allocation registers its exact address before catalog publication (${supported})`, async () => {
-				agentHost.initializeResult.set({
-					...agentHost.initializeResult.get(),
-					_meta: { 'vscode.agentHost': true, 'vscode.ahpSessionUris': supported },
-				}, undefined);
-				agentHost.setAgents([{ provider: agentProvider, displayName: agentProvider, description: '', models: [] }]);
-				const registered: { backend: string; provider: string; subscribed: boolean }[] = [];
-				class RecordingProvider extends LocalAgentHostSessionsProvider {
-					protected override registerBackendSession(backendSession: URI, provider: string): void {
-						registered.push({
-							backend: backendSession.toString(),
-							provider,
-							subscribed: agentHost.sessionSubscribeCounts.has(backendSession.toString()),
-						});
-						super.registerBackendSession(backendSession, provider);
-					}
-				}
-				const provider = createProvider(disposables, agentHost, [{
-					type: `agent-host-${agentProvider}`, name: agentProvider, displayName: agentProvider, description: 'test', icon: undefined,
-				}], { providerCtor: RecordingProvider, configurationService: new TestConfigurationService({ [AgentHostCodexAgentEnabledSettingId]: true }) });
-				const draft = provider.createNewSession(URI.file('/home/user/project'), agentProvider);
-				await timeout(0);
-				const backend = `${supported ? 'ahp-session' : agentProvider}:${draft.resource.path}`;
-				assert.deepStrictEqual({
-					created: agentHost.createdSessionUris.map(resource => resource.toString()),
-					registered,
-					published: provider.getSessions().length,
-					frontend: draft.resource.scheme,
-				}, {
-					created: [backend],
-					registered: [{ backend, provider: agentProvider, subscribed: false }],
-					published: 0,
-					frontend: `agent-host-${agentProvider}`,
-				});
-			});
-		}
-	}
 
 	test('createNewSession does not eagerly create the backend session in an untrusted folder', async () => {
 		const provider = createProvider(disposables, agentHost, undefined, { workspaceTrusted: false });
@@ -16646,35 +16209,6 @@ suite('LocalAgentHostSessionsProvider', () => {
 				});
 			}));
 
-			test('a draft whose agent is disabled by policy is offered no workspace choices', () => runWithFakedTimers<void>({ useFakeTimers: true }, async () => {
-				agentHost.initializeResult.set({ ...agentHost.initializeResult.get(), _meta: { ...agentHost.initializeResult.get()._meta, [AgentHostCreateChatWorkspaceCapabilityMetaKey]: true } }, undefined);
-				agentHost.setAgents([
-					{ provider: 'copilotcli', displayName: 'Copilot', description: '', models: [], capabilities: { multipleChats: { fork: true }, multipleWorkingDirectories: {} } } as AgentInfo,
-					{ provider: 'claude', displayName: 'Claude', description: '', models: [], capabilities: { multipleChats: {}, multipleWorkingDirectories: {} } } as AgentInfo,
-				]);
-				const setting = 'chat.agentHost.claudeAgent.enabled';
-				const configurationService = new class extends TestConfigurationService {
-					override inspect<T>(key: string) {
-						const value = super.inspect<T>(key);
-						return { ...value, policyValue: key === setting ? value.value : undefined };
-					}
-				}({ [setting]: false });
-				const provider = createProvider(disposables, agentHost, undefined, { configurationService, isSessionsWindow: true });
-				const session = setupWorkspaceSession(provider, 'nested-policy');
-				const sessionUri = AgentSession.uri('copilotcli', 'nested-policy').toString();
-				const defaultChat = buildDefaultChatUri(sessionUri);
-				agentHost.setSessionState('nested-policy', 'copilotcli', makeState([
-					makeChatSummary(defaultChat, '', ProtocolSessionStatus.Idle, [repo.toString()]),
-					{ ...makeChatSummary(buildChatUri(sessionUri, 'claude-draft'), '', ProtocolSessionStatus.Idle), provider: 'claude' },
-				], { defaultChat, workingDirectories: [repo.toString()] }));
-				const claude = session.chats.get().find(chat => chat.resource.fragment === 'claude-draft')!.resource;
-
-				const error = await provider.resolveNestedChatFolder(session.sessionId, claude, other, CancellationToken.None).then(() => undefined, e => e);
-				assert.deepStrictEqual({
-					support: provider.getNestedChatWorkspaceSupport(session.sessionId, claude, undefined),
-					error: error instanceof NestedChatWorkspaceError ? error.kind : error,
-				}, { support: undefined, error: 'notSupported' });
-			}));
 		});
 
 		test('sendRequest keeps a peer chat model loaded while dispatching', async () => {
@@ -17398,7 +16932,7 @@ suite('LocalAgentHostSessionsProvider', () => {
 			quickChat: getHomeLabel(URI.joinPath(claudeHome, 'artifact.md')),
 			root: getHomeLabel(URI.file('/artifact.md')),
 		}, {
-			formatterCount: 3,
+			formatterCount: 2,
 			quickChat: 'claude/Claude Quick Chat',
 			root: 'claude/Root Quick Chat',
 		});
@@ -17578,42 +17112,6 @@ suite('LocalAgentHostSessionsProvider', () => {
 		);
 	});
 
-	test('sendRequest only commits a session of the same type, ignoring a foreign-type session that appears mid-send', async () => {
-		// Regression test: the local agent host runs a single provider whose
-		// session cache holds every agent-host session type (codex, claude,
-		// copilot). When a slow session (e.g. codex cold start) is sent while a
-		// session of a DIFFERENT type appears in the cache, `_waitForNewSession`
-		// must not latch onto that foreign session and return it as the codex
-		// commit — otherwise the active session is swapped to the wrong type.
-		const codexAndClaude = [
-			{ type: 'agent-host-codex', name: 'codex', displayName: 'Codex', description: 'test', icon: undefined },
-			{ type: 'agent-host-claude', name: 'claude', displayName: 'Claude', description: 'test', icon: undefined },
-		];
-		agentHost.setAgents([
-			{ provider: 'codex', displayName: 'Codex', description: '', models: [] } as AgentInfo,
-			{ provider: 'claude', displayName: 'Claude', description: '', models: [] } as AgentInfo,
-		]);
-		const configurationService = new TestConfigurationService();
-		configurationService.setUserConfiguration(AgentHostCodexAgentEnabledSettingId, true);
-		const provider = createProvider(disposables, agentHost, codexAndClaude, {
-			openSession: true,
-			configurationService,
-			sendRequest: async resource => {
-				// While the codex send is in flight, a foreign-type (claude)
-				// session shows up in the host's list (e.g. restored from an
-				// earlier run), and the real codex session also commits.
-				agentHost.addSession(createSession('foreign-claude', { provider: 'claude', summary: 'Foreign Claude' }));
-				agentHost.addSession(createSession(AgentSession.id(resource), { provider: 'codex', summary: 'Real Codex' }));
-				return { kind: 'sent' as const, data: {} as ChatSendResult extends { kind: 'sent'; data: infer D } ? D : never };
-			},
-		});
-
-		const session = provider.createNewSession(URI.parse('file:///home/user/project'), 'codex');
-		const chat = await provider.createNewChat(session.sessionId);
-		const committed = await provider.sendRequest(session.sessionId, chat.resource, { query: 'hello' });
-
-		assert.strictEqual(committed.resource.scheme, 'agent-host-codex', `expected the committed session to be the codex session, got ${committed.resource.toString()}`);
-	});
 
 	test('sendRequest ignores newly discovered same-type archived and unarchived sessions until its own session appears', async () => {
 		const provider = createProvider(disposables, agentHost, undefined, {
@@ -19108,10 +18606,9 @@ suite('LocalAgentHostSessionsProvider', () => {
 		agentHost.setChatState(peer, { ...peerSummary, turns: [], config: { values: { autoApprove: 'autoApprove' } } });
 		await timeout(0);
 		const permission = provider.getComparisonPermissionOptionForSession(session.sessionId, 'copilotcli', peerResource);
-		const translated = provider.getComparisonPermissionOptionForSession(session.sessionId, 'claude', peerResource);
 		assert.deepStrictEqual({
-			before, permission: permission?.id, translated: translated?.id,
-		}, { before: undefined, permission: 'autoApprove', translated: 'bypassPermissions' });
+			before, permission: permission?.id,
+		}, { before: undefined, permission: 'autoApprove' });
 	}));
 
 	test('configuration leases await hidden chat values and survive visibility changes until every lease is released', () => runWithFakedTimers<void>({ useFakeTimers: true }, async () => {
@@ -19271,22 +18768,22 @@ suite('LocalAgentHostSessionsProvider', () => {
 	});
 
 	test('offers only the creation permission choices a resolved configuration can apply and policy allows, also for a quick chat', async () => {
-		agentHost.setAgents([{ provider: 'claude', displayName: 'Claude', description: '', models: [] } as AgentInfo]);
+		agentHost.setAgents([{ provider: 'conforming-host', displayName: 'Conforming Host', description: '', models: [] } as AgentInfo]);
 		const provider = createProvider(disposables, agentHost);
 		const restricted = createProvider(disposables, agentHost, undefined, { configurationService: createPolicyRestrictedConfigurationService() });
 		agentHost.resolveSessionConfigHandler = () => ({
-			schema: createVSCodeSessionConfigSchema({ permissionMode: { type: 'string', title: 'Permissions', enum: ['default', 'acceptEdits', 'plan', 'bypassPermissions'] } }),
+			schema: createVSCodeSessionConfigSchema(),
 			values: {},
 		});
-		const config = await provider.resolveSessionConfigForCreation(undefined, 'claude', CancellationToken.None);
+		const config = await provider.resolveSessionConfigForCreation(undefined, 'conforming-host', CancellationToken.None);
 		assert.deepStrictEqual({
 			workspace: agentHost.resolveSessionConfigRequests.map(request => request.workingDirectory?.toString()),
-			applicable: provider.getPermissionOptionsForCreation('claude', config).map(option => option.id),
-			policyRestricted: restricted.getPermissionOptionsForCreation('claude', config).map(option => option.id),
+			applicable: provider.getPermissionOptionsForCreation('conforming-host', config).map(option => option.id),
+			policyRestricted: restricted.getPermissionOptionsForCreation('conforming-host', config).map(option => option.id),
 		}, {
 			workspace: [undefined],
-			applicable: ['default', 'acceptEdits', 'plan', 'bypassPermissions'],
-			policyRestricted: ['default', 'plan'],
+			applicable: ['default', 'assisted', 'autoApprove'],
+			policyRestricted: ['default'],
 		});
 	});
 

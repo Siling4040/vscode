@@ -40,7 +40,7 @@ import { IUriIdentityService } from '../../../../../../platform/uriIdentity/comm
 import { IChat, ISession, SessionStatus } from '../../../../../services/sessions/common/session.js';
 import { EditorWindowMainSessionHost, EditorWindowShownChatService, IEditorWindowShownChatService } from '../../../browser/agentsView/editorWindowMainSessionHost.js';
 import { ChatConfiguration, getDefaultNewChatSessionTypeAndReason, OPEN_AGENTS_WINDOW_COMMAND_ID, OPEN_WORKSPACE_IN_AGENTS_WINDOW_COMMAND_ID } from '../../../../chat/common/constants.js';
-import { IChatSessionsService, localChatSessionType, SessionType } from '../../../../chat/common/chatSessionsService.js';
+import { IChatSessionsService, localChatSessionType } from '../../../../chat/common/chatSessionsService.js';
 import { MockChatSessionsService } from '../../../../chat/test/common/mockChatSessionsService.js';
 import { TestContextService, TestStorageService } from '../../../../../test/common/workbenchTestServices.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../../platform/storage/common/storage.js';
@@ -282,7 +282,7 @@ suite('ChatViewSessionsGate', () => {
 		createGate(true, undefined, { [ChatConfiguration.DefaultToCopilotHarness]: false }, service => {
 			instantiationService = service;
 			const chatSessionsService = new MockChatSessionsService();
-			chatSessionsService.setContributions([{ type: SessionType.AgentHostClaude, name: 'claude', displayName: 'Claude', description: 'Claude' }]);
+			chatSessionsService.setContributions([{ type: 'agent-host-claude', name: 'claude', displayName: 'Claude', description: 'Claude' }]);
 			service.stub(IChatSessionsService, chatSessionsService);
 			service.stub(IStorageService, disposables.add(new TestStorageService()));
 			service.stub(IWorkspaceContextService, new TestContextService());
@@ -295,7 +295,7 @@ suite('ChatViewSessionsGate', () => {
 		change(ChatConfiguration.EditorLocalAgentEnabled, false);
 		const localOff = newChatType();
 
-		assert.deepStrictEqual({ localOn, localOff }, { localOn: localChatSessionType, localOff: SessionType.AgentHostClaude });
+		assert.deepStrictEqual({ localOn, localOff }, { localOn: localChatSessionType, localOff: 'agent-host-claude' });
 	});
 
 	test('registers the accessibility help of the list and of its Undo notice as the window starts, also with the setting off, so that the help that the window installs then opens in the list once the setting turns on', () => {

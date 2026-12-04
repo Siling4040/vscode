@@ -5,7 +5,6 @@
 
 import { isRemoteAgentHostSessionType } from '../../../../../../platform/agentHost/common/agentHostSessionType.js';
 import { ITelemetryService } from '../../../../../../platform/telemetry/common/telemetry.js';
-import { SessionType } from '../../../common/chatSessionsService.js';
 
 /** Where a Local chat is moved from: the Move to Copilot action, or Continue In. */
 export type LocalChatMigrationEntryPoint = 'move' | 'continueIn';
@@ -29,18 +28,11 @@ export type LocalChatMigrationLocation = 'panel' | 'editor' | 'agentsWindow';
  * the host's address, so it is never reported.
  */
 export type LocalChatMigrationTarget =
-	| typeof SessionType.AgentHostClaude
-	| typeof SessionType.AgentHostCodex
 	| 'remoteAgentHost'
 	| 'otherAgentHost';
 
 /** Maps the session type a Local chat is moved to onto a value that is safe to report. */
 export function getLocalChatMigrationTarget(sessionType: string): LocalChatMigrationTarget {
-	switch (sessionType) {
-		case SessionType.AgentHostClaude:
-		case SessionType.AgentHostCodex:
-			return sessionType;
-	}
 	return isRemoteAgentHostSessionType(sessionType) ? 'remoteAgentHost' : 'otherAgentHost';
 }
 

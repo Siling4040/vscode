@@ -104,16 +104,14 @@ suite('getSessionTypeAvailability', () => {
 	ensureNoDisposablesAreLeakedInTestSuite();
 
 	test('setup cannot override enterprise policy', () => {
-		assert.deepStrictEqual([false, true].map(canInitialize =>
-			getSessionTypePickerAvailability(SessionType.AgentHostCopilot, SessionTypeAvailability.DisabledByPolicy, canInitialize)),
-			[SessionTypeAvailability.DisabledByPolicy, SessionTypeAvailability.DisabledByPolicy]);
+		assert.strictEqual(getSessionTypePickerAvailability(SessionType.AgentHostCopilot, SessionTypeAvailability.DisabledByPolicy), SessionTypeAvailability.DisabledByPolicy);
 	});
 
 	test('Copilot Agent Host remains setup-selectable while signed out', () => {
-		const availability = (type: string) => getSessionTypePickerAvailability(type, SessionTypeAvailability.SignInRequired, false);
+		const availability = (type: string) => getSessionTypePickerAvailability(type, SessionTypeAvailability.SignInRequired);
 		assert.deepStrictEqual({
 			copilot: availability(SessionType.AgentHostCopilot),
-			claude: availability(SessionType.AgentHostClaude),
+			claude: availability('agent-host-claude'),
 			legacyCopilot: availability(SessionType.CopilotCLI),
 		}, {
 			copilot: SessionTypeAvailability.Available,
@@ -122,11 +120,6 @@ suite('getSessionTypeAvailability', () => {
 		});
 	});
 
-	test('a harness with an initialization path stays selectable without models', () => {
-		assert.deepStrictEqual([false, true].map(canInitialize =>
-			getSessionTypePickerAvailability(SessionType.AgentHostClaude, SessionTypeAvailability.NoModels, canInitialize)),
-			[SessionTypeAvailability.NoModels, SessionTypeAvailability.Available]);
-	});
 
 	function availability(config: ITypeConfig, entitlement: ChatEntitlement, modelTargets: readonly (string | undefined)[] = [], anonymous = false): SessionTypeAvailability {
 		return getSessionTypeAvailability(
@@ -167,9 +160,9 @@ suite('getSessionTypeAvailability', () => {
 
 		assert.deepStrictEqual({
 			signedOutCopilot: getAvailability(SessionType.AgentHostCopilot, ChatEntitlement.Unknown),
-			signedOutClaude: getAvailability(SessionType.AgentHostClaude, ChatEntitlement.Unknown),
-			freeClaude: getAvailability(SessionType.AgentHostClaude, ChatEntitlement.Free),
-			proClaude: getAvailability(SessionType.AgentHostClaude, ChatEntitlement.Pro),
+			signedOutClaude: getAvailability('agent-host-claude', ChatEntitlement.Unknown),
+			freeClaude: getAvailability('agent-host-claude', ChatEntitlement.Free),
+			proClaude: getAvailability('agent-host-claude', ChatEntitlement.Pro),
 		}, {
 			signedOutCopilot: SessionTypeAvailability.SignInRequired,
 			signedOutClaude: SessionTypeAvailability.SignInRequired,

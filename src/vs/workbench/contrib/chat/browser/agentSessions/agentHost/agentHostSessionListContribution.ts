@@ -6,8 +6,8 @@
 import { CancellationToken } from '../../../../../../base/common/cancellation.js';
 import { onUnexpectedError } from '../../../../../../base/common/errors.js';
 import { Disposable, DisposableMap, DisposableStore } from '../../../../../../base/common/lifecycle.js';
-import { autorun, IObservable, runOnChange } from '../../../../../../base/common/observable.js';
-import { affectsAgentHostProviderPreference, getPolicyUnavailableLocalAgentHostProviders, isLocalAgentHostProviderDisabledByPolicy, IAgentHostService, shouldSurfaceLocalAgentHostProvider, type AgentProvider } from '../../../../../../platform/agentHost/common/agentService.js';
+import { autorun, IObservable } from '../../../../../../base/common/observable.js';
+import { IAgentHostService, type AgentProvider } from '../../../../../../platform/agentHost/common/agentService.js';
 import { IAgentHostEnablementService } from '../../../../../../platform/agentHost/common/agentHostEnablementService.js';
 import { type AgentInfo, type RootState } from '../../../../../../platform/agentHost/common/state/sessionState.js';
 import { IConfigurationService } from '../../../../../../platform/configuration/common/configuration.js';
@@ -32,11 +32,8 @@ export class AgentHostSessionListContribution extends Disposable implements IWor
 
 	private readonly _agentRegistrations = this._register(new DisposableMap<AgentProvider, DisposableStore>());
 
-	private readonly _historyRegistrations = this._register(new DisposableMap<AgentProvider, DisposableStore>());
 
 	private readonly _isSessionsWindow: boolean;
-	/** Whether it lists every agent's sessions, as the Agents window does, rather than only the agents editor windows show. */
-	private readonly _surfacesAllAgents: IObservable<boolean>;
 	private readonly _listAllSessions: IObservable<boolean>;
 	private readonly _movedChatEditors: MovedChatEditorRetargeter;
 	private _initialized = false;
@@ -59,7 +56,6 @@ export class AgentHostSessionListContribution extends Disposable implements IWor
 		this._movedChatEditors = new MovedChatEditorRetargeter(editorGroupsService, editorService);
 
 		this._isSessionsWindow = environmentService.isSessionsWindow;
-		this._surfacesAllAgents = chatViewSessionsListService.surfacesAllLocalAgentHostAgents;
 		this._listAllSessions = chatViewSessionsListService.listsAllSessions;
 
 		if (this._isSessionsWindow) {
@@ -75,7 +71,6 @@ export class AgentHostSessionListContribution extends Disposable implements IWor
 				}
 			} else {
 				this._agentRegistrations.clearAndDisposeAll();
-				this._historyRegistrations.clearAndDisposeAll();
 			}
 		}));
 	}
@@ -87,7 +82,7 @@ export class AgentHostSessionListContribution extends Disposable implements IWor
 		this._initialized = true;
 		// With worktree support, also the sessions whose project is a folder of the window, such as those in its worktrees
 		const matchProjectRoot = observeOnInAgentsMode(ChatConfiguration.EditorWindowEnableWorktree, this._configurationService, this._agentsModeService);
-		const sessionListStore = this._register(this._instantiationService.createInstance(AgentHostSessionListStore, this._agentHostService, { retainUnlistedProvider: provider => isLocalAgentHostProviderDisabledByPolicy(provider, this._configurationService), matchProjectRoot, listAllSessions: this._listAllSessions }));
+		const sessionListStore = this._register(this._instantiationService.createInstance(AgentHostSessionListStore, this._agentHostService, { matchProjectRoot, listAllSessions: this._listAllSessions }));
 		this._sessionListStore = sessionListStore;
 
 		this._register(this._agentHostService.rootState.onDidChange(rootState => {
@@ -102,53 +97,22 @@ export class AgentHostSessionListContribution extends Disposable implements IWor
 		const initialRootState = this._agentHostService.rootState.value;
 		this._handleRootStateChange(initialRootState, sessionListStore);
 
-		this._register(this._configurationService.onDidChangeConfiguration(e => {
-			if (!affectsAgentHostProviderPreference(e, this._surfacesAllAgents.get())) {
-				return;
-			}
-			const current = this._agentHostService.rootState.value;
-			this._handleRootStateChange(current, sessionListStore);
-		}));
-		// The agents a window surfaces change too as it starts or stops showing the sessions of the Agents window
-		this._register(runOnChange(this._surfacesAllAgents, () => this._handleRootStateChange(this._agentHostService.rootState.value, sessionListStore)));
-	}
 
-	private _shouldRegisterAgent(provider: AgentProvider): boolean {
-		return shouldSurfaceLocalAgentHostProvider(provider, this._configurationService, this._surfacesAllAgents.get());
 	}
 
 	private _handleRootStateChange(rootState: RootState | Error | undefined, sessionListStore: AgentHostSessionListStore): void {
 		if (!this._agentHostEnablementService.enabled.get()) {
 			return;
 		}
-		const allowed = rootState && !(rootState instanceof Error) ? rootState.agents.filter(agent => this._shouldRegisterAgent(agent.provider)) : undefined;
+		const allowed = rootState && !(rootState instanceof Error) ? rootState.agents : undefined;
 		const incoming = allowed ? new Set(allowed.map(agent => agent.provider)) : undefined;
 
 		for (const [provider] of this._agentRegistrations) {
-			if (!this._shouldRegisterAgent(provider) || incoming?.has(provider) === false) {
+			if (incoming?.has(provider) === false) {
 				this._agentRegistrations.deleteAndDispose(provider);
 			}
 		}
 
-		const unavailable = new Set(getPolicyUnavailableLocalAgentHostProviders(this._configurationService, this._surfacesAllAgents.get()));
-		for (const [provider] of this._historyRegistrations) {
-			if (!unavailable.has(provider)) {
-				this._historyRegistrations.deleteAndDispose(provider);
-			}
-		}
-		for (const provider of unavailable) {
-			if (!this._historyRegistrations.has(provider)) {
-				const store = new DisposableStore();
-				this._historyRegistrations.set(provider, store);
-				const sessionType = `agent-host-${provider}`;
-				const controller = store.add(this._instantiationService.createInstance(AgentHostSessionListController, sessionType, provider, sessionListStore, undefined, 'local', false));
-				store.add(this._chatSessionsService.registerChatSessionItemController(sessionType, {
-					onDidChangeChatSessionItems: controller.onDidChangeChatSessionItems,
-					get items() { return controller.items; },
-					refresh: token => controller.refresh(token),
-				}));
-			}
-		}
 		if (!allowed) {
 			return;
 		}

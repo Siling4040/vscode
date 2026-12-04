@@ -195,7 +195,7 @@ suite('platform/agentHost - AgentHostOTelService (integration)', () => {
 		};
 		for (const captureIdentity of [false, true]) {
 			const normalized = normalizeAgentHostOtlpBody(Buffer.from(JSON.stringify(payload)), captureIdentity);
-			const result: typeof payload = JSON.parse(normalized.body.toString());
+			const result: typeof payload = JSON.parse(normalized.toString());
 			const resource = result.resourceSpans[0];
 			const scope = resource.scopeSpans[0];
 			const span = scope.spans[0];
@@ -934,13 +934,13 @@ suite('platform/agentHost - AgentHostOTelService (integration)', () => {
 		});
 	});
 
-	test('normalizes resources and narrowly filters Codex 0.142 auth polling spans', () => {
+	test('normalizes resources without removing spans', () => {
 		const payload = {
 			resourceSpans: [
 				{
 					resource: {
 						attributes: [
-							{ key: 'service.name', value: { stringValue: 'codex-app-server' } },
+							{ key: 'service.name', value: { stringValue: 'test-service' } },
 							{ key: 'service.namespace', value: { stringValue: 'foreign' } },
 							{ key: 'deployment.environment.name', value: { stringValue: 'test' } },
 						]
@@ -948,29 +948,28 @@ suite('platform/agentHost - AgentHostOTelService (integration)', () => {
 					scopeSpans: [
 						{
 							spans: [
-								{ name: 'auth', attributes: [{ key: 'code.module.name', value: { stringValue: 'codex_login::auth::manager' } }] },
+								{ name: 'auth', attributes: [{ key: 'code.module.name', value: { stringValue: 'test::auth::manager' } }] },
 								{ name: 'auth', attributes: [{ key: 'code.module.name', value: { stringValue: 'other::module' } }] },
 								{ name: 'list_models', attributes: [] },
 							]
 						},
 						{ spans: [] },
-						{ spans: [{ name: 'auth', attributes: [{ key: 'code.module.name', value: { stringValue: 'codex_login::auth::manager' } }] }] },
+						{ spans: [{ name: 'auth', attributes: [{ key: 'code.module.name', value: { stringValue: 'test::auth::manager' } }] }] },
 					],
 				},
 				{
 					resource: { attributes: [{ key: 'service.name', value: { stringValue: 'another-service' } }] },
-					scopeSpans: [{ spans: [{ name: 'auth', attributes: [{ key: 'code.module.name', value: { stringValue: 'codex_login::auth::manager' } }] }] }],
+					scopeSpans: [{ spans: [{ name: 'auth', attributes: [{ key: 'code.module.name', value: { stringValue: 'test::auth::manager' } }] }] }],
 				},
 				{ resource: { attributes: [{ key: 'custom', value: { stringValue: 'kept' } }] }, scopeSpans: [] },
 			],
 		};
 
 		const normalized = normalizeAgentHostOtlpBody(Buffer.from(JSON.stringify(payload)));
-		const result = JSON.parse(normalized.body.toString('utf8')) as typeof payload;
-		strictEqual(normalized.filteredSpanCount, 2);
-		deepStrictEqual(result.resourceSpans[0].scopeSpans[0].spans.map(span => span.name), ['auth', 'list_models']);
+		const result = JSON.parse(normalized.toString('utf8')) as typeof payload;
+		deepStrictEqual(result.resourceSpans[0].scopeSpans[0].spans.map(span => span.name), ['auth', 'auth', 'list_models']);
 		deepStrictEqual(result.resourceSpans[0].scopeSpans[1].spans, []);
-		deepStrictEqual(result.resourceSpans[0].scopeSpans[2].spans, []);
+		strictEqual(result.resourceSpans[0].scopeSpans[2].spans.length, 1);
 		strictEqual(result.resourceSpans[1].scopeSpans[0].spans.length, 1);
 		ok(result.resourceSpans[0].resource.attributes.some(attribute => attribute.key === 'deployment.environment.name' && attribute.value.stringValue === 'test'));
 		ok(result.resourceSpans.every(resourceSpan => resourceSpan.resource.attributes.some(attribute => attribute.key === 'service.namespace' && attribute.value.stringValue === 'vscode.agent-host')));

@@ -2060,7 +2060,7 @@ suite('ChatListRenderer', () => {
 	}));
 
 	suite('shouldHideChatUserIdentity', () => {
-		test('hides local Copilot and Agent Host Copilot response identity', () => {
+		test('hides only the Copilot username, the Agents window and system-initiated requests', () => {
 			assert.deepStrictEqual([
 				shouldHideChatUserIdentity('GitHub Copilot', URI.from({ scheme: 'vscode-chat-editor' }), true, false, false),
 				shouldHideChatUserIdentity('Copilot', URI.from({ scheme: 'agent-host-copilotcli' }), true, false, false),
@@ -2073,9 +2073,9 @@ suite('ChatListRenderer', () => {
 				shouldHideChatUserIdentity('User', URI.from({ scheme: 'vscode-chat-editor' }), false, false, true),
 			], [
 				true,
-				true,
 				false,
-				true,
+				false,
+				false,
 				false,
 				false,
 				false,

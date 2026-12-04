@@ -60,7 +60,7 @@ import { isEqual } from '../../../../../../base/common/resources.js';
 import { URI } from '../../../../../../base/common/uri.js';
 import { generateUuid } from '../../../../../../base/common/uuid.js';
 import { newAgentHostSessionUri } from '../../../../../../platform/agentHost/common/agentHostSessionIdentity.js';
-import { AgentHostPrewarmSessionsSettingId, IAgentHostService, isLocalAgentHostProviderDisabledByPolicy } from '../../../../../../platform/agentHost/common/agentService.js';
+import { AgentHostPrewarmSessionsSettingId, IAgentHostService } from '../../../../../../platform/agentHost/common/agentService.js';
 import { IAgentHostConnectionsService, IAgentHostSessionResolution } from '../../../../../../platform/agentHost/common/agentHostConnectionsService.js';
 import { KNOWN_MODE_VALUES, SessionConfigKey } from '../../../../../../platform/agentHost/common/sessionConfigKeys.js';
 import { migrateLegacyAutopilotConfig } from '../../../../../../platform/agentHost/common/agentHostSchema.js';
@@ -644,7 +644,6 @@ export class AgentHostUntitledProvisionalSessionService extends Disposable imple
 	async prepareSessionConfig(sessionResource: URI, token = CancellationToken.None): Promise<void> {
 		const provider = getLocalAgentHostSessionProvider(sessionResource);
 		if (token.isCancellationRequested || this._store.isDisposed || this._environmentService.isSessionsWindow || !provider || !isUntitledChatSession(sessionResource)
-			|| isLocalAgentHostProviderDisabledByPolicy(provider, this._configurationService)
 			|| this.get(sessionResource) || this.getResolvedConfig(sessionResource) || this.getPreparedSessionConfig(sessionResource)) {
 			return;
 		}
@@ -663,8 +662,7 @@ export class AgentHostUntitledProvisionalSessionService extends Disposable imple
 				if (!await isAgentHostTargetFolderTrusted(workingDirectory, this._workspaceTrustManagementService)
 					|| token.isCancellationRequested || this._store.isDisposed || generation !== this._preparedConfigGeneration || this._resolvedConfigRequestSeq.get(sessionResource) !== seq
 					|| !isEqual(workingDirectory, this._newSessionFolderService.resolveNewSessionPrimary(sessionResource))
-					|| !this._isCurrentConfigConnection(sessionResource, resolution)
-					|| isLocalAgentHostProviderDisabledByPolicy(provider, this._configurationService)) {
+					|| !this._isCurrentConfigConnection(sessionResource, resolution)) {
 					return undefined;
 				}
 				return resolution.connection.resolveSessionConfig({ provider, workingDirectory, config });
@@ -672,8 +670,7 @@ export class AgentHostUntitledProvisionalSessionService extends Disposable imple
 			const result = await raceTimeout(raceCancellation(resolveConfig(), token), SessionConfigPreparationTimeout, () => {
 				this._logService.warn('[AgentHostProvisional] Initial session configuration timed out; continuing without prepared pickers');
 			});
-			if (!result || token.isCancellationRequested || generation !== this._preparedConfigGeneration || this._resolvedConfigRequestSeq.get(sessionResource) !== seq
-				|| isLocalAgentHostProviderDisabledByPolicy(provider, this._configurationService)) {
+			if (!result || token.isCancellationRequested || generation !== this._preparedConfigGeneration || this._resolvedConfigRequestSeq.get(sessionResource) !== seq) {
 				return;
 			}
 			this._preparedConfigs.set(sessionResource, { resolution, workingDirectory, config, result });

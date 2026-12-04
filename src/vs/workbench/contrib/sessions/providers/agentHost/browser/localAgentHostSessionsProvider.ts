@@ -7,7 +7,7 @@ import { Codicon } from '../../../../../../base/common/codicons.js';
 import { Event } from '../../../../../../base/common/event.js';
 import { DisposableStore } from '../../../../../../base/common/lifecycle.js';
 import { Schemas } from '../../../../../../base/common/network.js';
-import { autorun, constObservable, IObservable, observableFromEvent, runOnChange } from '../../../../../../base/common/observable.js';
+import { autorun, constObservable, IObservable } from '../../../../../../base/common/observable.js';
 import { basename, dirname } from '../../../../../../base/common/resources.js';
 import { ThemeIcon } from '../../../../../../base/common/themables.js';
 import { URI } from '../../../../../../base/common/uri.js';
@@ -15,8 +15,7 @@ import { localize } from '../../../../../../nls.js';
 import { type AgentHostUriMapper, LOCAL_AGENT_HOST_AUTHORITY, toAgentHostContentUri } from '../../../../../../platform/agentHost/common/agentHostUri.js';
 import { AgentSession, type IAgentSessionMetadata } from '../../../../../../platform/agentHost/common/agent.js';
 import { AMBIENT_AGENT_HOST_AUTHORITY, IAgentHostConnectionsService } from '../../../../../../platform/agentHost/common/agentHostConnectionsService.js';
-import { affectsAgentHostProviderPreference, getPolicyUnavailableLocalAgentHostProviders, isLocalAgentHostProviderDisabledByPolicy, IAgentConnection, IAgentHostService, shouldSurfaceLocalAgentHostProvider } from '../../../../../../platform/agentHost/common/agentService.js';
-import { workspacelessScratchDir } from '../../../../../../platform/agentHost/common/workspacelessScratchDir.js';
+import { IAgentConnection, IAgentHostService } from '../../../../../../platform/agentHost/common/agentService.js';
 import { findDevContainerSample, getDevContainerSampleUrl } from '../../../../../../platform/agentHost/common/devContainerSamples.js';
 import { type ISessionGitState } from '../../../../../../platform/agentHost/common/state/sessionState.js';
 import { IConfigurationService } from '../../../../../../platform/configuration/common/configuration.js';
@@ -46,7 +45,6 @@ import { ISessionsProvidersService } from '../../../browser/sessionsProvidersSer
 import { IGitHubService } from '../../../browser/github/githubService.js';
 import { DevContainerAgentHostSessionsProvider } from './devContainerAgentHostSessionsProvider.js';
 import { ReconnectableAgentHostAutomationStore } from './reconnectableAgentHostAutomationStore.js';
-import { IChatViewSessionsListService } from '../../../../chat/common/chatViewSessionsListService.js';
 
 const LOCAL_RESOURCE_SCHEME_PREFIX = 'agent-host-';
 
@@ -79,8 +77,6 @@ export class LocalAgentHostSessionsProvider extends DevContainerAgentHostSession
 	readonly supportsLocalWorkspaces = true;
 	readonly supportsQuickChats = true;
 
-	/** Whether it surfaces every agent, as the Agents window does, rather than only the agents editor windows show. */
-	private readonly _surfacesAllAgents: IObservable<boolean>;
 	override get order(): number {
 		return -1;
 	}
@@ -121,7 +117,6 @@ export class LocalAgentHostSessionsProvider extends DevContainerAgentHostSession
 		@ISessionsRecentWorkspacesService recentWorkspacesService: ISessionsRecentWorkspacesService,
 		@IUriIdentityService uriIdentityService: IUriIdentityService,
 		@IAgentHostConnectionsService private readonly _connectionsService: IAgentHostConnectionsService,
-		@IChatViewSessionsListService chatViewSessionsListService: IChatViewSessionsListService,
 	) {
 		super(chatSessionsService, chatService, chatWidgetService, languageModelsService, _configurationService, logService, gitHubService, instantiationService, sessionHostService, focusedSessionHostService, activeClientService, mcpAppToolsService, storageService, dialogService, workspaceTrustManagementService, recentWorkspacesService, uriIdentityService);
 		this.initializeDevContainerSupport(devContainerAgentHostService, sessionsProvidersService, workspaceTrustRequestService);
@@ -144,7 +139,6 @@ export class LocalAgentHostSessionsProvider extends DevContainerAgentHostSession
 		}));
 		this.automations = automations;
 
-		this._surfacesAllAgents = chatViewSessionsListService.surfacesAllLocalAgentHostAgents;
 
 		this.label = localize('localAgentHostLabel', "Local Agent Host");
 
@@ -159,15 +153,6 @@ export class LocalAgentHostSessionsProvider extends DevContainerAgentHostSession
 		const onDidChangeResourceLabelHomes = Event.any(this._onDidChangeSessionsImmediately, this._onDidChangeDraftSessions.event);
 		const updateResourceLabelHomes = () => {
 			const homes = this.getResourceLabelHomes();
-			const userHome = pathService.userHome({ preferLocal: true });
-			for (const session of this.getKnownSessions()) {
-				const rawId = AgentSession.id(session.resource);
-				const label = this.getResourceLabelHomeLabel(session);
-				if (session.isQuickChat?.get() && session.sessionType === 'claude') {
-					homes.push({ uri: workspacelessScratchDir(userHome, rawId), label });
-				}
-			}
-
 			this.updateResourceLabelHomeFormatters(homes, this._labelService);
 		};
 		this._register(onDidChangeResourceLabelHomes(updateResourceLabelHomes));
@@ -229,24 +214,7 @@ export class LocalAgentHostSessionsProvider extends DevContainerAgentHostSession
 			if (e.affectsConfiguration('git.branchProtection')) {
 				this._refreshSessionWorkspaces();
 			}
-			if (affectsAgentHostProviderPreference(e, this._surfacesAllAgents.get())) {
-				this._onProviderPreferenceChanged();
-			}
 		}));
-		// The agents a window surfaces change too as it starts or stops showing the sessions of the Agents window
-		this._register(runOnChange(this._surfacesAllAgents, () => this._onProviderPreferenceChanged()));
-	}
-
-	private _onProviderPreferenceChanged(): void {
-		this._onSessionPolicyChanged();
-		this._syncRootState(this._agentHostService.rootState.value);
-		// Saved history and pending-session visibility may also change.
-		// Fire an empty-payload change so the
-		// open list re-queries and re-filters. The payload is deliberately
-		// empty: these sessions are hidden, not removed, and signalling
-		// them as `removed` would be misread as a remote deletion (e.g. by
-		// the sessions telemetry contribution).
-		this._onDidChangeSessions.fire({ added: [], removed: [], changed: [] });
 	}
 
 	protected override supportsDevContainerWorkspace(workspaceUri: URI): boolean {
@@ -279,18 +247,6 @@ export class LocalAgentHostSessionsProvider extends DevContainerAgentHostSession
 
 	protected get authenticationPending(): IObservable<boolean> { return this._agentHostService.authenticationPending; }
 
-	protected override _shouldAdvertiseAgent(provider: string): boolean {
-		return shouldSurfaceLocalAgentHostProvider(provider, this._configurationService, this._surfacesAllAgents.get());
-	}
-
-	protected override _shouldShowSavedSession(provider: string): boolean {
-		return this._shouldAdvertiseAgent(provider) || getPolicyUnavailableLocalAgentHostProviders(this._configurationService, this._surfacesAllAgents.get()).includes(provider);
-	}
-
-	protected override _isAgentDisabledByPolicy(provider: string): boolean {
-		return isLocalAgentHostProviderDisabledByPolicy(provider, this._configurationService);
-	}
-
 	/**
 	 * Local resource scheme: `agent-host-${provider}`. Must match the type
 	 * string registered by AgentHostContribution. Distinct from the logical
@@ -302,9 +258,8 @@ export class LocalAgentHostSessionsProvider extends DevContainerAgentHostSession
 		return `${LOCAL_RESOURCE_SCHEME_PREFIX}${provider}`;
 	}
 
-	protected _adapterOptions(agentProvider: string) {
+	protected _adapterOptions() {
 		return {
-			readOnly: observableFromEvent(this, this._configurationService.onDidChangeConfiguration, () => this._isAgentDisabledByPolicy(agentProvider)),
 			// The local host is this build's, which takes chat folder changes from the Agents window only
 			supportsChatFolders: this._environmentService.isSessionsWindow,
 			servesFolderScopes: true,

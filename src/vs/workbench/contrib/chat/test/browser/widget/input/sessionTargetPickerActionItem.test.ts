@@ -36,8 +36,6 @@ import { InMemoryStorageService, IStorageService } from '../../../../../../../pl
 import { ITelemetryService } from '../../../../../../../platform/telemetry/common/telemetry.js';
 import { NullTelemetryService } from '../../../../../../../platform/telemetry/common/telemetryUtils.js';
 import { IWorkspaceContextService } from '../../../../../../../platform/workspace/common/workspace.js';
-import { IAgentSdkSetupService } from '../../../../../../services/agentHost/browser/agentSdkSetupService.js';
-import { ICodexAccountService } from '../../../../../../services/agentHost/browser/codexAccountService.js';
 import { ChatEntitlement, IChatEntitlementService } from '../../../../../../services/chat/common/chatEntitlementService.js';
 import { TestChatEntitlementService, TestContextService } from '../../../../../../test/common/workbenchTestServices.js';
 import { AgentSessionProviders, AgentSessionTarget, getAgentSessionProviderDescription } from '../../../../browser/agentSessions/agentSessions.js';
@@ -58,7 +56,7 @@ const baseAction: IAction = {
 	run: async () => { },
 };
 
-function createCodexItem(type: AgentSessionProviders.Codex | AgentSessionProviders.AgentHostCodex): ISessionTypeItem {
+function createCodexItem(type: AgentSessionProviders.Codex | 'agent-host-codex'): ISessionTypeItem {
 	return {
 		type,
 		label: 'Codex',
@@ -115,17 +113,12 @@ function getAvailability({ type, requiresCopilotSignIn, entitlement = ChatEntitl
 			return [];
 		}
 	}();
-	const agentSdkSetupService = new class extends mock<IAgentSdkSetupService>() {
-		override readonly setups = setupAgents.map(agent => ({ agent, download: 'ready' as const }));
-	}();
-
 	return getConfiguredSessionTypePickerAvailability(
 		type,
 		new TestConfigurationService(),
 		chatSessionsService,
 		entitlementService,
 		languageModelsService,
-		agentSdkSetupService,
 		new NullManagedSettingsService(),
 	);
 }
@@ -237,8 +230,6 @@ suite('SessionTypePickerActionItem', () => {
 		instantiation.stub(IWorkspaceContextService, new TestContextService());
 		instantiation.stub(IChatEntitlementService, new TestChatEntitlementService());
 		instantiation.stub(ILanguageModelsService, { getLanguageModelIds: () => [] });
-		instantiation.stub(IAgentSdkSetupService, { setups: [] });
-		instantiation.stub(ICodexAccountService, { account: { status: 'unknown' } });
 		instantiation.stub(IChatHarnessSwitchFeedbackSurveyService, { prompt: () => { } });
 		const action = instantiation.createInstance(MenuItemAction, { id: 'test.harnessPicker', title: 'Harness' }, undefined, undefined, undefined, undefined);
 		const picker = store.add(instantiation.createInstance(SessionTypePickerActionItem, action, position, {
@@ -345,7 +336,7 @@ suite('SessionTypePickerActionItem', () => {
 		const fixture = createManagedPicker('sidebar');
 		const results = {
 			current: fixture.picker.selectSessionType(AgentSessionProviders.AgentHostCopilot),
-			notOffered: fixture.picker.selectSessionType(AgentSessionProviders.AgentHostClaude),
+			notOffered: fixture.picker.selectSessionType('agent-host-claude'),
 			local: fixture.picker.selectSessionType(AgentSessionProviders.Local),
 		};
 		fixture.setManagedSettings({ 'permissions.deny': '["Shell"]' });
@@ -379,46 +370,16 @@ suite('SessionTypePickerActionItem', () => {
 		assert.strictEqual(getCopilotAvailability(), SessionTypeAvailability.Available);
 	});
 
-	test('a harness whose agent advertises setup stays selectable, so demand-driven discovery can start', () => {
-		const claude = (setupAgents: readonly string[]) => getAvailability({
-			type: SessionType.AgentHostClaude,
-			requiresCopilotSignIn: false,
-			setupAgents,
-		});
-
-		assert.deepStrictEqual({
-			withSetup: claude(['claude']),
-			withoutSetup: claude([]),
-		}, {
-			withSetup: SessionTypeAvailability.Available,
-			withoutSetup: SessionTypeAvailability.NoModels,
-		});
-	});
 
 	test('another agent\'s setup does not unlock this harness', () => {
 		assert.strictEqual(getAvailability({
-			type: SessionType.AgentHostCodex,
+			type: 'agent-host-codex',
 			requiresCopilotSignIn: false,
 			setupAgents: ['claude'],
 		}), SessionTypeAvailability.NoModels);
 	});
 
-	test('a Copilot Free account can initialize Codex without GitHub', () => {
-		assert.strictEqual(getAvailability({
-			type: SessionType.AgentHostCodex,
-			requiresCopilotSignIn: false,
-			entitlement: ChatEntitlement.Free,
-			setupAgents: ['codex'],
-		}), SessionTypeAvailability.Available);
-	});
 
-	test('a signed-out user can initialize Codex without a provider account', () => {
-		assert.strictEqual(getAvailability({
-			type: SessionType.AgentHostCodex,
-			requiresCopilotSignIn: true,
-			setupAgents: ['codex'],
-		}), SessionTypeAvailability.Available);
-	});
 
 	test('creates an available Codex extension action with hover context', () => {
 		const item = createCodexItem(AgentSessionProviders.Codex);
@@ -497,21 +458,21 @@ suite('SessionTypePickerActionItem', () => {
 		};
 
 		run.call(harness, {
-			type: AgentSessionProviders.AgentHostClaude,
+			type: 'agent-host-claude',
 			label: 'Claude',
 			hoverDescription: '',
 			commandId: 'open.claude',
 		});
-		run.call(harness, createCodexItem(AgentSessionProviders.AgentHostCodex));
+		run.call(harness, createCodexItem('agent-host-codex'));
 
 		assert.deepStrictEqual({ selected, events }, {
-			selected: AgentSessionProviders.AgentHostCodex,
+			selected: 'agent-host-codex',
 			events: [{
 				name: 'copilotHarnessTargetChanged',
 				data: {
 					mode: CopilotHarnessIntroductionMode.AfterRequest,
 					fromHarness: 'copilot',
-					toHarness: 'claude',
+					toHarness: 'other',
 					surface: 'sidebar',
 					chatSessionId: 'agent-host-copilotcli:/untitled-draft',
 					sessionType: SessionType.AgentHostCopilot,
@@ -565,7 +526,7 @@ suite('SessionTypePickerActionItem', () => {
 	});
 
 	test('creates plain accessible text for an unavailable Codex action', () => {
-		const item = createCodexItem(AgentSessionProviders.AgentHostCodex);
+		const item = createCodexItem('agent-host-codex');
 		const action = createSessionTypePickerAction(
 			baseAction,
 			item,

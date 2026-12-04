@@ -56,7 +56,7 @@ suite('Chat Accessibility Help', () => {
 
 	test('only includes on-device navigation while on-device models are enabled', () => {
 		assert.deepStrictEqual([false, true].map(enabled => {
-			const help = getAccessibilityHelpText('agentView', new MockKeybindingService(), true, false, false, true, false, undefined, false, enabled);
+			const help = getAccessibilityHelpText('agentView', new MockKeybindingService(), true, false, false, true, false, undefined, enabled);
 			return {
 				tab: help.includes('model picker offers On This Device'),
 				state: help.includes('A model\'s accessible label includes its state'),
@@ -85,7 +85,7 @@ suite('Chat Accessibility Help', () => {
 	});
 
 	test('keeps keyboard alternatives for attachments, worktrees, and the pet', () => {
-		const help = getAccessibilityHelpText('agentView', new MockKeybindingService(), true, false, false, true, false, undefined, false, false, undefined, false, false, true, true);
+		const help = getAccessibilityHelpText('agentView', new MockKeybindingService(), true, false, false, true, false, undefined, false, undefined, false, false, true, true);
 		assert.deepStrictEqual({
 			attachmentMove: help.split('\n').find(line => line.startsWith('To move an inline pill with the keyboard')),
 			worktree: help.includes('Use Tab to reach it and Space to check or uncheck it'),
@@ -120,12 +120,12 @@ suite('Chat Accessibility Help', () => {
 	});
 
 	test('documents showing files above the chat input only while chat resources are enabled', () => {
-		const help = (chatResourcesEnabled: boolean) => getAccessibilityHelpText('panelChat', new MockKeybindingService(), true, false, false, true, false, undefined, false, false, undefined, false, false, true, false, chatResourcesEnabled);
+		const help = (chatResourcesEnabled: boolean) => getAccessibilityHelpText('panelChat', new MockKeybindingService(), true, false, false, true, false, undefined, false, undefined, false, false, true, false, chatResourcesEnabled);
 		assert.deepStrictEqual([help(false), help(true)].map(text => text.includes('Show Above Chat Input')), [false, true]);
 	});
 
 	test('documents side chats in the side panel only in the Agents window while side chats show there', () => {
-		const help = (type: 'agentView' | 'inlineChat', sessionsWindow: boolean, sideChatsInSidePane: boolean) => getAccessibilityHelpText(type, new MockKeybindingService(), true, sessionsWindow, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, sideChatsInSidePane);
+		const help = (type: 'agentView' | 'inlineChat', sessionsWindow: boolean, sideChatsInSidePane: boolean) => getAccessibilityHelpText(type, new MockKeybindingService(), true, sessionsWindow, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, sideChatsInSidePane);
 		assert.deepStrictEqual([
 			help('agentView', true, true),
 			help('agentView', true, false),
@@ -135,7 +135,7 @@ suite('Chat Accessibility Help', () => {
 	});
 
 	test('documents the prompt timeline handle only while it is shown', () => {
-		const help = (promptTimelineGutterShown: boolean) => getAccessibilityHelpText('panelChat', new MockKeybindingService(), true, false, false, true, false, undefined, false, false, undefined, false, false, true, false, false, false, false, promptTimelineGutterShown);
+		const help = (promptTimelineGutterShown: boolean) => getAccessibilityHelpText('panelChat', new MockKeybindingService(), true, false, false, true, false, undefined, false, undefined, false, false, true, false, false, false, false, promptTimelineGutterShown);
 		assert.deepStrictEqual([help(false), help(true)].map(text => text.includes('A handle on the left edge of the transcript lists your prompts')), [false, true]);
 	});
 
@@ -215,7 +215,7 @@ suite('Chat Accessibility Help', () => {
 
 	test('documents the session working set while preserving existing editor guidance', () => {
 		const read = (sessionWorkingSetUndo: boolean) => {
-			const help = getAccessibilityHelpText('agentView', new MockKeybindingService(), true, false, false, true, false, ChatSessionArchiveActionWording.Archive, false, false, undefined, true, sessionWorkingSetUndo);
+			const help = getAccessibilityHelpText('agentView', new MockKeybindingService(), true, false, false, true, false, ChatSessionArchiveActionWording.Archive, false, undefined, true, sessionWorkingSetUndo);
 			return {
 				sessionChanges: help.includes('changes across the whole session instead of showing a Changes pill'),
 				disclosure: help.includes('Enter or Space to expand or collapse it'),
@@ -240,14 +240,14 @@ suite('Chat Accessibility Help', () => {
 	test('does not describe the editor working set on other chat surfaces', () => {
 		assert.deepStrictEqual([
 			getAccessibilityHelpText('agentView', new MockKeybindingService(), true),
-			getAccessibilityHelpText('agentView', new MockKeybindingService(), true, true, false, true, false, ChatSessionArchiveActionWording.Archive, false, false, undefined, true),
-			getAccessibilityHelpText('inlineChat', new MockKeybindingService(), true, false, false, false, false, ChatSessionArchiveActionWording.Archive, false, false, undefined, true),
-			getAccessibilityHelpText('quickChat', new MockKeybindingService(), true, false, false, false, false, ChatSessionArchiveActionWording.Archive, false, false, undefined, true),
+			getAccessibilityHelpText('agentView', new MockKeybindingService(), true, true, false, true, false, ChatSessionArchiveActionWording.Archive, false, undefined, true),
+			getAccessibilityHelpText('inlineChat', new MockKeybindingService(), true, false, false, false, false, ChatSessionArchiveActionWording.Archive, false, undefined, true),
+			getAccessibilityHelpText('quickChat', new MockKeybindingService(), true, false, false, false, false, ChatSessionArchiveActionWording.Archive, false, undefined, true),
 		].map(help => help.includes('changes across the whole session instead of showing a Changes pill') || help.includes('press Tab to reach its Keep button')), [false, false, false, false]);
 	});
 
 	test('explains the context menu and read-only actions when Keep and Undo is hidden', () => {
-		const help = getAccessibilityHelpText('agentView', new MockKeybindingService(), true, false, false, true, false, ChatSessionArchiveActionWording.Archive, false, false, undefined, true, true, false);
+		const help = getAccessibilityHelpText('agentView', new MockKeybindingService(), true, false, false, true, false, ChatSessionArchiveActionWording.Archive, false, undefined, true, true, false);
 		assert.deepStrictEqual({
 			contextMenu: help.includes('Shift+F10 or the Context Menu key'),
 			toggle: help.includes('Keep and Undo toggles review controls'),
@@ -258,18 +258,6 @@ suite('Chat Accessibility Help', () => {
 		}, { contextMenu: true, toggle: true, hidden: true, pill: true, restore: true, noKeepButton: true });
 	});
 
-	for (const type of ['panelChat', 'agentView', 'editsView', 'inlineChat', 'quickChat'] as const) {
-
-		test(`only describes visible Codex continuation UI (${type})`, () => {
-			const keybindings = new MockKeybindingService();
-			const hidden = getAccessibilityHelpText(type, keybindings, false);
-			const shown = getAccessibilityHelpText(type, keybindings, false, false, false, false, false, ChatSessionArchiveActionWording.Archive, true);
-			assert.deepStrictEqual({
-				hidden: hidden.includes('A ChatGPT limit suggestion'),
-				shown: shown.includes('A ChatGPT limit suggestion'),
-			}, { hidden: false, shown: type !== 'inlineChat' && type !== 'quickChat' });
-		});
-	}
 
 	test('documents the sandbox policy command and report link', () => {
 		const help = getAccessibilityHelpText('agentView', new MockKeybindingService(), true);
@@ -413,7 +401,7 @@ suite('Chat Accessibility Help', () => {
 	});
 
 	test('documents the editor selection action and quote without describing transient chats', () => {
-		const help = (type: 'agentView' | 'quickChat' | 'inlineChat') => getAccessibilityHelpText(type, new MockKeybindingService(), true, false, false, true, false, ChatSessionArchiveActionWording.Archive, false, false, true);
+		const help = (type: 'agentView' | 'quickChat' | 'inlineChat') => getAccessibilityHelpText(type, new MockKeybindingService(), true, false, false, true, false, ChatSessionArchiveActionWording.Archive, false, true);
 		assert.deepStrictEqual({
 			editor: help('agentView').includes('Choose Ask in Side Chat... to open a small Ask Question input'),
 			quote: help('agentView').includes('through the selected response and its quoted text'),
@@ -424,7 +412,7 @@ suite('Chat Accessibility Help', () => {
 	});
 
 	test('omits mobile-web selection pop-up help without hiding other sessions help', () => {
-		const help = getAccessibilityHelpText('agentView', new MockKeybindingService(), true, true, false, true, false, ChatSessionArchiveActionWording.Archive, false, false, isResponseSelectionSupported({ isWeb: true, isMobile: true }));
+		const help = getAccessibilityHelpText('agentView', new MockKeybindingService(), true, true, false, true, false, ChatSessionArchiveActionWording.Archive, false, isResponseSelectionSupported({ isWeb: true, isMobile: true }));
 
 		assert.deepStrictEqual({
 			selectionPopUp: help.includes('Ask Question'),

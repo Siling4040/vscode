@@ -66,12 +66,6 @@ jobs:
             sbomBuildDropPath: $(WEB_DIR_PATH)
             sbomPackageName: "VS Code Alpine $(VSCODE_ARCH) Web"
             sbomPackageVersion: $(Build.SourceVersion)
-        - output: pipelineArtifact
-          targetPath: $(Build.SourcesDirectory)/.build/agent-sdk/tarballs
-          artifactName: agent_sdk_alpine_$(VSCODE_ARCH)_tarballs
-          displayName: Publish agent SDK tarballs
-          sbomEnabled: false
-          condition: and(succeededOrFailed(), eq(variables['AGENT_SDK_TARBALLS_PRODUCED'], 'true'), ne(variables['AGENT_SDK_TARBALLS_PUBLISHED'], 'true'))
     steps:
       - template: ../common/checkout.yml@self
 
@@ -190,9 +184,6 @@ jobs:
         displayName: Clear package feed credentials
         condition: always()
 
-      - script: node build/azure-pipelines/common/checkNativeOptionalDeps.ts
-        displayName: Verify native optional dependency binaries
-
       - script: node build/azure-pipelines/distro/mixin-npm.ts
         displayName: Mixin distro node modules
 
@@ -207,11 +198,6 @@ jobs:
 
       - script: node build/npm/electronTypes.ts
         displayName: Prepare Electron types
-
-      - template: ../common/agent-sdk-produce.yml@self
-        parameters:
-          vscodePlatform: alpine
-          VSCODE_PRIVILEGED_CONNECTIONS: ${{ parameters.VSCODE_PRIVILEGED_CONNECTIONS }}
 
       - template: ../common/mixin-vscode-capi.yml@self
 
@@ -260,7 +246,6 @@ jobs:
             node build/azure-pipelines/common/checkForArtifact.ts
             SERVER_ARCHIVE_PUBLISHED vscode_server_linux_alpine_archive-unsigned
             WEB_ARCHIVE_PUBLISHED vscode_web_linux_alpine_archive-unsigned
-            AGENT_SDK_TARBALLS_PUBLISHED agent_sdk_alpine_$(VSCODE_ARCH)_tarballs
           env:
             SYSTEM_ACCESSTOKEN: $(System.AccessToken)
           condition: succeededOrFailed()
@@ -271,7 +256,6 @@ jobs:
             node build/azure-pipelines/common/checkForArtifact.ts
             SERVER_ARCHIVE_PUBLISHED vscode_server_alpine_$(VSCODE_ARCH)_archive-unsigned
             WEB_ARCHIVE_PUBLISHED vscode_web_alpine_$(VSCODE_ARCH)_archive-unsigned
-            AGENT_SDK_TARBALLS_PUBLISHED agent_sdk_alpine_$(VSCODE_ARCH)_tarballs
           env:
             SYSTEM_ACCESSTOKEN: $(System.AccessToken)
           condition: succeededOrFailed()

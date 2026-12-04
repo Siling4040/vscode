@@ -16,21 +16,21 @@ suite('LocalChatMigrationTelemetry', () => {
 		const events: { name: string; data: Record<string, unknown> }[] = [];
 		const telemetryService = upcastPartial<ITelemetryService>({ publicLog2: (name: string, data?: object) => { events.push({ name, data: data as Record<string, unknown> }); } });
 		const migration = new LocalChatMigrationTelemetry(telemetryService, {
-			entryPoint: 'continueIn', trigger: 'manual', policyRequired: false, kind: 'migrate', target: 'agent-host-claude', location: 'panel', turns: 3,
+			entryPoint: 'continueIn', trigger: 'manual', policyRequired: false, kind: 'migrate', target: 'otherAgentHost', location: 'panel', turns: 3,
 		});
 		migration.failed('openFailed');
 		migration.succeeded();
 		migration.cancelled();
 
 		assert.deepStrictEqual(events.map(({ name, data: { durationMs, ...data } }) => ({ name, ...data, timed: typeof durationMs === 'number' && durationMs >= 0 })), [
-			{ name: 'chat.localChatMigration', entryPoint: 'continueIn', trigger: 'manual', policyRequired: false, kind: 'migrate', target: 'agent-host-claude', location: 'panel', turns: 3, outcome: 'started', failureReason: 'none', timed: true },
-			{ name: 'chat.localChatMigration', entryPoint: 'continueIn', trigger: 'manual', policyRequired: false, kind: 'migrate', target: 'agent-host-claude', location: 'panel', turns: 3, outcome: 'failed', failureReason: 'openFailed', timed: true },
+			{ name: 'chat.localChatMigration', entryPoint: 'continueIn', trigger: 'manual', policyRequired: false, kind: 'migrate', target: 'otherAgentHost', location: 'panel', turns: 3, outcome: 'started', failureReason: 'none', timed: true },
+			{ name: 'chat.localChatMigration', entryPoint: 'continueIn', trigger: 'manual', policyRequired: false, kind: 'migrate', target: 'otherAgentHost', location: 'panel', turns: 3, outcome: 'failed', failureReason: 'openFailed', timed: true },
 		]);
 	});
 
-	test('reports built-in targets by session type and other agent hosts only by category, never by address', () => {
+	test('reports agent host targets by category without exposing their addresses', () => {
 		assert.deepStrictEqual(['agent-host-claude', 'agent-host-codex', 'remote-myhost.example.com__8080-claude', 'agent-host-future'].map(getLocalChatMigrationTarget), [
-			'agent-host-claude', 'agent-host-codex', 'remoteAgentHost', 'otherAgentHost',
+			'otherAgentHost', 'otherAgentHost', 'remoteAgentHost', 'otherAgentHost',
 		]);
 	});
 });

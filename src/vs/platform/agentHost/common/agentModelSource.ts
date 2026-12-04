@@ -6,9 +6,6 @@
 import type { IAgentModelInfo } from './agent.js';
 import type { SessionModelInfo } from './state/protocol/state.js';
 
-/** Well-known source id for models provided by a user's ChatGPT subscription. */
-export const CHATGPT_SUBSCRIPTION_MODEL_SOURCE_ID = 'chatgptSubscription';
-
 /** Well-known key carrying a model's source id under its open `_meta` bag. */
 export const AGENT_MODEL_SOURCE_ID_META_KEY = 'modelSourceId';
 

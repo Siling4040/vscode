@@ -25,8 +25,7 @@ import { IWorkspaceTrustManagementService } from '../../../../../../platform/wor
 import { getLocalAgentHostSessionProvider, resolveAgentHostChatSession, toAgentHostBackendSessionUri } from './agentHostSessionUri.js';
 import { AgentHostInitialSessionConfig, retrySessionConfigSubscriptionOnCreation } from './agentHostSessionConfigSubscription.js';
 import { ILogService } from '../../../../../../platform/log/common/log.js';
-import { affectsAgentHostProviderPreference, IAgentHostService, isLocalAgentHostProviderDisabledByPolicy } from '../../../../../../platform/agentHost/common/agentService.js';
-import { IConfigurationService } from '../../../../../../platform/configuration/common/configuration.js';
+import { IAgentHostService } from '../../../../../../platform/agentHost/common/agentService.js';
 
 /**
  * Direct-render chip lane for agent-host session-config properties that are
@@ -65,18 +64,12 @@ export class AgentHostGenericConfigChips extends Disposable {
 		@IAgentHostNewSessionFolderService private readonly _newSessionFolderService: IAgentHostNewSessionFolderService,
 		@ILogService private readonly _logService: ILogService,
 		@IAgentHostService agentHostService: IAgentHostService,
-		@IConfigurationService private readonly _configurationService: IConfigurationService,
 		@IWorkspaceTrustManagementService workspaceTrustManagementService: IWorkspaceTrustManagementService,
 	) {
 		super();
 		this._initialConfig = this._register(new AgentHostInitialSessionConfig(error => this._logService.warn('[AgentHostGenericConfigChips] Failed to resolve initial session configuration', error), workspaceTrustManagementService));
 		this._register(this._initialConfig.onDidInvalidate(() => this._invalidateInitialResolve()));
 		this._register(this._widget.onDidChangeViewModel(() => this._reattach()));
-		this._register(this._configurationService.onDidChangeConfiguration(event => {
-			if (affectsAgentHostProviderPreference(event, true)) {
-				this._reattach();
-			}
-		}));
 		this._register(agentHostService.onAgentHostExit(() => {
 			this._initialResolved = undefined;
 			this._cancelInitialResolve();
@@ -128,7 +121,7 @@ export class AgentHostGenericConfigChips extends Disposable {
 		const provisionalBackend = sessionResource ? this._provisional.get(sessionResource) : undefined;
 		const resolution = sessionResource ? resolveAgentHostChatSession(sessionResource, provisionalBackend, this._connectionsService) : undefined;
 
-		if (!sessionResource || !resolution || (localProvider && isLocalAgentHostProviderDisabledByPolicy(localProvider, this._configurationService))) {
+		if (!sessionResource || !resolution) {
 			this._subRef.clear();
 			this._initialResolved = undefined;
 			this._cancelInitialResolve();

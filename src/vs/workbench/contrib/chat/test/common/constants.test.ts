@@ -11,7 +11,6 @@ import { ManagedSettingsData } from '../../../../../base/common/policy.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { IAgentHostEnablementService } from '../../../../../platform/agentHost/common/agentHostEnablementService.js';
-import { AgentHostClaudeAgentEnabledSettingId, AgentHostCodexAgentEnabledSettingId } from '../../../../../platform/agentHost/common/agentService.js';
 import { COPILOT_SANDBOX_ENABLED_KEY, COPILOT_TEMPORARY_DEFAULT_TO_LOCAL_HARNESS_KEY, COPILOT_TEMPORARY_ALLOW_LOCAL_HARNESS_KEY, IManagedSettingsService, NullManagedSettingsService, requiresCopilotAgentHost } from '../../../../../platform/policy/common/copilotManagedSettings.js';
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { Configuration, ConfigurationModel } from '../../../../../platform/configuration/common/configurationModels.js';
@@ -19,7 +18,7 @@ import { TestConfigurationService } from '../../../../../platform/configuration/
 import { TestInstantiationService } from '../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
 import { IStorageService } from '../../../../../platform/storage/common/storage.js';
 import { IWorkspaceContextService, Workspace, toWorkspaceFolder } from '../../../../../platform/workspace/common/workspace.js';
-import { ChatConfiguration, ChatPermissionLevel, CopilotHarnessIntroductionMode, getChatPermissionLevelFromDefaultConfiguration, getComputedDefaultSessionType, getCopilotHarnessIntroductionMode, getDefaultNewChatSessionType, getDefaultNewChatSessionTypeAndReason, getDefaultNewChatSessionTypeAndReasonFromServices, getLocalChatFallbackRefusal, getLocalFallbackSessionTypeSelectionReason, IDefaultNewChatSessionTypeOptions, isEditorLocalAgentEnabled, isLocalAgentHostSessionTypeDisabledByPolicy, isNewChatSessionTypeUsable, isVisibleEditorChatSessionType, recordUserSelectedSessionType } from '../../common/constants.js';
+import { ChatConfiguration, ChatPermissionLevel, CopilotHarnessIntroductionMode, getChatPermissionLevelFromDefaultConfiguration, getComputedDefaultSessionType, getCopilotHarnessIntroductionMode, getDefaultNewChatSessionType, getDefaultNewChatSessionTypeAndReason, getDefaultNewChatSessionTypeAndReasonFromServices, getLocalChatFallbackRefusal, getLocalFallbackSessionTypeSelectionReason, IDefaultNewChatSessionTypeOptions, isEditorLocalAgentEnabled, isNewChatSessionTypeUsable, isVisibleEditorChatSessionType, recordUserSelectedSessionType } from '../../common/constants.js';
 import { localChatSessionType, SessionType, IChatSessionsExtensionPoint, IChatSessionsService } from '../../common/chatSessionsService.js';
 import { MockChatSessionsService } from './mockChatSessionsService.js';
 import { TestContextService, TestStorageService } from '../../../../test/common/workbenchTestServices.js';
@@ -190,7 +189,7 @@ suite('ChatConfiguration defaults', () => {
 		test('preserves explicit, remembered and current harness choices without changing storage', () => {
 			const configuration = createConfiguration(true);
 			const required = requiresAgentHost(configuration, true, true);
-			const types = [localChatSessionType, SessionType.AgentHostCopilot, SessionType.AgentHostClaude, SessionType.AgentHostCodex];
+			const types = [localChatSessionType, SessionType.AgentHostCopilot, 'agent-host-claude', 'agent-host-codex'];
 			const sessions = createChatSessionsService(...types);
 			const results = types.map(type => {
 				const storage = disposables.add(new TestStorageService());
@@ -338,16 +337,16 @@ suite('ChatConfiguration defaults', () => {
 
 		test('explicit selection, other providers, and virtual workspaces retain their semantics', () => {
 			const { configuration } = createRestrictedConfiguration();
-			const sessions = createChatSessionsService(SessionType.AgentHostCopilot, SessionType.AgentHostClaude, SessionType.AgentHostCodex, 'remote-agent-host');
+			const sessions = createChatSessionsService(SessionType.AgentHostCopilot, 'agent-host-claude', 'agent-host-codex', 'remote-agent-host');
 			const storage = disposables.add(new TestStorageService());
 			assert.deepStrictEqual({
 				explicit: resolveSessionTypeWithReason(configuration, sessions, storage, localWorkspace, true, { explicitOverride: SessionType.AgentHostCopilot }),
-				others: [SessionType.AgentHostClaude, SessionType.AgentHostCodex, 'remote-agent-host'].map(type =>
+				others: ['agent-host-claude', 'agent-host-codex', 'remote-agent-host'].map(type =>
 					getDefaultNewChatSessionType(configuration, sessions, storage, localWorkspace, true, { currentSessionType: type })),
 				virtual: getDefaultNewChatSessionType(configuration, sessions, storage, createWorkspace(URI.parse('vscode-vfs://test/repo')), true),
 			}, {
 				explicit: { sessionType: SessionType.AgentHostCopilot, selectionReason: 'explicitOverride' },
-				others: [SessionType.AgentHostClaude, SessionType.AgentHostCodex, 'remote-agent-host'],
+				others: ['agent-host-claude', 'agent-host-codex', 'remote-agent-host'],
 				virtual: SessionType.AgentHostCopilot,
 			});
 		});
@@ -373,9 +372,9 @@ suite('ChatConfiguration defaults', () => {
 				[ChatConfiguration.EditorLocalAgentEnabled]: false,
 			});
 			assert.deepStrictEqual(
-				[SessionType.AgentHostCopilot, SessionType.AgentHostClaude, SessionType.AgentHostCodex].map(type =>
+				[SessionType.AgentHostCopilot, 'agent-host-claude', 'agent-host-codex'].map(type =>
 					getComputedDefaultSessionType(configuration, createChatSessionsService(type), localWorkspace, true)),
-				[SessionType.AgentHostCopilot, SessionType.AgentHostClaude, SessionType.AgentHostCodex],
+				[SessionType.AgentHostCopilot, 'agent-host-claude', 'agent-host-codex'],
 			);
 		});
 
@@ -486,10 +485,10 @@ suite('ChatConfiguration defaults', () => {
 				[ChatConfiguration.DefaultToCopilotHarness]: false,
 				[ChatConfiguration.EditorLocalAgentEnabled]: false,
 			});
-			const sessions = createChatSessionsService(SessionType.AgentHostClaude, SessionType.AgentHostCopilot);
+			const sessions = createChatSessionsService('agent-host-claude', SessionType.AgentHostCopilot);
 			const storage = disposables.add(new TestStorageService());
 			storeUserSelectedSessionType(storage, localChatSessionType);
-			assert.strictEqual(resolveSessionTypeWithReason(configuration, sessions, storage, localWorkspace, true).sessionType, SessionType.AgentHostClaude);
+			assert.strictEqual(resolveSessionTypeWithReason(configuration, sessions, storage, localWorkspace, true).sessionType, 'agent-host-claude');
 		});
 	});
 
@@ -764,10 +763,10 @@ suite('ChatConfiguration defaults', () => {
 		const configurationService = new TestConfigurationService({
 			[ChatConfiguration.DefaultToCopilotHarness]: true,
 		});
-		const chatSessionsService = createChatSessionsService(SessionType.AgentHostCopilot, SessionType.AgentHostClaude);
+		const chatSessionsService = createChatSessionsService(SessionType.AgentHostCopilot, 'agent-host-claude');
 		const storageService = disposables.add(new TestStorageService());
 
-		recordUserSelectedSessionType(storageService, configurationService, chatSessionsService, localWorkspace, SessionType.AgentHostClaude, true);
+		recordUserSelectedSessionType(storageService, configurationService, chatSessionsService, localWorkspace, 'agent-host-claude', true);
 
 		assert.deepStrictEqual({
 			computed: getComputedDefaultSessionType(configurationService, chatSessionsService, localWorkspace, true),
@@ -775,30 +774,30 @@ suite('ChatConfiguration defaults', () => {
 			rememberedAware: resolveSessionType(configurationService, chatSessionsService, storageService, localWorkspace, true, { currentSessionType: localChatSessionType }),
 		}, {
 			computed: SessionType.AgentHostCopilot,
-			remembered: SessionType.AgentHostClaude,
-			rememberedAware: { sessionType: SessionType.AgentHostClaude },
+			remembered: 'agent-host-claude',
+			rememberedAware: { sessionType: 'agent-host-claude' },
 		});
 	});
 
 	test('explicit override wins over remembered selection', () => {
 		const configurationService = new TestConfigurationService();
-		const chatSessionsService = createChatSessionsService(SessionType.AgentHostCopilot, SessionType.AgentHostClaude);
+		const chatSessionsService = createChatSessionsService(SessionType.AgentHostCopilot, 'agent-host-claude');
 		const storageService = disposables.add(new TestStorageService());
 
-		recordUserSelectedSessionType(storageService, configurationService, chatSessionsService, localWorkspace, SessionType.AgentHostClaude, false);
+		recordUserSelectedSessionType(storageService, configurationService, chatSessionsService, localWorkspace, 'agent-host-claude', false);
 
 		assert.deepStrictEqual({
 			remembered: getRememberedSessionType(storageService),
 			rememberedAware: getDefaultNewChatSessionType(configurationService, chatSessionsService, storageService, localWorkspace, false, { explicitOverride: SessionType.AgentHostCopilot }),
 		}, {
-			remembered: SessionType.AgentHostClaude,
+			remembered: 'agent-host-claude',
 			rememberedAware: SessionType.AgentHostCopilot,
 		});
 	});
 
 	test('current session type is fallback after remembered selection', () => {
 		const configurationService = new TestConfigurationService();
-		const chatSessionsService = createChatSessionsService(SessionType.AgentHostCopilot, SessionType.AgentHostClaude);
+		const chatSessionsService = createChatSessionsService(SessionType.AgentHostCopilot, 'agent-host-claude');
 		const storageService = disposables.add(new TestStorageService());
 
 		assert.deepStrictEqual({
@@ -807,12 +806,12 @@ suite('ChatConfiguration defaults', () => {
 			withoutRemembered: SessionType.AgentHostCopilot,
 		});
 
-		recordUserSelectedSessionType(storageService, configurationService, chatSessionsService, localWorkspace, SessionType.AgentHostClaude, false);
+		recordUserSelectedSessionType(storageService, configurationService, chatSessionsService, localWorkspace, 'agent-host-claude', false);
 
 		assert.deepStrictEqual({
 			withRemembered: getDefaultNewChatSessionType(configurationService, chatSessionsService, storageService, localWorkspace, true, { currentSessionType: SessionType.AgentHostCopilot }),
 		}, {
-			withRemembered: SessionType.AgentHostClaude,
+			withRemembered: 'agent-host-claude',
 		});
 	});
 
@@ -820,7 +819,7 @@ suite('ChatConfiguration defaults', () => {
 		const configurationService = new TestConfigurationService({
 			[ChatConfiguration.EditorPreferCopilotHarness]: true,
 		});
-		const chatSessionsService = createChatSessionsService(SessionType.AgentHostCopilot, SessionType.AgentHostClaude);
+		const chatSessionsService = createChatSessionsService(SessionType.AgentHostCopilot, 'agent-host-claude');
 		const storageService = disposables.add(new TestStorageService());
 
 		assert.deepStrictEqual({
@@ -878,14 +877,14 @@ suite('ChatConfiguration defaults', () => {
 		const configurationService = new TestConfigurationService({
 			[ChatConfiguration.EditorPreferCopilotHarness]: true,
 		});
-		const chatSessionsService = createChatSessionsService(SessionType.AgentHostCopilot, SessionType.AgentHostClaude, SessionType.AgentHostCodex);
+		const chatSessionsService = createChatSessionsService(SessionType.AgentHostCopilot, 'agent-host-claude', 'agent-host-codex');
 		const storageService = disposables.add(new TestStorageService());
 
-		const currentClaude = resolveSessionType(configurationService, chatSessionsService, storageService, localWorkspace, true, { currentSessionType: SessionType.AgentHostClaude });
-		const currentCodex = resolveSessionType(configurationService, chatSessionsService, storageService, localWorkspace, true, { currentSessionType: SessionType.AgentHostCodex });
-		recordUserSelectedSessionType(storageService, configurationService, chatSessionsService, localWorkspace, SessionType.AgentHostClaude, true);
+		const currentClaude = resolveSessionType(configurationService, chatSessionsService, storageService, localWorkspace, true, { currentSessionType: 'agent-host-claude' });
+		const currentCodex = resolveSessionType(configurationService, chatSessionsService, storageService, localWorkspace, true, { currentSessionType: 'agent-host-codex' });
+		recordUserSelectedSessionType(storageService, configurationService, chatSessionsService, localWorkspace, 'agent-host-claude', true);
 		const rememberedClaude = resolveSessionType(configurationService, chatSessionsService, storageService, localWorkspace, true, { currentSessionType: localChatSessionType });
-		recordUserSelectedSessionType(storageService, configurationService, chatSessionsService, localWorkspace, SessionType.AgentHostCodex, true);
+		recordUserSelectedSessionType(storageService, configurationService, chatSessionsService, localWorkspace, 'agent-host-codex', true);
 
 		assert.deepStrictEqual({
 			currentClaude,
@@ -893,10 +892,10 @@ suite('ChatConfiguration defaults', () => {
 			rememberedClaude,
 			rememberedCodex: resolveSessionType(configurationService, chatSessionsService, storageService, localWorkspace, true, { currentSessionType: localChatSessionType }),
 		}, {
-			currentClaude: { sessionType: SessionType.AgentHostClaude },
-			currentCodex: { sessionType: SessionType.AgentHostCodex },
-			rememberedClaude: { sessionType: SessionType.AgentHostClaude },
-			rememberedCodex: { sessionType: SessionType.AgentHostCodex },
+			currentClaude: { sessionType: 'agent-host-claude' },
+			currentCodex: { sessionType: 'agent-host-codex' },
+			rememberedClaude: { sessionType: 'agent-host-claude' },
+			rememberedCodex: { sessionType: 'agent-host-codex' },
 		});
 	});
 
@@ -904,10 +903,10 @@ suite('ChatConfiguration defaults', () => {
 		const configurationService = new TestConfigurationService({
 			[ChatConfiguration.DefaultToCopilotHarness]: true,
 		});
-		const chatSessionsService = createChatSessionsService(SessionType.AgentHostCopilot, SessionType.AgentHostClaude);
+		const chatSessionsService = createChatSessionsService(SessionType.AgentHostCopilot, 'agent-host-claude');
 		const storageService = disposables.add(new TestStorageService());
 
-		recordUserSelectedSessionType(storageService, configurationService, chatSessionsService, localWorkspace, SessionType.AgentHostClaude, true);
+		recordUserSelectedSessionType(storageService, configurationService, chatSessionsService, localWorkspace, 'agent-host-claude', true);
 		recordUserSelectedSessionType(storageService, configurationService, chatSessionsService, localWorkspace, SessionType.AgentHostCopilot, true);
 
 		assert.deepStrictEqual({
@@ -922,7 +921,7 @@ suite('ChatConfiguration defaults', () => {
 	});
 
 	test('while a feature hides new local chats, selecting another type and then the default remembers what it remembers with local chats off in the setting, so that new chats are local again once it no longer hides them', () => {
-		const chatSessionsService = createChatSessionsService(SessionType.AgentHostCopilot, SessionType.AgentHostClaude);
+		const chatSessionsService = createChatSessionsService(SessionType.AgentHostCopilot, 'agent-host-claude');
 		const flow = (hide: boolean) => {
 			const configurationService = new TestConfigurationService({
 				[ChatConfiguration.DefaultToCopilotHarness]: false,
@@ -933,7 +932,7 @@ suite('ChatConfiguration defaults', () => {
 			const hidden = hide ? availability.hide() : undefined;
 			const localChatHidden = availability.hidden.get();
 			const shownDefault = getComputedDefaultSessionType(configurationService, chatSessionsService, localWorkspace, true, false, false, localChatHidden);
-			recordUserSelectedSessionType(storageService, configurationService, chatSessionsService, localWorkspace, SessionType.AgentHostClaude, true, localChatHidden);
+			recordUserSelectedSessionType(storageService, configurationService, chatSessionsService, localWorkspace, 'agent-host-claude', true, localChatHidden);
 			recordUserSelectedSessionType(storageService, configurationService, chatSessionsService, localWorkspace, shownDefault, true, localChatHidden);
 			// Local chats on again: no longer hidden, or the setting turned back on
 			hidden?.dispose();
@@ -999,17 +998,17 @@ suite('ChatConfiguration defaults', () => {
 			[ChatConfiguration.DefaultToCopilotHarness]: true,
 			[ChatConfiguration.EditorPreferCopilotHarness]: true,
 		});
-		const chatSessionsService = createChatSessionsService(SessionType.AgentHostCopilot, SessionType.AgentHostClaude);
+		const chatSessionsService = createChatSessionsService(SessionType.AgentHostCopilot, 'agent-host-claude');
 		const storageService = disposables.add(new TestStorageService());
 
 		recordUserSelectedSessionType(storageService, configurationService, chatSessionsService, localWorkspace, localChatSessionType, true);
 
 		assert.deepStrictEqual({
-			direct: getDefaultNewChatSessionType(configurationService, chatSessionsService, storageService, localWorkspace, true, { currentSessionType: SessionType.AgentHostClaude }),
-			resolved: resolveSessionType(configurationService, chatSessionsService, storageService, localWorkspace, true, { currentSessionType: SessionType.AgentHostClaude }),
+			direct: getDefaultNewChatSessionType(configurationService, chatSessionsService, storageService, localWorkspace, true, { currentSessionType: 'agent-host-claude' }),
+			resolved: resolveSessionType(configurationService, chatSessionsService, storageService, localWorkspace, true, { currentSessionType: 'agent-host-claude' }),
 		}, {
-			direct: SessionType.AgentHostClaude,
-			resolved: { sessionType: SessionType.AgentHostClaude },
+			direct: 'agent-host-claude',
+			resolved: { sessionType: 'agent-host-claude' },
 		});
 	});
 
@@ -1055,7 +1054,7 @@ suite('ChatConfiguration defaults', () => {
 		const rememberedStorageService = disposables.add(new TestStorageService());
 		const currentStorageService = disposables.add(new TestStorageService());
 		const workspace = createWorkspace(URI.parse('vscode-vfs://github/microsoft/vscode'));
-		recordUserSelectedSessionType(rememberedStorageService, configurationService, chatSessionsService, workspace, SessionType.AgentHostClaude, true);
+		recordUserSelectedSessionType(rememberedStorageService, configurationService, chatSessionsService, workspace, 'agent-host-claude', true);
 
 		assert.deepStrictEqual({
 			computed: getComputedDefaultSessionType(configurationService, chatSessionsService, workspace, true),
@@ -1065,19 +1064,19 @@ suite('ChatConfiguration defaults', () => {
 			resolvedRemembered: resolveSessionType(configurationService, chatSessionsService, rememberedStorageService, workspace, true, { currentSessionType: SessionType.AgentHostCopilot }),
 			resolvedCurrent: resolveSessionType(configurationService, chatSessionsService, currentStorageService, workspace, true, { currentSessionType: SessionType.AgentHostCopilot }),
 			resolvedPreferMigration: resolveSessionType(configurationService, chatSessionsService, currentStorageService, workspace, true, { currentSessionType: localChatSessionType }),
-			explicitOverride: resolveSessionType(configurationService, chatSessionsService, currentStorageService, workspace, true, { explicitOverride: SessionType.AgentHostClaude }),
+			explicitOverride: resolveSessionType(configurationService, chatSessionsService, currentStorageService, workspace, true, { explicitOverride: 'agent-host-claude' }),
 			localVisible: isVisibleEditorChatSessionType(localChatSessionType, configurationService, chatSessionsService, workspace),
 			localRememberedUsable: isNewChatSessionTypeUsable(localChatSessionType, configurationService, chatSessionsService, workspace),
-			claudeUsable: isNewChatSessionTypeUsable(SessionType.AgentHostClaude, configurationService, chatSessionsService, workspace),
+			claudeUsable: isNewChatSessionTypeUsable('agent-host-claude', configurationService, chatSessionsService, workspace),
 		}, {
 			computed: SessionType.AgentHostCopilot,
-			remembered: SessionType.AgentHostClaude,
+			remembered: 'agent-host-claude',
 			rememberedAware: SessionType.AgentHostCopilot,
 			currentAware: SessionType.AgentHostCopilot,
 			resolvedRemembered: { sessionType: SessionType.AgentHostCopilot },
 			resolvedCurrent: { sessionType: SessionType.AgentHostCopilot },
 			resolvedPreferMigration: { sessionType: SessionType.AgentHostCopilot },
-			explicitOverride: { sessionType: SessionType.AgentHostClaude },
+			explicitOverride: { sessionType: 'agent-host-claude' },
 			localVisible: true,
 			localRememberedUsable: true,
 			claudeUsable: false,
@@ -1089,12 +1088,12 @@ suite('ChatConfiguration defaults', () => {
 		const sessions = createChatSessionsService(SessionType.AgentHostCopilot);
 		const storage = disposables.add(new TestStorageService());
 		const workspace = createWorkspace(URI.file('/workspace'), URI.parse('custom-vfs://provider/workspace'));
-		storeUserSelectedSessionType(storage, SessionType.AgentHostClaude);
+		storeUserSelectedSessionType(storage, 'agent-host-claude');
 
 		assert.deepStrictEqual({
-			usable: [SessionType.AgentHostCopilot, SessionType.AgentHostClaude, SessionType.AgentHostCodex]
+			usable: [SessionType.AgentHostCopilot, 'agent-host-claude', 'agent-host-codex']
 				.map(type => isNewChatSessionTypeUsable(type, configuration, sessions, workspace)),
-			resolved: resolveSessionType(configuration, sessions, storage, workspace, true, { currentSessionType: SessionType.AgentHostCodex }),
+			resolved: resolveSessionType(configuration, sessions, storage, workspace, true, { currentSessionType: 'agent-host-codex' }),
 		}, {
 			usable: [true, false, false],
 			resolved: { sessionType: SessionType.AgentHostCopilot },
@@ -1103,18 +1102,18 @@ suite('ChatConfiguration defaults', () => {
 
 	test('a mixed remote workspace restores available remembered and current harnesses', () => {
 		const configuration = new TestConfigurationService({ [ChatConfiguration.DefaultToCopilotHarness]: true });
-		const sessions = createChatSessionsService(SessionType.AgentHostCopilot, SessionType.AgentHostClaude, SessionType.AgentHostCodex);
+		const sessions = createChatSessionsService(SessionType.AgentHostCopilot, 'agent-host-claude', 'agent-host-codex');
 		const workspace = createWorkspace(URI.parse('vscode-remote://ssh-remote+test/workspace'), URI.parse('custom-vfs://provider/workspace'));
 		const rememberedStorage = disposables.add(new TestStorageService());
 		const emptyStorage = disposables.add(new TestStorageService());
-		storeUserSelectedSessionType(rememberedStorage, SessionType.AgentHostClaude);
+		storeUserSelectedSessionType(rememberedStorage, 'agent-host-claude');
 
 		assert.deepStrictEqual({
 			remembered: resolveSessionTypeWithReason(configuration, sessions, rememberedStorage, workspace, true),
-			current: resolveSessionTypeWithReason(configuration, sessions, emptyStorage, workspace, true, { currentSessionType: SessionType.AgentHostCodex }),
+			current: resolveSessionTypeWithReason(configuration, sessions, emptyStorage, workspace, true, { currentSessionType: 'agent-host-codex' }),
 		}, {
-			remembered: { sessionType: SessionType.AgentHostClaude, selectionReason: 'rememberedSelection' },
-			current: { sessionType: SessionType.AgentHostCodex, selectionReason: 'currentSession' },
+			remembered: { sessionType: 'agent-host-claude', selectionReason: 'rememberedSelection' },
+			current: { sessionType: 'agent-host-codex', selectionReason: 'currentSession' },
 		});
 	});
 
@@ -1124,12 +1123,12 @@ suite('ChatConfiguration defaults', () => {
 		const storageService = disposables.add(new TestStorageService());
 
 		assert.deepStrictEqual({
-			agentHost: isNewChatSessionTypeUsable(SessionType.AgentHostClaude, configurationService, chatSessionsService, localWorkspace),
-			agentHostCurrent: resolveSessionType(configurationService, chatSessionsService, storageService, localWorkspace, true, { currentSessionType: SessionType.AgentHostClaude }),
+			agentHost: isNewChatSessionTypeUsable('agent-host-claude', configurationService, chatSessionsService, localWorkspace),
+			agentHostCurrent: resolveSessionType(configurationService, chatSessionsService, storageService, localWorkspace, true, { currentSessionType: 'agent-host-claude' }),
 			extensionContributed: isNewChatSessionTypeUsable('my-extension-agent', configurationService, chatSessionsService, localWorkspace),
 		}, {
 			agentHost: true,
-			agentHostCurrent: { sessionType: SessionType.AgentHostClaude },
+			agentHostCurrent: { sessionType: 'agent-host-claude' },
 			extensionContributed: false,
 		});
 	});
@@ -1157,12 +1156,12 @@ suite('ChatConfiguration defaults', () => {
 		const configurationService = new TestConfigurationService();
 		const chatSessionsService = createChatSessionsService();
 		const storageService = disposables.add(new TestStorageService());
-		recordUserSelectedSessionType(storageService, configurationService, chatSessionsService, localWorkspace, SessionType.AgentHostClaude, true);
+		recordUserSelectedSessionType(storageService, configurationService, chatSessionsService, localWorkspace, 'agent-host-claude', true);
 
 		assert.deepStrictEqual({
-			usable: isNewChatSessionTypeUsable(SessionType.AgentHostClaude, configurationService, chatSessionsService, localWorkspace, false),
+			usable: isNewChatSessionTypeUsable('agent-host-claude', configurationService, chatSessionsService, localWorkspace, false),
 			remembered: getDefaultNewChatSessionType(configurationService, chatSessionsService, storageService, localWorkspace, false),
-			current: resolveSessionType(configurationService, chatSessionsService, storageService, localWorkspace, false, { currentSessionType: SessionType.AgentHostClaude }),
+			current: resolveSessionType(configurationService, chatSessionsService, storageService, localWorkspace, false, { currentSessionType: 'agent-host-claude' }),
 		}, {
 			usable: false,
 			remembered: localChatSessionType,
@@ -1170,92 +1169,6 @@ suite('ChatConfiguration defaults', () => {
 		});
 	});
 
-	suite('harnesses disabled by policy', () => {
-		teardown(() => sinon.restore());
-
-		function createConfiguration(disabledSettings: readonly string[], settings: Record<string, unknown> = {}) {
-			const configuration = new TestConfigurationService(settings);
-			disposables.add(configuration.onDidChangeConfigurationEmitter);
-			const inspection = sinon.stub(configuration, 'inspect').callThrough();
-			for (const setting of disabledSettings) {
-				inspection.withArgs(setting).returns({ value: false, policyValue: false });
-			}
-			return configuration;
-		}
-
-		test('New Chat falls back from remembered, current and explicit Claude or Codex choices without forgetting them', () => {
-			const configuration = createConfiguration([AgentHostClaudeAgentEnabledSettingId, AgentHostCodexAgentEnabledSettingId]);
-			const sessions = createChatSessionsService(SessionType.AgentHostCopilot);
-			const types = [SessionType.AgentHostClaude, SessionType.AgentHostCodex];
-			const results = types.map(type => {
-				const storage = disposables.add(new TestStorageService());
-				storeUserSelectedSessionType(storage, type);
-				return {
-					usable: isNewChatSessionTypeUsable(type, configuration, sessions, localWorkspace),
-					remembered: resolveSessionTypeWithReason(configuration, sessions, storage, localWorkspace, true),
-					current: resolveSessionTypeWithReason(configuration, sessions, storage, localWorkspace, true, { currentSessionType: type }),
-					explicit: resolveSessionTypeWithReason(configuration, sessions, storage, localWorkspace, true, { explicitOverride: type }),
-					stored: getRememberedSessionType(storage),
-				};
-			});
-
-			const computed = { sessionType: localChatSessionType, selectionReason: 'computedDefault' };
-			assert.deepStrictEqual(results, types.map(type => ({ usable: false, remembered: computed, current: computed, explicit: computed, stored: type })));
-		});
-
-		test('New Chat falls back to the Copilot harness when it is the default or required', () => {
-			const configuration = createConfiguration([AgentHostClaudeAgentEnabledSettingId], { [ChatConfiguration.DefaultToCopilotHarness]: true });
-			const sessions = createChatSessionsService(SessionType.AgentHostCopilot);
-			const storage = disposables.add(new TestStorageService());
-			storeUserSelectedSessionType(storage, SessionType.AgentHostClaude);
-
-			assert.deepStrictEqual({
-				remembered: getDefaultNewChatSessionTypeAndReasonFromServices(configuration, sessions, storage, localWorkspace, true),
-				explicitWhileRequired: getDefaultNewChatSessionTypeAndReasonFromServices(configuration, sessions, storage, localWorkspace, true, { explicitOverride: SessionType.AgentHostClaude }, false, true),
-			}, {
-				remembered: { sessionType: SessionType.AgentHostCopilot, selectionReason: 'computedDefault' },
-				explicitWhileRequired: { sessionType: SessionType.AgentHostCopilot, selectionReason: 'copilotPreference' },
-			});
-		});
-
-		test('New Chat does not fall back to Local when only the Copilot harness is allowed', () => {
-			const sessions = createChatSessionsService(SessionType.AgentHostCopilot);
-			const cases = [
-				{ localDisabledBy: 'managed policy requires the Agent Host', settings: {}, managedSandboxEnforced: false, managedPolicyRequiresAgentHost: true },
-				{ localDisabledBy: 'managed sandbox', settings: {}, managedSandboxEnforced: true, managedPolicyRequiresAgentHost: false },
-				{ localDisabledBy: 'prefer Copilot harness', settings: { [ChatConfiguration.EditorPreferCopilotHarness]: true }, managedSandboxEnforced: false, managedPolicyRequiresAgentHost: false },
-				{ localDisabledBy: 'Local harness hidden', settings: { [ChatConfiguration.EditorLocalAgentEnabled]: false }, managedSandboxEnforced: false, managedPolicyRequiresAgentHost: false },
-			];
-			const types = [SessionType.AgentHostClaude, SessionType.AgentHostCodex];
-			const results = cases.flatMap(({ localDisabledBy, settings, managedSandboxEnforced, managedPolicyRequiresAgentHost }) => types.map(type => {
-				const configuration = createConfiguration([AgentHostClaudeAgentEnabledSettingId, AgentHostCodexAgentEnabledSettingId], settings);
-				const storage = disposables.add(new TestStorageService());
-				storeUserSelectedSessionType(storage, type);
-				const resolve = (options?: IDefaultNewChatSessionTypeOptions) => getDefaultNewChatSessionType(configuration, sessions, storage, localWorkspace, true, options, managedSandboxEnforced, managedPolicyRequiresAgentHost);
-				return { localDisabledBy, type, remembered: resolve(), current: resolve({ currentSessionType: type }), explicit: resolve({ explicitOverride: type }) };
-			}));
-
-			assert.deepStrictEqual(results, cases.flatMap(({ localDisabledBy }) => types.map(type => ({
-				localDisabledBy, type, remembered: SessionType.AgentHostCopilot, current: SessionType.AgentHostCopilot, explicit: SessionType.AgentHostCopilot,
-			}))));
-		});
-
-		test('only the local provider that policy disables is excluded', () => {
-			const configuration = createConfiguration([AgentHostCodexAgentEnabledSettingId]);
-			const sessions = createChatSessionsService(SessionType.AgentHostCopilot, SessionType.AgentHostClaude);
-			const storage = disposables.add(new TestStorageService());
-			storeUserSelectedSessionType(storage, SessionType.AgentHostClaude);
-
-			assert.deepStrictEqual({
-				disabled: [SessionType.AgentHostClaude, SessionType.AgentHostCodex, SessionType.AgentHostCopilot, localChatSessionType, 'remote-example-codex']
-					.map(type => isLocalAgentHostSessionTypeDisabledByPolicy(type, configuration)),
-				remembered: resolveSessionTypeWithReason(configuration, sessions, storage, localWorkspace, true),
-			}, {
-				disabled: [false, true, false, false, false],
-				remembered: { sessionType: SessionType.AgentHostClaude, selectionReason: 'rememberedSelection' },
-			});
-		});
-	});
 
 	test('local agent setting is ignored only in fully virtual workspaces', () => {
 		const configurationService = new TestConfigurationService({
@@ -1285,7 +1198,7 @@ suite('ChatConfiguration defaults', () => {
 		const configurationService = new TestConfigurationService({
 			[ChatConfiguration.DefaultToCopilotHarness]: false,
 		});
-		const chatSessionsService = createChatSessionsService(SessionType.AgentHostCopilot, SessionType.AgentHostClaude);
+		const chatSessionsService = createChatSessionsService(SessionType.AgentHostCopilot, 'agent-host-claude');
 		const storageService = disposables.add(new TestStorageService());
 		const availability = disposables.add(new LocalChatAvailabilityService());
 		const resolve = (localChatHidden = availability.hidden.get()) => ({
@@ -1314,7 +1227,7 @@ suite('ChatConfiguration defaults', () => {
 		const configurationService = new TestConfigurationService({
 			[ChatConfiguration.DefaultToCopilotHarness]: false,
 		});
-		const chatSessionsService = createChatSessionsService(SessionType.AgentHostCopilot, SessionType.AgentHostClaude);
+		const chatSessionsService = createChatSessionsService(SessionType.AgentHostCopilot, 'agent-host-claude');
 		const storageService = disposables.add(new TestStorageService());
 
 		assert.deepStrictEqual({
@@ -1352,18 +1265,18 @@ suite('ChatConfiguration defaults', () => {
 
 	test('managed sandbox floor does not override remembered Claude and Codex selections', () => {
 		const configurationService = new TestConfigurationService();
-		const chatSessionsService = createChatSessionsService(SessionType.AgentHostCopilot, SessionType.AgentHostClaude, SessionType.AgentHostCodex);
+		const chatSessionsService = createChatSessionsService(SessionType.AgentHostCopilot, 'agent-host-claude', 'agent-host-codex');
 		const storageService = disposables.add(new TestStorageService());
 
-		const currentCodex = getDefaultNewChatSessionType(configurationService, chatSessionsService, storageService, localWorkspace, true, { currentSessionType: SessionType.AgentHostCodex }, true);
-		recordUserSelectedSessionType(storageService, configurationService, chatSessionsService, localWorkspace, SessionType.AgentHostClaude, true);
+		const currentCodex = getDefaultNewChatSessionType(configurationService, chatSessionsService, storageService, localWorkspace, true, { currentSessionType: 'agent-host-codex' }, true);
+		recordUserSelectedSessionType(storageService, configurationService, chatSessionsService, localWorkspace, 'agent-host-claude', true);
 
 		assert.deepStrictEqual({
 			currentCodex,
 			rememberedClaude: getDefaultNewChatSessionType(configurationService, chatSessionsService, storageService, localWorkspace, true, { currentSessionType: localChatSessionType }, true),
 		}, {
-			currentCodex: SessionType.AgentHostCodex,
-			rememberedClaude: SessionType.AgentHostClaude,
+			currentCodex: 'agent-host-codex',
+			rememberedClaude: 'agent-host-claude',
 		});
 	});
 
@@ -1385,7 +1298,7 @@ suite('ChatConfiguration defaults', () => {
 
 	test('managed sandbox floor keeps local when Agent Host is disabled', () => {
 		const configurationService = new TestConfigurationService();
-		const chatSessionsService = createChatSessionsService(SessionType.AgentHostClaude);
+		const chatSessionsService = createChatSessionsService('agent-host-claude');
 		const storageService = disposables.add(new TestStorageService());
 
 		assert.deepStrictEqual({
@@ -1420,21 +1333,21 @@ suite('ChatConfiguration defaults', () => {
 		const preferenceConfigurationService = new TestConfigurationService({
 			[ChatConfiguration.EditorPreferCopilotHarness]: true,
 		});
-		const chatSessionsService = createChatSessionsService(SessionType.AgentHostCopilot, SessionType.AgentHostClaude);
+		const chatSessionsService = createChatSessionsService(SessionType.AgentHostCopilot, 'agent-host-claude');
 		const storageService = disposables.add(new TestStorageService());
 		const rememberedStorageService = disposables.add(new TestStorageService());
-		storeUserSelectedSessionType(rememberedStorageService, SessionType.AgentHostClaude);
+		storeUserSelectedSessionType(rememberedStorageService, 'agent-host-claude');
 
 		assert.deepStrictEqual({
-			explicit: resolveSessionTypeWithReason(configurationService, chatSessionsService, storageService, localWorkspace, true, { explicitOverride: SessionType.AgentHostClaude }),
+			explicit: resolveSessionTypeWithReason(configurationService, chatSessionsService, storageService, localWorkspace, true, { explicitOverride: 'agent-host-claude' }),
 			remembered: resolveSessionTypeWithReason(configurationService, chatSessionsService, rememberedStorageService, localWorkspace, true),
-			current: resolveSessionTypeWithReason(configurationService, chatSessionsService, storageService, localWorkspace, true, { currentSessionType: SessionType.AgentHostClaude }),
+			current: resolveSessionTypeWithReason(configurationService, chatSessionsService, storageService, localWorkspace, true, { currentSessionType: 'agent-host-claude' }),
 			copilotPreference: resolveSessionTypeWithReason(preferenceConfigurationService, chatSessionsService, storageService, localWorkspace, true, { currentSessionType: localChatSessionType }),
 			computed: resolveSessionTypeWithReason(configurationService, chatSessionsService, storageService, localWorkspace, true),
 		}, {
-			explicit: { sessionType: SessionType.AgentHostClaude, selectionReason: 'explicitOverride' },
-			remembered: { sessionType: SessionType.AgentHostClaude, selectionReason: 'rememberedSelection' },
-			current: { sessionType: SessionType.AgentHostClaude, selectionReason: 'currentSession' },
+			explicit: { sessionType: 'agent-host-claude', selectionReason: 'explicitOverride' },
+			remembered: { sessionType: 'agent-host-claude', selectionReason: 'rememberedSelection' },
+			current: { sessionType: 'agent-host-claude', selectionReason: 'currentSession' },
 			copilotPreference: { sessionType: SessionType.AgentHostCopilot, selectionReason: 'copilotPreference' },
 			computed: { sessionType: localChatSessionType, selectionReason: 'computedDefault' },
 		});

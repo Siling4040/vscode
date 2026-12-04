@@ -72,7 +72,7 @@ suite('AgentHostProcessExit', () => {
 
 	test('reduces process.exit callers to telemetry-safe package names or VS Code module names', () => {
 		const callers = [
-			identifyAgentHostExitCaller('Error\n    at Object.<anonymous> (C:\\Users\\me\\AppData\\Roaming\\Code\\agent-host\\sdk-cache\\claude\\node_modules\\@anthropic-ai\\claude-agent-sdk\\sdk.mjs:12:3)', 'C:\\Program Files\\Code\\resources\\app'),
+			identifyAgentHostExitCaller('Error\n    at Object.<anonymous> (C:\\Users\\me\\AppData\\Roaming\\Code\\node_modules\\@example\\sdk\\sdk.mjs:12:3)', 'C:\\Program Files\\Code\\resources\\app'),
 			identifyAgentHostExitCaller('Error\n    at file:///Applications/Code.app/Contents/Resources/app/node_modules.asar/koffi/index.js:1:2', '/Applications/Code.app/Contents/Resources/app'),
 			identifyAgentHostExitCaller('Error\n    at load (C:\\Program Files\\Code\\resources\\app\\node_modules.asar.unpacked\\@vscode\\sqlite3\\lib\\sqlite3.js:4:1)', 'C:\\Program Files\\Code\\resources\\app'),
 			identifyAgentHostExitCaller('Error\n    at file:///home/me/vscode/node_modules/koffi/index.js:1:2', '/home/me/vscode'),
@@ -83,7 +83,7 @@ suite('AgentHostProcessExit', () => {
 			identifyAgentHostExitCaller(undefined, '/home/me/vscode'),
 		];
 		const expected = [
-			'@anthropic-ai:claude-agent-sdk',
+			'@example:sdk',
 			'koffi',
 			'@vscode:sqlite3',
 			'koffi',
@@ -97,11 +97,11 @@ suite('AgentHostProcessExit', () => {
 		assert.deepStrictEqual({
 			callers,
 			cleaned: callers.map(exitCaller => cleanData({ exitCaller }, []).exitCaller),
-			parsed: parseAgentHostStderr(formatAgentHostExit('processExit', '@anthropic-ai:claude-agent-sdk')).exitCaller,
+			parsed: parseAgentHostStderr(formatAgentHostExit('processExit', '@example:sdk')).exitCaller,
 		}, {
 			callers: expected,
 			cleaned: expected,
-			parsed: '@anthropic-ai:claude-agent-sdk',
+			parsed: '@example:sdk',
 		});
 	});
 

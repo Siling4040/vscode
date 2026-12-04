@@ -134,9 +134,6 @@ steps:
     displayName: Clear package feed credentials
     condition: always()
 
-  - powershell: node build/azure-pipelines/common/checkNativeOptionalDeps.ts
-    displayName: Verify native optional dependency binaries
-
   - script: node build/azure-pipelines/distro/mixin-npm.ts
     displayName: Mixin distro node modules
 

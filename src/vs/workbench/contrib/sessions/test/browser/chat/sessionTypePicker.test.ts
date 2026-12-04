@@ -24,7 +24,7 @@ import { IKeybindingService } from '../../../../../../platform/keybinding/common
 import { MockKeybindingService } from '../../../../../../platform/keybinding/test/common/mockKeybindingService.js';
 import { ITelemetryService } from '../../../../../../platform/telemetry/common/telemetry.js';
 import { NullTelemetryService } from '../../../../../../platform/telemetry/common/telemetryUtils.js';
-import { IChatSessionsService, ResolvedChatSessionsExtensionPoint, SessionType } from '../../../../chat/common/chatSessionsService.js';
+import { IChatSessionsService, ResolvedChatSessionsExtensionPoint } from '../../../../chat/common/chatSessionsService.js';
 import { ILanguageModelsService } from '../../../../chat/common/languageModels.js';
 import { ChatEntitlement, IChatEntitlementService } from '../../../../../services/chat/common/chatEntitlementService.js';
 import { TestStorageService } from '../../../../../test/common/workbenchTestServices.js';
@@ -94,7 +94,6 @@ function sessionType(providerId: string, id: string, label: string, chatSessionT
 			icon: Codicon.terminal,
 			chatSessionType,
 			authRequirement: SessionTypeAuthRequirement.GitHub,
-			initializationOnSelection: canInitializeWithoutGitHub === undefined ? undefined : { canInitializeWithoutGitHub },
 		},
 	};
 }
@@ -585,61 +584,10 @@ suite('SessionTypePicker', () => {
 		assert.deepStrictEqual(offered, [[sandbox.sessionType.id], [], [sandbox.sessionType.id]]);
 	});
 
-	test('uses provider initialization metadata before models are discovered', () => {
-		const chatSessionsService = new class extends mock<IChatSessionsService>() {
-			override getChatSessionContribution(type: string): ResolvedChatSessionsExtensionPoint | undefined {
-				return type === SessionType.AgentHostCodex
-					? { type, name: type, displayName: 'Codex', description: '', icon: Codicon.openai }
-					: undefined;
-			}
-			override requiresCopilotSignInForSessionType(): boolean { return false; }
-			override supportsAutoModelForSessionType(): boolean { return false; }
-			override requiresCustomModelsForSessionType(): boolean { return true; }
-		}();
-		const isCodexDisabled = (entitlement: ChatEntitlement, canInitializeWithoutGitHub: boolean): boolean | undefined => {
-			management.setSessionTypesForFolder(folder, [
-				sessionType('local', 'local', 'Local'),
-				sessionType('agent-host', 'codex', 'Codex', SessionType.AgentHostCodex, canInitializeWithoutGitHub),
-			]);
-			session.set(createFakeSession('local', 'local', folder), undefined);
-			let codexDisabled: boolean | undefined;
-			const actionWidgetService = new class extends mock<IActionWidgetService>() {
-				override show<T>(_user: string, _supportsPreview: boolean, items: readonly IActionListItem<T>[]): void {
-					const codex = items.find(item => item.label === 'Codex');
-					assert.ok(codex);
-					codexDisabled = codex.disabled;
-				}
-			}();
-			const chatEntitlementService = new class extends mock<IChatEntitlementService>() {
-				override readonly entitlement = entitlement;
-				override readonly anonymous = false;
-				override readonly clientByokEnabled = false;
-			}();
-			const picker = createPicker(disposables, session, management, storage, undefined, actionWidgetService, [], {
-				chatSessionsService,
-				chatEntitlementService,
-			});
-			picker.render(document.createElement('div'));
-			picker.showPicker();
-			return codexDisabled;
-		};
-
-		assert.deepStrictEqual({
-			copilotFree: isCodexDisabled(ChatEntitlement.Free, false),
-			providerAuthenticated: isCodexDisabled(ChatEntitlement.Unknown, true),
-			signedOut: isCodexDisabled(ChatEntitlement.Unknown, false),
-			unresolved: isCodexDisabled(ChatEntitlement.Unresolved, false),
-		}, {
-			copilotFree: false,
-			providerAuthenticated: false,
-			signedOut: false,
-			unresolved: false,
-		});
-	});
 
 	suite('peer-chat mode', () => {
 		const copilot = sessionType('agent-host', 'copilotcli', 'Copilot');
-		const claude = sessionType('agent-host', 'claude', 'Claude', SessionType.AgentHostClaude);
+		const claude = sessionType('agent-host', 'claude', 'Claude', 'agent-host-claude');
 		const harnessTypes = new Map([['copilot', copilot.sessionType], ['claude', claude.sessionType]]);
 		const provider = upcastPartial<ISessionsProvider>({ id: 'agent-host', label: 'Agent Host', sessionTypes: [copilot.sessionType, claude.sessionType], getHarnessSessionType: harness => harnessTypes.get(harness) });
 
@@ -678,7 +626,7 @@ suite('SessionTypePicker', () => {
 			const sent = { visible: picker.isVisible.get(), hidden: container.querySelector('.action-label')?.classList.contains('hidden') };
 
 			assert.deepStrictEqual({ offered, selected, stored, afterSwitch, sent }, {
-				offered: { types: ['copilotcli', 'claude'], pick: { providerId: 'agent-host', sessionTypeId: 'claude' }, modelTarget: SessionType.AgentHostClaude, visible: true },
+				offered: { types: ['copilotcli', 'claude'], pick: { providerId: 'agent-host', sessionTypeId: 'claude' }, modelTarget: 'agent-host-claude', visible: true },
 				selected: ['copilot'],
 				stored: undefined,
 				afterSwitch: { providerId: 'agent-host', sessionTypeId: 'copilotcli' },

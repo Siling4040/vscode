@@ -2,8 +2,7 @@
   AGENTS.md
   Living spec — keep in sync with code after each significant change.
   See: node/agentService.ts, node/agentHostStateManager.ts,
-       node/claude/claudeAgent.ts, node/copilot/copilotAgent.ts,
-       node/codex/codexAgent.ts, node/agentSideEffects.ts,
+       node/agentSideEffects.ts,
        common/agent.ts (IAgent, IAgentChats, IAgentCapabilities),
        common/agentService.ts (IAgentService, IAgentConnection).
 -->
@@ -14,10 +13,6 @@
 
 > Node runtime service construction is documented separately in [`node/serviceBootstrapping.md`](node/serviceBootstrapping.md). Host startup timings, process-lifetime correlation, and session workload counts are documented in [`PERFORMANCE.md`](PERFORMANCE.md).
 
-> **Status: COMPLETE** (2026-07-01) All waves A–D and gates G-B1, G-C1, G-C2, G-D1 are done. Codex, Claude, and Copilot all use the unified orchestrator path.
->
-> Codex advertises `multipleChats: { fork: true, sideChat: true }`. Model-backed peer, fork, and side-chat parity scenarios run in deterministic replay.
->
 > The *operational* chat surface (send/abort/model/agent/history) is fully chat-addressed and uniform across harnesses. Session ownership lives in the orchestrator: it drives every harness through the chat-surface seam — see [§7 Session Ownership (T2/T4)](#7-session-ownership-t2t4--the-orchestrator-owns-the-session).
 
 ---
@@ -126,9 +121,7 @@ graph TB
     end
 
     subgraph Agents["Agent harnesses (IAgent)"]
-        claude["ClaudeAgent"]
         copilot["CopilotAgent"]
-        codex["CodexAgent"]
     end
 
     UI -->|"createChat / disposeChat / dispatchAction"| svc
@@ -389,7 +382,6 @@ Discovery is registry-first: Agent Service hands each provider an optional `setK
 
 Copilot discovery bounds candidate watches and maintenance probes to 32 each, with at most four concurrent file stats. For their first minute, directories newly observed while the root is live take priority for up to half of each maintenance batch and can displace historical watchers. This also covers additions recovered by root reconciliation, but not history re-enrolled after a root reset. Probe rotation shares that priority across bursts and keeps displaced history observable; retained watcher slots continue observing sessions waiting for their first request. Classification, legacy adoption eligibility, and shared catalog-scan cooldowns are unchanged.
 
-Claude retains its memoized initial discovery path. Codex starts continuous discovery only after explicit session creation/restoration activates the provider and its SDK is available locally; ambient listing neither activates Codex nor downloads it. Codex uses the app-server's resolved `codexHome` for recursive session-directory and correlated home-directory invalidation, reads metadata through `thread/list`, and emits only new or changed rows. Refreshes coalesce streaming writes, serialize with migration scans, retain a trailing invalidation, retry failures, and periodically recover missed watcher events. The first catalog read permits native legacy repair; later reads use the state database API without rescanning rollout contents. Watchers and retries end at provider shutdown. Provider session databases do not persist external provenance; legacy `claude.external` and `codex.external` values remain evidence that a chat was known. An empty or absent sidecar remains unknown.
 
 If a provider cannot enumerate yet, its initial discovery attempt emits nothing; once ready, it emits the resulting chats through `onDidDiscoverChats`. Registry ownership is projected into `IAgentSessionMetadata._meta` with `readSessionExternal` / `withSessionExternal`. Both live metadata actions and list snapshots carry an explicit boolean, so cached and reconnecting clients can clear external-specific presentation without a reload.
 
@@ -403,7 +395,6 @@ Discovery refreshes list-visible metadata and recency of already-registered sess
 
 Observed native transcripts have a separate, exact-chat lifetime: `IAgent.watchChatHistory` is acquired for a chat subscription and released with its last subscriber. Codex reads persisted turns without resuming or acquiring the writer lock and reports snapshots through `onDidChangeChatHistory`; filesystem invalidations coalesce with a bounded fallback poll. Paginated refreshes read the recent tail with overlap, and unchanged turns retain their mapped identity. Agent Service owns routing and hydration, preserves host-owned turns and drafts, and defers updates across local execution. Passive history replacement uses the existing server-originated truncation/load actions without calling provider truncation or turn execution. The contributed chat session exposes `onDidChangeHistory` so an already-open workbench model updates while preserving unchanged requests and input state. Native clients may persist assistant output only at item/turn boundaries, so this path follows persisted progress rather than unpersisted token deltas.
 
-Provider-private discovery helpers name their concrete source: Claude uses `_listClaudeCodeChats()` / `_emitClaudeCodeChats()`, Codex uses `_listCodexChats()` / `_emitCodexChats()`, and Copilot uses `_discoverCopilotChats()` / `_emitCopilotChats()`. Providers classify known session metadata before emitting; Agent Service still performs the authoritative additive registry write and atomic tombstone check. Copilot treats the existence of a per-session database (under `{userDataPath}/agentSessionData`, never the shared Copilot home) as "known", which also keeps peer-chat backings out of the payload; it additionally drops a chat whose SDK context carries no working directory, because `_doResumeSession` requires one and a discovered chat has no other source for it.
 
 Migration returns known native entries as plain metadata. Discovery classifies unknown entries as external for Claude and Codex; Copilot keeps unknown legacy extension-host chats internal and adoptable. Codex also emits changed known entries for refresh, without changing their registered provenance. Copilot rejects a chat whose session database exists but holds none of the metadata keys `listChatsToMigrate` requires from both paths: an empty database records a chat the host already touched, as asserted by `copilotAgent.test.ts`'s "does not discover an extension-host chat with an empty Agent Host database". Central `agent-host.db` remains the durable provenance authority.
 
@@ -549,9 +540,7 @@ graph LR
     end
 
     subgraph Harnesses["Agent Harnesses"]
-        claude["ClaudeAgent\n_chatEntriesBySdkId: DisposableMap<sdkId, ClaudeChatEntry>\n_chatBackings: Map<chatUri, backing>"]
         copilot["CopilotAgent\n_chatEntriesBySdkId: DisposableMap<sdkId, CopilotChatEntry>\n_chatBackings: Map<chatUri, backing>"]
-        codex["CodexAgent\n_sessions: Map<id, ICodexSession>\n_sessionIdByChatUri: Map<chatUri, id>"]
     end
 
     provider -->|"IPC (agentHost channel)"| svc
@@ -706,18 +695,6 @@ Initial tool enablement validates the invoking folder's current Git branch befor
 
 ## 6. Per-Agent Notes
 
-### Claude (`node/claude/claudeAgent.ts`)
-
-Claude deliberately has no AH-session container and no membership/role concept of its own:
-- `_chatEntriesBySdkId: DisposableMap<string, ClaudeChatEntry>` is the single disposable owner of every live SDK conversation and provides direct SDK-callback routing.
-- `_chatBackings: Map<string, IClaudeChatBacking>` maps each exact host-supplied chat URI to only its provider-owned `{ sdkSessionId, model?, sideChat? }` backing data. It deliberately does **not** retain the owning AH session or a storage URI: AH supplies the owning session and persistence/config resource transiently on every operation (`IAgentChatContext`).
-- `IClaudeChatBacking` is the source of truth for both live and released chats: releasing a chat drops its `_chatEntriesBySdkId` leaf but keeps the backing data so a later send can cold-resume the corresponding `ClaudeAgentSession`.
-
-Every chat operation resolves exactly one backing and routes to exactly one live leaf; there is no default-vs-additional branch and no cascade between chats of the same session. An additional chat's send after restart resumes only that chat's `ClaudeAgentSession`. Capabilities remain `multipleChats: { fork: true, sideChat: true }`.
-
-Each additional chat is backed by a fresh top-level SDK session (`sdkSessionId = generateUuid()`) minted in the same global Claude project store that `listSessions` enumerates. `_createChat` therefore returns `backingSession: AgentSession.uri(this.id, sdkSessionId)` so the orchestrator can suppress that backing from the top-level session list (invariant I7); without it the additional chat would leak as a phantom session. The SDK exposes no delete-chat RPC, so `disposeChat` leaves the backing transcript on disk — the orchestrator-owned catalog simply drops the entry so it is never resumed again. (Claude writes no legacy `claude.chats` blob and has no legacy migration: Claude multi-chat shipped only with the orchestrator-owned catalog, so there is nothing to drain. Copilot keeps its own `copilot.chats` migration because `copilot.chats` predates the catalog.)
-
-
 ### Copilot (`node/copilot/copilotAgent.ts`)
 
 `AgentConfigurationService.copilotM365EnabledAtStartup` captures the validated `m365Enabled` root value once after loading persisted configuration. Only `true` enables it; missing or invalid values leave it off. The root value remains live requested configuration, while the effective value stays fixed for that Agent Host lifetime. A new host reads the persisted request; restarting VS Code recreates the local host. Reloading a window, connecting another client, or restarting only the Copilot SDK runtime does not recapture the value in an existing host. This is a host-lifetime snapshot, not a separate application-lifetime latch, and does not initiate account discovery, choose a service or migrate history.
@@ -835,48 +812,6 @@ Applies only when the host started with `copilotM365EnabledAtStartup` on. Easy t
 - **A client disconnecting is not a sign-out.** Tokens the host accepted survive the last client leaving. As with GitHub, any client can withdraw them: the host then advertises the missing credential, unless a GitHub credential is there to return to, so a client that is still signed in can re-supply it, and restarts the runtime once running turns finish.
 - **Clients may re-send a challenged token.** The host refuses the token the runtime most recently rejected for a resource, but it does not remember earlier ones.
 - **A GitHub token does not replace a Microsoft account.** While a Microsoft account is in use, a GitHub token is kept, not applied; the host leaves Microsoft only when the Microsoft credentials are withdrawn, and then applies the kept GitHub credential (after any GitHub authentication in flight has settled) unless a GitHub token was applied meanwhile. A client that is not VS Code leaves Microsoft by sending an empty token for the discovery resource. The host answers `authenticated: true` for a GitHub token it keeps, so a client cannot tell a kept token from an applied one.
-
-### Codex (`node/codex/codexAgent.ts`)
-
-Client-synced skills are advertised through `turn/start.additionalContext`, using the enabled plugins' skill names, descriptions, and file paths. Every turn receives the current catalog, including an explicit empty catalog after removal; older catalogs can remain in conversation history but no longer describe the current selection. Native skills discovery remains unchanged and separate from the session's client-plugin customization projection.
-
-The thread's permission profiles grant read-only access to enabled native skill directories (from `skills/list` across its workspace roots) and enabled synced plugin packages, including shared resources. Synced cache paths follow the session's plugin enablement even if a native catalog also lists them. Skip grants already covered by workspace roots, comparing canonical paths so a read grant cannot downgrade existing workspace write access. Reapply the grants through the existing start/resume path when the directories or selected profile change. While these grants are active, omit `turn/start.permissions`: the pinned SDK otherwise reloads the process-global profile and discards the thread's read grants. Use the shared `codexPermissionProfileReadRoots` builder to preserve the provider's baseline restrictions and profile inheritance.
-
-POSIX profiles start from an empty restricted filesystem policy and explicitly grant baseline access, including read-only workspace metadata. Do not replace that default confinement with explicit deny entries: Codex preserves denied reads even after approval, which prevents `require_escalated` from executing outside the sandbox. Both launch and per-thread skill profiles must allow approved commands to escalate without changing permissions for subsequent ordinary commands.
-
-On Linux, the inherited runtime profile also grants read access to the canonical Codex executable, which the sandbox helper must re-execute. Keep this grant outside the per-thread filesystem table so skill updates cannot replace it; do not widen access to the SDK directory or disable the sandbox.
-
-Do not rely on `selectedCapabilityRoots` for client skills: the pinned Codex launch does not advertise them, and `thread/resume` cannot update those roots. Never register those cache directories with the process-global `skills/extraRoots/set`: workspace-specific bundles and concurrently retained revisions would leak into unrelated sessions and be rediscovered as duplicate native user skills.
-
-Codex supports multiple chats per session. Each conversation — the session's default chat and every additional chat — is a distinct top-level Codex thread, explicitly bound to the concrete chat URI AH supplies:
-- `_sessions: Map<string, ICodexSession>` owns provider-native thread/runtime state. `_sessionIdByChatUri` maps exact chat URIs to those runtime keys and is never used to recover AH membership.
-- `_sessionIdByChatUri: Map<string, string>` is the exact chat-operation routing index; unbound chat URIs are rejected.
-- `_sessionIdByThreadId` continues to route app-server callbacks by thread id.
-- Initializing `chats.createChat` binds a thread to the exact host-supplied chat URI at provisioning time (including restored/forked threads); `materializeChat` re-attaches any chat's backing thread on restore.
-- A cold `getChatMetadata` read caches the backing thread's summary, timestamps, and working directories on the live runtime. Later metadata reads return those fields from memory (the app-server may be blocked on a dynamic tool call), so hydrating a runtime must never erase an already-listed session title.
-
-Restoring or continuing a thread retains its saved model when available. When that model is absent from the catalog, restoration waits for queued model discovery and selects the first available model from the same native provider (whose declared default is ordered first), dropping the unavailable model's configuration. It never switches billing providers, even when another provider lists the same model name. If the saved provider has no available models, its saved selection remains intact so history stays readable; only a thread without a saved selection uses the global default. The restored metadata, runtime, and next send use the same selection, while historical turns retain their original model attribution. `thread/resume` must explicitly supply both the selected model and provider so the SDK does not choose its configured default model instead. Explicit model selections for creation and model changes still require a catalog entry and the corresponding provider authentication.
-
-Background model resolution must preserve changes to a model or its configuration made while discovery is pending. Wait for discovery before reading the session's current selection, then resolve and store it without yielding again.
-
-Explicitly switching an existing chat's model provider reloads the same native thread on its next send. It must not create a replacement conversation or clear its turn-ID mappings. Unsubscribe before resuming so the app-server applies the new provider rather than rejoining the old runtime, and record the successfully resumed provider so a later switch back also reloads. Restoring a saved selection from another provider only marks this reload pending; metadata reads remain read-only.
-
-Native thread settings retain the last effective provider. Before resuming an OpenAI-backed thread through Copilot, the harness ensures the effective Codex user config has a portable `vscode-proxy` alias (`name = "OpenAI"`, `wire_api = "responses"`, `requires_openai_auth = true`). The app-server's config API targets its effective home, and version-checked writes are serialized with the existing user-config writes. The alias has no endpoint or credentials; VS Code supplies its loopback proxy settings only as process overrides, while a native client uses its own OpenAI authentication. Existing definitions are never overwritten, persistent conflicting settings fail before unsubscribe/resume, and concurrent edits are reread with bounded retries. Metadata/history reads do not install the alias or change thread settings. The configuration-file action honors the host's effective `CODEX_HOME`, including the forwarded Codex home setting.
-
-Threads with native history also opt into portable reasoning through a thread-local proxy header, never shared configuration. Cold restoration recovers that requirement from the rollout's original provider even after its selected provider becomes `vscode-proxy`. For those threads only, the proxy omits account-bound encrypted reasoning from requests and from SSE/JSON responses before the SDK can persist it. Visible reasoning summaries, messages, tool calls/results, and usage are preserved; ordinary Copilot-only traffic is unchanged. Existing rollout files are never rewritten. Reasoning ciphertext already persisted by an older client is not repaired by this normalization.
-
-Portable SSE responses emit a synthetic heartbeat only when an upstream chunk arrives at least 15 seconds after the last downstream write. Completed events are forwarded immediately and reset that interval, preventing heartbeat amplification on fragmented streams without masking an upstream stall.
-
-`agentHost.codexProviderSwitch` counts a provider handoff only after `turn/start` accepts a turn on the same thread. It reports bounded OpenAI/Copilot directions and a desktop-origin flag through the existing usage-telemetry service, without prompts, model names, paths, or conversation identifiers. Picker changes, metadata reads, setup-only resumes, failed sends, and switches reverted before a send do not count. Activity exclusively in other clients is not observed.
-
-Codex captures bounded account context from cached state at turn admission, independently of the selected model provider. `agentHost.turnCompleted` and `agentHost.turnHung` use that immutable turn-local snapshot, and `agentHost.codexProviderSwitch` reuses it after acceptance. Shared normalization admits only fresh, valid weekly snapshots and records explicit availability otherwise. Telemetry adds no account requests or common properties, and the existing usage-telemetry consent gate applies.
-
-When a restored Agent Host conversation's intended model is missing from the picker, the widget must not put the displayed fallback model or its configuration on the next request. Omitting that override lets the host resolve the conversation's selection within its native provider; an explicit model choice replaces the intended selection and is forwarded normally.
-
-Metadata and history reads use `thread/read` and `thread/turns/list` without resuming the thread or claiming its writer lock, so a thread still open in another Codex client remains readable. Subscribing to an interactive chat invokes the optional provider-internal `IAgentChats.prepareChat` seam before returning the snapshot. Codex resumes an existing backing to acquire its writer lock without sending a turn; fresh chats remain lazy. The host publishes temporary input restrictions through existing read-only chat interactivity and validated `vscode.chatInputState` session metadata. These restrictions are not persisted as permanent read-only state. Clients retain history and the editable draft; Retry refreshes the existing subscription without sending a turn or discarding pending local actions. No additional AHP method or capability is required. Sends still apply pending launch configuration and replace a never-persisted backing only when the SDK reports that its rollout is missing. Reads still retry when their app-server connection is replaced.
-
-An additional chat is backed by a **fresh top-level thread minted eagerly** in `chats.createChat` (via `thread/start` or `thread/fork` at the requested turn, reusing `_forkSession`). For these internal peer backings only, the backing entry and URI are keyed by the app-server-assigned thread id. This does not couple the parent AH session id to its default thread id; it gives the peer-chat-backing marker a stable `codex:/<threadId>` database across restart. `_createChat`/`fork` therefore return `backingSession: AgentSession.uri(this.id, threadId)` so the orchestrator suppresses that backing from the top-level session list (invariant I7), plus an opaque `providerData` blob (the backing thread id + model) that `materializeChat` decodes on restore. The additional chat inherits the parent session's working directory, model, and permissions. Exact disposal/release affects only the addressed chat's own thread — there is no cascade between chats of the same session. The persisted `codex.threadId`, `codex.cwd`, and `codex.model` keys and app-server protocol are unchanged, and Codex still never recognizes or derives a default-chat URI. The orchestrator registry contains the parent AH session, not these chat backing URIs; provider-owned discovery pushes external chats through `onDidDiscoverChats`. Capabilities are `multipleChats: { fork: true, sideChat: true }`.
-
 
 ---
 

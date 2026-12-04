@@ -3,23 +3,20 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { PolicyUnavailableAgentHostContentProvider } from './agentHostPolicyUnavailableSession.js';
 import { Codicon } from '../../../../../../base/common/codicons.js';
 import { CancellationError, isCancellationError } from '../../../../../../base/common/errors.js';
 import { Event } from '../../../../../../base/common/event.js';
-import { Disposable, DisposableMap, DisposableStore, IDisposable, MutableDisposable, toDisposable } from '../../../../../../base/common/lifecycle.js';
+import { Disposable, DisposableMap, DisposableStore, MutableDisposable, toDisposable } from '../../../../../../base/common/lifecycle.js';
 import { equals } from '../../../../../../base/common/objects.js';
-import { autorun, IObservable, observableFromEvent, runOnChange } from '../../../../../../base/common/observable.js';
+import { autorun, observableFromEvent } from '../../../../../../base/common/observable.js';
 import { mark } from '../../../../../../base/common/performance.js';
 import { ThemeIcon } from '../../../../../../base/common/themables.js';
-import { localize } from '../../../../../../nls.js';
-import { affectsAgentHostProviderPreference, getPolicyUnavailableLocalAgentHostProviders, IAgentHostService, protectedResourcesRequireGitHubCopilotSignIn, shouldSurfaceLocalAgentHostProvider, type AgentProvider } from '../../../../../../platform/agentHost/common/agentService.js';
+import { IAgentHostService, protectedResourcesRequireGitHubCopilotSignIn, type AgentProvider } from '../../../../../../platform/agentHost/common/agentService.js';
 import { IAgentHostEnablementService } from '../../../../../../platform/agentHost/common/agentHostEnablementService.js';
 import { AGENT_HOST_SCHEME, agentHostAuthority, createAgentHostResourceUriMapper, LOCAL_AGENT_HOST_AUTHORITY, registerLocalAgentHostWindowScheme } from '../../../../../../platform/agentHost/common/agentHostUri.js';
 import { type ProtectedResourceMetadata } from '../../../../../../platform/agentHost/common/state/protocol/state.js';
 import { AuthRequiredReason, NotificationType } from '../../../../../../platform/agentHost/common/state/sessionActions.js';
 import { type AgentInfo, type RootState } from '../../../../../../platform/agentHost/common/state/sessionState.js';
-import { CHATGPT_SUBSCRIPTION_MODEL_SOURCE_ID } from '../../../../../../platform/agentHost/common/agentModelSource.js';
 import { IConfigurationService } from '../../../../../../platform/configuration/common/configuration.js';
 import { IContextKeyService } from '../../../../../../platform/contextkey/common/contextkey.js';
 import { IDefaultAccountService } from '../../../../../../platform/defaultAccount/common/defaultAccount.js';
@@ -36,31 +33,21 @@ import { IWorkbenchEnvironmentService } from '../../../../../services/environmen
 import { ChatSessionsExtensions, IAsyncChatSessionActivationRegistry, IChatSessionsService, isLocalAgentHostTarget } from '../../../common/chatSessionsService.js';
 import { ICustomizationHarnessService } from '../../../common/customizationHarnessService.js';
 import { ILanguageModelsService } from '../../../common/languageModels.js';
-import { languageModelSourcePresentationRegistry } from '../../../common/languageModelSourcePresentation.js';
 import { Target } from '../../../common/promptSyntax/promptTypes.js';
 import { AgentCustomizationItemProvider } from './agentCustomizationItemProvider.js';
 import { agentHostProviderHasBuiltInGitHubMcpServer, COPILOT_CHAT_GITHUB_MCP_COLLECTION_ID } from './agentHostMcpServerSupport.js';
-import { AgentHostDownloadProgress } from './agentHostDownloadProgress.js';
 import { autoAuthenticateMcpServer, authenticateAgentProtectedResourcesWithToken, authenticateProtectedResources, authenticateProtectedResourcesWithToken, AgentHostAuthenticationRecovery, AgentHostAuthTokenCache, resolveAuthenticationInteractively, revokeAuthenticationForRemovedSessions } from './agentHostAuth.js';
 import { AgentHostLanguageModelProvider } from './agentHostLanguageModelProvider.js';
 import { AgentHostSessionHandler } from './agentHostSessionHandler.js';
 import { AgentHostPromptCacheNotification } from './agentHostPromptCacheNotification.js';
+import { AgentHostDownloadProgress } from './agentHostDownloadProgress.js';
 import { IAgentHostActiveClientService } from './agentHostActiveClientService.js';
 import { IAgentHostProtectedResourcesService } from './agentHostProtectedResourcesService.js';
 import { AICustomizationManagementSection } from '../../../common/aiCustomizationWorkspaceService.js';
 import { readAgentModelCatalogStatus } from '../../../../../../platform/agentHost/common/agentModelCatalogStatus.js';
 import { observableContextKey } from '../../../../../../platform/observable/common/platformObservableUtils.js';
-import { IChatViewSessionsListService } from '../../../common/chatViewSessionsListService.js';
 
 const LOCAL_AGENT_HOST_SESSION_TYPE_PREFIX = 'agent-host-';
-
-languageModelSourcePresentationRegistry.register({
-	ownerVendor: 'agent-host-codex',
-	sourceId: CHATGPT_SUBSCRIPTION_MODEL_SOURCE_ID,
-	label: localize('agentHostModelSource.chatGPT.label', "ChatGPT"),
-	icon: Codicon.openai,
-	description: localize('agentHostModelSource.chatGPT.description', "Models provided by your ChatGPT subscription"),
-});
 
 /**
  * Lets the chat sessions service wait for a local agent host's provider of a session type before it resolves its chats
@@ -74,8 +61,6 @@ export class LocalAgentHostActivationContribution extends Disposable implements 
 	constructor(
 		@IAgentHostEnablementService private readonly _agentHostEnablementService: IAgentHostEnablementService,
 		@IAgentHostService private readonly _agentHostService: IAgentHostService,
-		@IConfigurationService private readonly _configurationService: IConfigurationService,
-		@IChatViewSessionsListService private readonly _chatViewSessionsListService: IChatViewSessionsListService,
 	) {
 		super();
 		this._register(Registry.as<IAsyncChatSessionActivationRegistry>(ChatSessionsExtensions.AsyncActivation).register({
@@ -86,8 +71,6 @@ export class LocalAgentHostActivationContribution extends Disposable implements 
 
 	private async _waitForActivation(sessionType: string): Promise<boolean> {
 		const agentHostService = this._agentHostService;
-		const configurationService = this._configurationService;
-		const surfacesAllAgents = this._chatViewSessionsListService.surfacesAllLocalAgentHostAgents;
 		if (!this._agentHostEnablementService.enabled.get()) {
 			return false;
 		}
@@ -98,15 +81,12 @@ export class LocalAgentHostActivationContribution extends Disposable implements 
 		}
 
 		while (true) {
-			if (getPolicyUnavailableLocalAgentHostProviders(configurationService, surfacesAllAgents.get()).includes(provider)) {
-				return true;
-			}
 			const rootState = agentHostService.rootState.value;
 			if (rootState instanceof Error) {
 				return false;
 			}
 			if (rootState) {
-				return rootState.agents.some(agent => agent.provider === provider && shouldSurfaceLocalAgentHostProvider(agent.provider, configurationService, surfacesAllAgents.get()));
+				return rootState.agents.some(agent => agent.provider === provider);
 			}
 
 			const changed = await Promise.race([
@@ -143,7 +123,6 @@ export class AgentHostContribution extends Disposable implements IWorkbenchContr
 	static readonly ID = 'workbench.contrib.agentHostContribution';
 
 	private readonly _agentRegistrations = this._register(new DisposableMap<AgentProvider, DisposableStore>());
-	private readonly _historyRegistrations = this._register(new DisposableMap<AgentProvider, IDisposable>());
 	/** Model providers keyed by agent provider, for pushing model updates. */
 	private readonly _modelProviders = new Map<AgentProvider, AgentHostLanguageModelProvider>();
 
@@ -153,7 +132,6 @@ export class AgentHostContribution extends Disposable implements IWorkbenchContr
 
 	private readonly _isSessionsWindow: boolean;
 	/** Whether it registers every agent, as the Agents window does, rather than only the agents editor windows show. */
-	private readonly _surfacesAllAgents: IObservable<boolean>;
 	private readonly _isLocalAgentHost: boolean;
 	private readonly _onDidChangeVirtualWorkspaceContent: Event<void> | undefined;
 	/** A remote window's canvases load through the remote, so they require remote browser proxying. */
@@ -181,13 +159,11 @@ export class AgentHostContribution extends Disposable implements IWorkbenchContr
 		@IAgentHostProtectedResourcesService private readonly _protectedResourcesService: IAgentHostProtectedResourcesService,
 		@IAgentHostEnablementService private readonly _agentHostEnablementService: IAgentHostEnablementService,
 		@IWorkspaceContextService private readonly _workspaceContextService: IWorkspaceContextService,
-		@IChatViewSessionsListService chatViewSessionsListService: IChatViewSessionsListService,
 		@IContextKeyService contextKeyService: IContextKeyService,
 	) {
 		super();
 		this._authRecovery = this._instantiationService.createInstance(AgentHostAuthenticationRecovery);
 		this._isSessionsWindow = environmentService.isSessionsWindow;
-		this._surfacesAllAgents = chatViewSessionsListService.surfacesAllLocalAgentHostAgents;
 		this._isLocalAgentHost = !environmentService.remoteAuthority;
 		this._connectionAuthority = environmentService.remoteAuthority ? agentHostAuthority(`vscode-remote://${environmentService.remoteAuthority}`) : LOCAL_AGENT_HOST_AUTHORITY;
 		this._enableSmokeTestDriver = !!environmentService.enableSmokeTestDriver;
@@ -214,7 +190,6 @@ export class AgentHostContribution extends Disposable implements IWorkbenchContr
 				this._enablementStore.clear();
 				this._agentHostService.setAuthenticationPending(false);
 				this._agentRegistrations.clearAndDisposeAll();
-				this._historyRegistrations.clearAndDisposeAll();
 				this._modelProviders.clear();
 			}
 		}));
@@ -242,15 +217,7 @@ export class AgentHostContribution extends Disposable implements IWorkbenchContr
 		const initialRootState = this._agentHostService.rootState.value;
 		this._handleRootStateChange(initialRootState);
 
-		this._register(this._configurationService.onDidChangeConfiguration(e => {
-			if (!affectsAgentHostProviderPreference(e, this._surfacesAllAgents.get())) {
-				return;
-			}
-			const current = this._agentHostService.rootState.value;
-			this._handleRootStateChange(current);
-		}));
-		// The agents a window surfaces change too as it starts or stops showing the sessions of the Agents window
-		this._register(runOnChange(this._surfacesAllAgents, () => this._handleRootStateChange(this._agentHostService.rootState.value)));
+
 	}
 
 	private _enable(): void {
@@ -279,60 +246,35 @@ export class AgentHostContribution extends Disposable implements IWorkbenchContr
 			void this._handleAuthenticationSessionsChanged(event.providerId, event.event.removed ?? []);
 		}));
 
-		// Surface the agent host's lazy, first-use SDK download as a progress
-		// notification. The Agents window renders this via its own sessions
-		// provider (`BaseAgentHostSessionsProvider`), so only wire it up here
-		// for regular editor windows to avoid duplicate notifications (this
-		// contribution runs in both windows). The matching `createSession`
-		// opt-in (`progressToken`) lives in the editor-window session handlers.
 		if (!this._isSessionsWindow) {
-			const downloadProgress = store.add(this._instantiationService.createInstance(AgentHostDownloadProgress));
-			store.add(this._agentHostService.onDidNotification(n => {
-				if (n.type === NotificationType.Progress) {
-					downloadProgress.handleProgress(n);
+			const progress = store.add(this._instantiationService.createInstance(AgentHostDownloadProgress));
+			store.add(this._agentHostService.onDidNotification(notification => {
+				if (notification.type === NotificationType.Progress) {
+					progress.handleProgress(notification);
 				}
 			}));
 		}
 		this._enablementStore.value = store;
 	}
 
-	private _shouldRegisterAgent(provider: AgentProvider): boolean {
-		return shouldSurfaceLocalAgentHostProvider(provider, this._configurationService, this._surfacesAllAgents.get());
-	}
-
 	private _handleRootStateChange(rootState: RootState | Error | undefined): void {
 		if (!this._agentHostEnablementService.enabled.get()) {
 			return;
 		}
-		const allowed = rootState && !(rootState instanceof Error) ? rootState.agents.filter(a => this._shouldRegisterAgent(a.provider)) : undefined;
+		const allowed = rootState && !(rootState instanceof Error) ? rootState.agents : undefined;
 		const incoming = allowed ? new Set(allowed.map(a => a.provider)) : undefined;
 
 		for (const [provider] of this._agentRegistrations) {
-			if (!this._shouldRegisterAgent(provider) || incoming?.has(provider) === false) {
+			if (incoming?.has(provider) === false) {
 				this._agentRegistrations.deleteAndDispose(provider);
 				this._modelProviders.delete(provider);
 			}
 		}
 
-		const unavailable = new Set(getPolicyUnavailableLocalAgentHostProviders(this._configurationService, this._surfacesAllAgents.get()));
-		for (const [provider] of this._historyRegistrations) {
-			if (!unavailable.has(provider)) {
-				this._historyRegistrations.deleteAndDispose(provider);
-			}
-		}
-		for (const provider of unavailable) {
-			if (!this._historyRegistrations.has(provider)) {
-				this._historyRegistrations.set(provider, this._chatSessionsService.registerChatSessionContentProvider(`agent-host-${provider}`, this._instantiationService.createInstance(PolicyUnavailableAgentHostContentProvider)));
-			}
-		}
 		if (!allowed) {
 			return;
 		}
 
-		// Authenticate using protectedResources from agent info. Only auth the
-		// allowed agents so a suppressed provider (e.g. EH-preferred Claude in
-		// this window) doesn't trigger token resolution work for an
-		// implementation we're not going to bridge.
 		this._authenticateWithServer(allowed)
 			.catch(() => { /* best-effort */ });
 
@@ -434,10 +376,6 @@ export class AgentHostContribution extends Disposable implements IWorkbenchContr
 		// Language model provider.
 		// Order matters: `updateModels` must be called after
 		// `registerLanguageModelProvider` so the initial `onDidChange` is observed.
-		// One vendor descriptor for this harness. Claude's `anthropic`/`copilot`
-		// model groups (per-session provider selection) resolve their display names
-		// from the Copilot extension's pre-existing vendors, so registering them
-		// here would add nothing and risk clobbering those shared vendors on dispose.
 		const vendorDescriptor = { vendor, displayName: agent.displayName, configuration: undefined, managementCommand: undefined, when: undefined };
 		this._languageModelsService.deltaLanguageModelChatProviderDescriptors([vendorDescriptor], []);
 		store.add(toDisposable(() => this._languageModelsService.deltaLanguageModelChatProviderDescriptors([], [vendorDescriptor])));
@@ -472,7 +410,7 @@ export class AgentHostContribution extends Disposable implements IWorkbenchContr
 	private _getRootAgents(): readonly AgentInfo[] {
 		const rootState = this._agentHostService.rootState.value;
 		const agents = (rootState && !(rootState instanceof Error)) ? rootState.agents : [];
-		return agents.filter(a => this._shouldRegisterAgent(a.provider));
+		return agents;
 	}
 
 	/**

@@ -510,13 +510,6 @@ export const AgentHostByokUtilityModelDefaultConfigKey = 'byokUtilityModelDefaul
 export const AgentHostByokUtilityModelDefaults = ['none', 'mainAgent', 'copilot'] as const;
 export type AgentHostByokUtilityModelDefault = typeof AgentHostByokUtilityModelDefaults[number];
 
-/**
- * Root config key forwarded from the renderer carrying the experiment-aware
- * value of `chat.agentHost.codexAgent.enabled`. The host registers the Codex
- * provider when this is `true`; disabling requires an agent host restart.
- */
-export const AgentHostCodexEnabledConfigKey = 'codexAgentEnabled';
-
 /** Root config key carrying the effective edit auto-approve patterns. */
 export const AgentHostEditAutoApprovePatternsConfigKey = 'editAutoApprovePatterns';
 
@@ -981,12 +974,6 @@ export const platformRootSchema = createSchema({
 			localize('agentHost.config.byokUtilityModelDefault.copilot', "Use the default GitHub Copilot utility model."),
 		],
 		default: 'copilot',
-	}),
-	[AgentHostCodexEnabledConfigKey]: schemaProperty<boolean>({
-		type: 'boolean',
-		title: localize('agentHost.config.codexAgentEnabled.title', "Codex Agent"),
-		description: localize('agentHost.config.codexAgentEnabled.description', "Whether the Codex provider is enabled."),
-		default: false,
 	}),
 	[AgentHostTerminalAutoApproveEnabledConfigKey]: schemaProperty<boolean>({
 		type: 'boolean',

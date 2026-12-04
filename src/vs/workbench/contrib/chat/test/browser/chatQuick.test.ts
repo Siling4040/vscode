@@ -408,7 +408,7 @@ suite('Quick Chat session routing', () => {
 
 	test('preserves current and remembered Claude and Codex choices', async () => {
 		const results = [];
-		for (const type of [SessionType.AgentHostClaude, SessionType.AgentHostCodex]) {
+		for (const type of ['agent-host-claude', 'agent-host-codex']) {
 			for (const remembered of [false, true]) {
 				const fixture = createQuickChat();
 				if (remembered) {
@@ -418,7 +418,7 @@ suite('Quick Chat session routing', () => {
 				results.push(fixture.acquired);
 			}
 		}
-		assert.deepStrictEqual(results, [SessionType.AgentHostClaude, SessionType.AgentHostCodex].flatMap(type => [
+		assert.deepStrictEqual(results, ['agent-host-claude', 'agent-host-codex'].flatMap(type => [
 			[{ type, reason: 'currentSession' }],
 			[{ type, reason: 'rememberedSelection' }],
 		]));

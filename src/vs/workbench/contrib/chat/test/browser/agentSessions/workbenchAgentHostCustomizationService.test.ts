@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import assert from 'assert';
+import { TestNotificationService } from '../../../../../../platform/notification/test/common/testNotificationService.js';
 import { agentHostConnectionKinds } from '../../../../../../platform/agentHost/test/common/testAgentHostResourceUriMappers.js';
 import { CancellationToken } from '../../../../../../base/common/cancellation.js';
 import { Emitter, Event } from '../../../../../../base/common/event.js';
@@ -23,7 +24,6 @@ import { TestConfigurationService } from '../../../../../../platform/configurati
 import { ILogService, ILoggerService, NullLogService, NullLoggerService } from '../../../../../../platform/log/common/log.js';
 import { ILabelService } from '../../../../../../platform/label/common/label.js';
 import { TestInstantiationService } from '../../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
-import { TestNotificationService } from '../../../../../../platform/notification/test/common/testNotificationService.js';
 import { IOutputService } from '../../../../../services/output/common/output.js';
 import { IChatExtensionCustomizationsService } from '../../../common/promptSyntax/service/chatExtensionCustomizationsService.js';
 import { NullAgenticSkillsService } from '../../../common/promptSyntax/service/agenticSkillsService.js';
@@ -65,7 +65,6 @@ suite('WorkbenchAgentHostCustomizationService', () => {
 			{ onDidDisposeSession: Event.None } as Partial<IChatService> as IChatService,
 			new class extends mock<IAgentHostActiveClientService>() { }(),
 			new class extends mock<IMcpService>() { }(),
-			configurationService,
 			new TestNotificationService(),
 		));
 		service.getCustomizations(URI.parse('untitled:chat-session'));
@@ -188,7 +187,6 @@ suite('WorkbenchAgentHostCustomizationService', () => {
 				chatService,
 				activeClientService,
 				new class extends mock<IMcpService>() { }(),
-				configurationService,
 				new TestNotificationService(),
 			));
 			let customizationChangeCount = 0;

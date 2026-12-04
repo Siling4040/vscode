@@ -543,13 +543,13 @@ suite('Inline Chat panel handoff', () => {
 
 	test('preserves remembered Claude and Codex choices and their selection reason', async () => {
 		const results = [];
-		for (const type of [SessionType.AgentHostClaude, SessionType.AgentHostCodex]) {
+		for (const type of ['agent-host-claude', 'agent-host-codex']) {
 			const fixture = createHandoff();
 			storeUserSelectedSessionType(fixture.storage, type);
 			await continueInPanelChat(fixture.services, fixture.session);
 			results.push(fixture.acquired);
 		}
-		assert.deepStrictEqual(results, [SessionType.AgentHostClaude, SessionType.AgentHostCodex].map(type => [{ type, reason: 'rememberedSelection' }]));
+		assert.deepStrictEqual(results, ['agent-host-claude', 'agent-host-codex'].map(type => [{ type, reason: 'rememberedSelection' }]));
 	});
 
 	test('failed acquisition preserves inline chat and never falls back to Local', async () => {

@@ -6,9 +6,6 @@
 import { createHash } from 'crypto';
 import type { McpServerSource } from '../common/meta/mcpCustomizationMeta.js';
 import { VSCODE_CLIENT_TOOL_NAMES } from '../common/vscodeClientToolNames.js';
-import { serverToolAllowList } from './claude/claudeServerToolMcpServer.js';
-import { CLAUDE_BUILTIN_TOOL_NAMES } from './claude/claudeToolDisplay.js';
-import { CODEX_TOOL_NAMES } from './codex/codexToolNames.js';
 import { SERVER_TOOL_NAMES } from './shared/serverToolGroups.js';
 
 /**
@@ -16,10 +13,7 @@ import { SERVER_TOOL_NAMES } from './shared/serverToolGroups.js';
  * carry the runtime's per-tool `safeForTelemetry` flag, so client, MCP and model-supplied names are never trusted.
  */
 const telemetrySafeToolNames: ReadonlySet<string> = new Set([
-	...CLAUDE_BUILTIN_TOOL_NAMES,
-	...CODEX_TOOL_NAMES,
 	...SERVER_TOOL_NAMES,
-	...serverToolAllowList(SERVER_TOOL_NAMES),
 ]);
 
 /** Tools VS Code itself contributes, readable only when a client actually contributed the call. */

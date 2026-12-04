@@ -19,7 +19,7 @@ import { Disposable, DisposableMap, DisposableResourceMap, DisposableSet, Dispos
 import { LRUCache, ResourceMap, ResourceSet } from '../../../../../../base/common/map.js';
 import { Schemas } from '../../../../../../base/common/network.js';
 import { equals } from '../../../../../../base/common/objects.js';
-import { autorun, autorunPerKeyedItem, constObservable, derived, derivedOpts, IObservable, IReader, ISettableObservable, observableFromEvent, observableSignal, observableSignalFromEvent, observableValue, transaction, waitForState } from '../../../../../../base/common/observable.js';
+import { autorun, autorunPerKeyedItem, constObservable, derived, derivedOpts, IObservable, IReader, ISettableObservable, observableSignal, observableSignalFromEvent, observableValue, transaction, waitForState } from '../../../../../../base/common/observable.js';
 import { extUriBiasedIgnorePathCase, isEqual } from '../../../../../../base/common/resources.js';
 import { StopWatch } from '../../../../../../base/common/stopwatch.js';
 import { AgentHostFirstResponseTiming, nextRendererRootInvocationOrdinal, type AgentHostFirstResponseClassification, type AgentHostFirstResponseOutcome, type IAgentHostFirstResponseEvent } from './agentHostFirstResponseTelemetry.js';
@@ -37,13 +37,12 @@ import { IChatSideChatOrigin, IChatSideChatSelection } from '../../../common/cha
 import { getTelemetryChatId } from '../../../../../../platform/agentHost/common/agentTelemetryCorrelation.js';
 import { IAgentHostConnectionsService } from '../../../../../../platform/agentHost/common/agentHostConnectionsService.js';
 import { IPosition } from '../../../../../../editor/common/core/position.js';
-import { Range, type IRange } from '../../../../../../editor/common/core/range.js';
+import { Range } from '../../../../../../editor/common/core/range.js';
 import { PositionOffsetTransformer } from '../../../../../../editor/common/core/text/positionToOffset.js';
 import { isLocation, type Location } from '../../../../../../editor/common/languages.js';
-import type { ITextModel } from '../../../../../../editor/common/model.js';
 import { IModelService } from '../../../../../../editor/common/services/model.js';
 import { localize } from '../../../../../../nls.js';
-import { AgentHostMcpToolRoutingEnabledSettingId, AgentProvider, AgentSession, CODEX_AGENT_PROVIDER_ID, type IAgentConnection } from '../../../../../../platform/agentHost/common/agentService.js';
+import { AgentHostMcpToolRoutingEnabledSettingId, AgentProvider, AgentSession, type IAgentConnection } from '../../../../../../platform/agentHost/common/agentService.js';
 import { AgentHostCanvasCollection, getAgentHostCanvasDefinitionsChangedEvent } from '../../../../canvases/common/agentHostCanvas.js';
 import { ICanvasContext, isCanvasOwner } from '../../../../canvases/common/canvas.js';
 import { CanvasReference } from '../../../../../../platform/agentHost/common/state/protocol/channels-canvas/state.js';
@@ -80,7 +79,7 @@ import { BackgroundWorkKind, ConfirmationOptionKind, CustomizationType, JsonPrim
 import { compareProtocolVersions } from '../../../../../../platform/agentHost/common/state/protocol/version/registry.js';
 import { ActionType, ChatTurnStartedAction, isChatAction, type ChatInputCompletedAction, type ClientChatAction, type ClientSessionAction } from '../../../../../../platform/agentHost/common/state/sessionActions.js';
 import { AuthenticateTargetKind, AhpErrorCodes, AHP_AUTH_REQUIRED, AHP_NOT_FOUND, JsonRpcErrorCodes, ProtocolError } from '../../../../../../platform/agentHost/common/state/sessionProtocol.js';
-import { ChangesetStatus, ChatOriginKind, getSessionChatResource, getErrorResponsePart, getInlineToolInput, getTurnError, isChatReadOnly, MessageAttachmentKind, MessageKind, PendingMessageKind, ResponsePartKind, ChatInputAnswerState, ChatInputAnswerValueKind, ChatInputQuestionKind, ChatInputResponseKind, SessionStatus, StateComponents, ToolCallCancellationReason, ToolCallConfirmationReason, ToolCallStatus, TurnState, mergeSessionWithDefaultChat, readSessionMultiRootMetadata, readSessionScratchFolders, readSessionWorkspaceless, type ChatState, type ISessionFileDiff, type ISessionWithDefaultChat, type ICompletedToolCall, type InputRequestResponsePart, type MarkdownResponsePart, type Message, type MessageAttachment, type MessageAnnotationsAttachment, type MessageChatAttachment, type MessageResourceAttachment, type MessageEmbeddedResourceAttachment, type ModelSelection, type PendingMessage, type ReasoningResponsePart, type RootState, type ChatInputAnswer, type ChatInputQuestion, type ChatSummary, type SessionState, type StringOrMarkdown, type ToolCallPendingConfirmationState, type ToolCallResponsePart, type ToolCallRunningState, type ToolCallState, type ToolInput, type Turn, type UsageInfo } from '../../../../../../platform/agentHost/common/state/sessionState.js';
+import { ChatOriginKind, getSessionChatResource, getErrorResponsePart, getInlineToolInput, getTurnError, isChatReadOnly, MessageAttachmentKind, MessageKind, PendingMessageKind, ResponsePartKind, ChatInputAnswerState, ChatInputAnswerValueKind, ChatInputQuestionKind, ChatInputResponseKind, SessionStatus, StateComponents, ToolCallCancellationReason, ToolCallConfirmationReason, ToolCallStatus, TurnState, mergeSessionWithDefaultChat, readSessionMultiRootMetadata, readSessionScratchFolders, readSessionWorkspaceless, type ChatState, type ISessionWithDefaultChat, type ICompletedToolCall, type InputRequestResponsePart, type MarkdownResponsePart, type Message, type MessageAttachment, type MessageAnnotationsAttachment, type MessageChatAttachment, type MessageResourceAttachment, type MessageEmbeddedResourceAttachment, type ModelSelection, type PendingMessage, type ReasoningResponsePart, type RootState, type ChatInputAnswer, type ChatInputQuestion, type ChatSummary, type SessionState, type StringOrMarkdown, type ToolCallPendingConfirmationState, type ToolCallResponsePart, type ToolCallRunningState, type ToolCallState, type ToolInput, type Turn, type UsageInfo } from '../../../../../../platform/agentHost/common/state/sessionState.js';
 import { ExtensionIdentifier } from '../../../../../../platform/extensions/common/extensions.js';
 import { IInstantiationService } from '../../../../../../platform/instantiation/common/instantiation.js';
 import { IConfigurationService } from '../../../../../../platform/configuration/common/configuration.js';
@@ -125,7 +124,6 @@ import { readAgentRuntimeModelConfiguration } from '../../../../../../platform/a
 import { readAgentModelConfigurationReport, type IAgentModelConfigurationReport } from '../../../../../../platform/agentHost/common/agentModelConfiguration.js';
 import { ChatSessionForkError, getChatSessionInitialMessageVariables, IChatSession, IChatSessionContentProvider, IChatSessionForkOptions, IChatSessionHistoryItem, IChatSessionItem, IChatSessionRequestHistoryItem, isTerminalCommandPrompt, type IChatInputCompletionItem, type IChatInputCompletionsParams, type IChatInputCompletionsResult, type IChatSessionInitialMessage, type IChatSessionServerRequest } from '../../../common/chatSessionsService.js';
 import { IChatEntitlementService } from '../../../../../services/chat/common/chatEntitlementService.js';
-import { IWorkingCopyService } from '../../../../../services/workingCopy/common/workingCopyService.js';
 import { ChatMode } from '../../../common/chatModes.js';
 import { CHAT_SUBAGENT_RESOURCE_QUERY_PARAM, ChatAgentLocation, ChatConfiguration, ChatModeKind, getAgentHostSessionResource } from '../../../common/constants.js';
 import { readAgentCustomizationMeta } from '../../../../../../platform/agentHost/common/meta/agentCustomizationMeta.js';
@@ -160,9 +158,9 @@ import { AgentHostEditReview } from './agentHostEditReview.js';
 import { ITextFileService } from '../../../../../services/textfile/common/textfiles.js';
 import { observableConfigValue } from '../../../../../../platform/observable/common/platformObservableUtils.js';
 import { AgentHostSnapshotController } from './agentHostSnapshotController.js';
-import { AgentHostResponseFileChangesProvider, resolveTurnChangesetUri } from './agentHostResponseFileChanges.js';
+import { AgentHostResponseFileChangesProvider } from './agentHostResponseFileChanges.js';
 import type { AgentHostPromptCacheNotification } from './agentHostPromptCacheNotification.js';
-import { AgentHostChatInputState, codexWriterLockMessage } from './agentHostChatInputState.js';
+import { AgentHostChatInputState } from './agentHostChatInputState.js';
 import { readChatInputState } from '../../../../../../platform/agentHost/common/meta/agentHostChatInputState.js';
 import { AgentHostSandboxNotification } from './agentHostSandboxNotification.js';
 import type { IAgentHostManagedPluginRetryTarget } from './agentHostManagedPluginRetry.js';
@@ -182,7 +180,6 @@ export { toolDataToDefinition };
  * Upper bound on the live editor text we inline for an unsaved document, matching the 1 MB per-file cap chat uses
  * elsewhere (`chatRepoInfo`). Larger buffers are not inlined; a dirty saved file then falls back to its on-disk path.
  */
-const MAX_INLINED_UNSAVED_EDITOR_BYTES = 1024 * 1024;
 
 
 /**
@@ -1593,7 +1590,6 @@ export class AgentHostSessionHandler extends Disposable implements IChatSessionC
 		@IWorkspaceTrustRequestService private readonly _workspaceTrustRequestService: IWorkspaceTrustRequestService,
 		@IWorkspaceTrustManagementService private readonly _workspaceTrustManagementService: IWorkspaceTrustManagementService,
 		@IModelService private readonly _modelService: IModelService,
-		@IWorkingCopyService private readonly _workingCopyService: IWorkingCopyService,
 		@IConfigurationService private readonly _configurationService: IConfigurationService,
 		@IChatResponseFileChangesService private readonly _chatResponseFileChangesService: IChatResponseFileChangesService,
 		@IAgentHostCustomizationService private readonly _customizationService: IAgentHostCustomizationService,
@@ -1684,10 +1680,7 @@ export class AgentHostSessionHandler extends Disposable implements IChatSessionC
 						chatSessionResource,
 						config.connection,
 						config.connectionAuthority,
-						config.provider === CODEX_AGENT_PROVIDER_ID ? {
-							getChanges: requestId => this._chatResponseFileChangesService.getChangesForRequest(chatSessionResource, requestId),
-							resolve: requestId => this._resolveTurnFileEdits(chatSessionResource, requestId),
-						} : undefined,
+						undefined,
 					);
 					// Inline chat edits are short lived and reviewed by inline chat itself, and a subagent's
 					// chat shares its parent session's Working Set.
@@ -2544,12 +2537,6 @@ export class AgentHostSessionHandler extends Disposable implements IChatSessionC
 		}
 		if (error.errorType === 'policyResolutionFailed') {
 			return this._getPolicyErrorDetails(error.message, allowResume);
-		}
-		if (error.errorType === 'CodexThreadInUse') {
-			return {
-				message: localize('agentHost.codexThreadInUse', "{0} Then send your message again in VS Code. Your message has not been sent.", codexWriterLockMessage()),
-				isExpectedError: true,
-			};
 		}
 		const isExecutionInterrupted = error.errorType === 'executionInterrupted';
 		const forwardedDetails = getChatErrorDetailsFromMeta(error, this._chatErrorContext(sessionResource));
@@ -6957,39 +6944,6 @@ export class AgentHostSessionHandler extends Disposable implements IChatSessionC
 
 	// ---- File edit routing ---------------------------------------------------
 
-	/** Reads immutable turn edits for checkpoint restore, without requiring edit-tool presentation. */
-	private async _resolveTurnFileEdits(sessionResource: URI, requestId: string): Promise<readonly ISessionFileDiff[] | undefined> {
-		const session = this._resolveSessionUri(sessionResource);
-		const chat = this._getChatURIOrDefault(sessionResource, session);
-		const sessionState = this._getRawSessionState(session.toString());
-		if (!chat || !sessionState) {
-			return undefined;
-		}
-		const chatState = chat === sessionState.defaultChat ? this._getDefaultChatState(session.toString()) : this._getAdditionalChatState(chat);
-		const resource = resolveTurnChangesetUri(session, URI.parse(chat), sessionState, chatState?.changesets, requestId);
-		if (!resource) {
-			return undefined;
-		}
-		const reference = this._config.connection.getSubscription(StateComponents.Changeset, resource, 'AgentHostSnapshotController');
-		const cts = new CancellationTokenSource();
-		const timeout = disposableTimeout(() => cts.cancel(), 30_000);
-		try {
-			// A subscription opened mid-turn may still hold a Ready, empty result from before native persistence.
-			await raceCancellationError(this._config.connection.refreshSubscription?.(resource) ?? Promise.resolve(), cts.token);
-			const state = await waitForState(observableFromEvent(this, reference.object.onDidChange, () => reference.object.value),
-				value => value !== undefined && !(value instanceof Error) && (value.status === ChangesetStatus.Ready || value.status === ChangesetStatus.Error),
-				value => value instanceof Error ? value : undefined, cts.token);
-			if (!state || state instanceof Error || state.status !== ChangesetStatus.Ready) {
-				throw new Error(localize('agentHost.snapshotUnavailable', "The turn's file changes could not be loaded."));
-			}
-			return state.files.map(file => file.edit);
-		} finally {
-			timeout.dispose();
-			cts.dispose();
-			reference.dispose();
-		}
-	}
-
 	private _syncHistoryCheckpoints(sessionResource: URI, history: readonly Turn[]): void {
 		const controller = this._chatService.getSession(sessionResource)?.editingSession;
 		if (!(controller instanceof AgentHostSnapshotController)) {
@@ -8434,7 +8388,7 @@ export class AgentHostSessionHandler extends Disposable implements IChatSessionC
 		if (!implicitContext) {
 			return;
 		}
-		// Key on source entries (not produced attachments) so inlined unsaved buffers (no URI) still dedupe.
+		// Key on source entries to deduplicate implicit and explicit attachments.
 		const existingKeys = new Set<string>();
 		for (const v of variables) {
 			const key = this._fileEntryDedupeKey(v, sessionResource);
@@ -8442,9 +8396,6 @@ export class AgentHostSessionHandler extends Disposable implements IChatSessionC
 				existingKeys.add(key);
 			}
 		}
-		// Backends that read files from disk can't see an untitled buffer, so don't forward it as a
-		// broken path unless we inline its live text below.
-		const skipUntitled = !this._backendInlinesUnsavedEditors();
 		for (const entry of implicitContext.values) {
 			if (entry.value === undefined) {
 				continue;
@@ -8452,7 +8403,7 @@ export class AgentHostSessionHandler extends Disposable implements IChatSessionC
 			if (entry.uri?.scheme === Schemas.vscodeBrowser) {
 				continue;
 			}
-			if (skipUntitled && entry.uri?.scheme === Schemas.untitled) {
+			if (entry.uri?.scheme === Schemas.untitled) {
 				continue;
 			}
 			const key = this._fileEntryDedupeKey(entry, sessionResource);
@@ -8526,73 +8477,6 @@ export class AgentHostSessionHandler extends Disposable implements IChatSessionC
 		return `${uri}#${start.line}:${start.character}-${end.line}:${end.character}`;
 	}
 
-	/** Backends that read files from disk need unsaved editor content embedded in attachments. */
-	private _backendInlinesUnsavedEditors(): boolean {
-		return this._config.provider === CODEX_AGENT_PROVIDER_ID;
-	}
-
-	/** A resource is unsaved when it's untitled or a saved file with in-memory (dirty) changes. */
-	private _isUnsavedResource(uri: URI): boolean {
-		return uri.scheme === Schemas.untitled || this._workingCopyService.isDirty(uri);
-	}
-
-	/**
-	 * Inline the live (in-memory) text of an unsaved editor as an embedded resource so a path-reading backend still
-	 * gets current content, preserving the entry's selection, range and `_meta`. Selection entries inline only the
-	 * selected text; whole-document entries inline the full buffer. Returns `undefined` when no loaded text model is
-	 * available or the inlined text exceeds {@link MAX_INLINED_UNSAVED_EDITOR_BYTES}.
-	 */
-	private _buildUnsavedEditorAttachment(uri: URI, v: IChatRequestVariableEntry, range: MessageAttachment['range']): MessageAttachment | undefined {
-		const model = this._modelService.getModel(uri);
-		if (!model) {
-			return undefined;
-		}
-		const text = this._getUnsavedEditorAttachmentText(model, this._entryModelSelectionRange(v));
-		const buffer = text === undefined ? undefined : VSBuffer.fromString(text);
-		if (!buffer || buffer.byteLength > MAX_INLINED_UNSAVED_EDITOR_BYTES) {
-			this._logService.trace(`[AgentHost] Skipping inline of unsaved editor ${uri.toString()}: exceeds ${MAX_INLINED_UNSAVED_EDITOR_BYTES} byte cap`);
-			return undefined;
-		}
-		const selection = this._entrySelection(v);
-		const attachment: MessageEmbeddedResourceAttachment = {
-			type: MessageAttachmentKind.EmbeddedResource,
-			label: v.name,
-			displayKind: selection ? 'selection' : 'document',
-			data: encodeBase64(buffer),
-			contentType: 'text/plain',
-		};
-		if (selection) {
-			attachment.selection = selection;
-		}
-		if (range) {
-			attachment.range = range;
-		}
-		if (v._meta) {
-			attachment._meta = v._meta;
-		}
-		return attachment;
-	}
-
-	/**
-	 * The inline text to send for an unsaved editor: the selected text for a selection, else the whole buffer. Uses the
-	 * model length APIs so an over-cap buffer is skipped (returns `undefined`) without ever being materialized.
-	 */
-	private _getUnsavedEditorAttachmentText(model: ITextModel, range: IRange | undefined): string | undefined {
-		if (range) {
-			const selection = model.validateRange(range);
-			const selectionLength = model.getValueLengthInRange(selection);
-			if (selectionLength > 0) {
-				return selectionLength > MAX_INLINED_UNSAVED_EDITOR_BYTES ? undefined : model.getValueInRange(selection);
-			}
-		}
-		return model.getValueLength() > MAX_INLINED_UNSAVED_EDITOR_BYTES ? undefined : model.getValue();
-	}
-
-	/** The editor range of a file/implicit selection entry, used to slice the live model; `undefined` otherwise. */
-	private _entryModelSelectionRange(entry: IChatRequestVariableEntry): IRange | undefined {
-		return this._entrySelectionLocation(entry)?.range;
-	}
-
 	/** The {@link Location} of a file/implicit entry that represents a selection, or `undefined` for whole documents. */
 	private _entrySelectionLocation(entry: IChatRequestVariableEntry): Location | undefined {
 		const value = entry.value;
@@ -8621,19 +8505,6 @@ export class AgentHostSessionHandler extends Disposable implements IChatSessionC
 			v = { ...v, kind: 'file', name: v.fullName ?? v.name };
 		}
 		const referenceRange = this._toAttachmentReferenceRange(messageText, v.range);
-		// Copilot agents and Codex can't read unsaved content from disk, so inline the live buffer; drop unreadable schemes.
-		if ((v.kind === 'file' || v.kind === 'implicit') && this._backendInlinesUnsavedEditors()) {
-			const uri = isLocation(v.value) ? v.value.uri : (v.value instanceof URI ? v.value : undefined);
-			if (uri && this._isUnsavedResource(uri)) {
-				const embedded = this._buildUnsavedEditorAttachment(uri, v, referenceRange);
-				if (embedded) {
-					return embedded;
-				}
-				if (uri.scheme !== Schemas.file) {
-					return undefined;
-				}
-			}
-		}
 		// File/implicit: a selection Location → 'selection'; a whole document/URI → 'document' (range dropped).
 		if ((v.kind === 'file' || (v.kind === 'implicit' && v.isSelection)) && isLocation(v.value)) {
 			return this._toSelectionAttachment(v.value, v.name, 'selection', sessionResource, v._meta, referenceRange);

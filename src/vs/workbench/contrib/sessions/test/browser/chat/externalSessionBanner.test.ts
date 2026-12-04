@@ -48,7 +48,7 @@ suite('Sessions - External Session Banner', () => {
 		assert.deepStrictEqual(descriptions, [
 			{
 				visible: true,
-				description: 'You can continue this session here with your ChatGPT or Copilot subscription. Choose your subscription in the model picker.',
+				description: 'You can continue this session here.',
 				controlsDisplay: 'none',
 			},
 			{
@@ -58,7 +58,7 @@ suite('Sessions - External Session Banner', () => {
 			},
 			{
 				visible: true,
-				description: 'You can continue this session here with your Copilot subscription.',
+				description: 'You can continue this session here.',
 				controlsDisplay: 'none',
 			},
 		]);

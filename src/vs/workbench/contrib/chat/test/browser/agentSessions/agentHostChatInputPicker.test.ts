@@ -4,7 +4,6 @@
  *--------------------------------------------------------------------------------------------*/
 
 import assert from 'assert';
-import { stub } from 'sinon';
 import { Emitter, Event } from '../../../../../../base/common/event.js';
 import { isMarkdownString } from '../../../../../../base/common/htmlContent.js';
 import { constObservable, observableFromEvent, observableValue } from '../../../../../../base/common/observable.js';
@@ -61,17 +60,15 @@ import { toDisposable } from '../../../../../../base/common/lifecycle.js';
 import { Codicon } from '../../../../../../base/common/codicons.js';
 import { renderIcon } from '../../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../../base/test/common/utils.js';
-import { ClaudeSessionConfigKey } from '../../../../../../platform/agentHost/common/claudeSessionConfigKeys.js';
 import { SessionConfigKey } from '../../../../../../platform/agentHost/common/sessionConfigKeys.js';
 import { withSessionSandboxPolicy } from '../../../../../../platform/agentHost/common/meta/agentSandboxPolicyMeta.js';
 import { withSessionSandboxState } from '../../../../../../platform/agentHost/common/meta/agentSandboxStateMeta.js';
-import { CodexSessionConfigKey } from '../../../../../../platform/agentHost/common/codexSessionConfigKeys.js';
 import type { ResolveSessionConfigResult, SessionConfigPropertySchema, SessionConfigValueItem } from '../../../../../../platform/agentHost/common/state/protocol/commands.js';
 import { ActionType } from '../../../../../../platform/agentHost/common/state/protocol/actions.js';
-import { AgentHostChatInputPicker, getAgentHostSandboxSettingId, getConfigPickerAccessibleTriggerLabel, getConfigPickerItemHover, getConfigPickerListOptions, getConfigPickerTriggerHover, getConfigPickerTriggerLabel, isGenericConfigPickerProperty, resolveConfigChipValue } from '../../../browser/agentSessions/agentHost/agentHostChatInputPicker.js';
+import { AgentHostChatInputPicker, getAgentHostSandboxSettingId, getConfigPickerAccessibleTriggerLabel, getConfigPickerItemHover, getConfigPickerTriggerHover, getConfigPickerTriggerLabel, isGenericConfigPickerProperty, resolveConfigChipValue } from '../../../browser/agentSessions/agentHost/agentHostChatInputPicker.js';
 import { AgentSandboxEnabledValue, AgentSandboxSettingId } from '../../../../../../platform/sandbox/common/settings.js';
 import { IChatSessionOptionsChangeEvent, IChatSessionsService, SessionType } from '../../../common/chatSessionsService.js';
-import { getAgentHostPickerProperty, OpenAgentHostAutoApprovePickerAction, OpenAgentHostFolderPickerAction, OpenAgentHostCodexApprovalsPickerAction, OpenAgentHostModePickerAction, OpenAgentHostPermissionModePickerAction } from '../../../browser/agentSessions/agentHost/agentHostChatInputPicker.contribution.js';
+import { OpenAgentHostFolderPickerAction } from '../../../browser/agentSessions/agentHost/agentHostChatInputPicker.contribution.js';
 import { ChatAgentHostFolderChipVisible } from '../../../browser/agentSessions/agentHost/agentHostNewWorktreeToggle.js';
 import { AgentsModeActive } from '../../../browser/agentSessions/agentsModeActions.js';
 import { isAutoApproveValuePolicyRestricted, normalizeSessionConfigValue } from '../../../common/agentHostConfigPolicy.js';
@@ -385,67 +382,6 @@ suite('AgentHostChatInputPicker - combined mode and permissions', () => {
 			remote: visible('remote-localhost__8081-copilot'),
 		}, { local: true, off: false, agentsMode: true, remote: false });
 	});
-
-	async function setupCodexPermissions(initial: string, running = true) {
-		const rig = setup(false);
-		const permissionDialog: { apply: boolean; decision?: Promise<void> } = { apply: false };
-		const dialogService = new TestDialogService();
-		const permissionPrompt = stub(dialogService, 'prompt').callsFake(async options => {
-			await permissionDialog.decision;
-			return { result: permissionDialog.apply ? await options.buttons?.[0]?.run({}) : undefined };
-		});
-		store.add(toDisposable(() => permissionPrompt.restore()));
-		rig.instantiationService.set(IDialogService, dialogService);
-		const property = CodexSessionConfigKey.PermissionsPreset;
-		rig.config.schema.properties[property] = { title: 'Approvals', type: 'string', enum: ['default', 'auto-review', 'full-access'], sessionMutable: true };
-		rig.config.values[property] = initial;
-		rig.widget.viewModel = undefined;
-		const picker = rig.createPicker(property);
-		rig.setSession(URI.from({ scheme: remoteAgentHostSessionTypeId('test-host', 'codex'), path: '/display-session' }), URI.parse('ahp-session:/opaque-session'), rig.connection, 'codex');
-		rig.hasActiveRequest.set(running, undefined);
-		const container = dom.$('div');
-		picker.render(container);
-		await picker['_showPicker'](container.querySelector<HTMLElement>('.action-label')!);
-		return { ...rig, picker, property, permissionDialog, permissionPrompt };
-	}
-
-	for (const [initial, selected, running, prompts] of [
-		['default', 'full-access', true, 1],
-		['full-access', 'default', true, 1],
-		['default', 'auto-review', true, 0],
-		['auto-review', 'default', true, 0],
-		['full-access', 'full-access', true, 0],
-		['default', 'full-access', false, 0],
-	] as const) {
-		test(`Codex permissions notice for ${initial} to ${selected} while running=${running}`, async () => {
-			const rig = await setupCodexPermissions(initial, running);
-			await rig.actionWidget.select(selected);
-			assert.deepStrictEqual({ prompts: rig.permissionPrompt.callCount, submissions: rig.submissions }, { prompts, submissions: [] });
-		});
-	}
-
-	for (const change of ['none', 'chat', 'request', 'permissions', 'dispose'] as const) {
-		test(`Apply Now in the editor after ${change} changes while the dialog is open`, async () => {
-			const rig = await setupCodexPermissions('default');
-			const decision = new DeferredPromise<void>();
-			rig.permissionDialog.apply = true;
-			rig.permissionDialog.decision = decision.p;
-			const selecting = rig.actionWidget.select('full-access');
-			await timeout(0);
-			assert.strictEqual(rig.permissionPrompt.callCount, 1);
-			rig.config.values[rig.property] = 'full-access';
-			switch (change) {
-				case 'chat': rig.widget.viewModel = undefined; break;
-				case 'request': rig.model.lastRequest = new class extends mock<IChatRequestModel>() { override readonly id = 'replacement-request'; }(); break;
-				case 'permissions': rig.config.values[rig.property] = 'auto-review'; break;
-				case 'dispose': rig.picker.dispose(); break;
-				case 'none': break;
-			}
-			await decision.complete();
-			await selecting;
-			assert.deepStrictEqual(rig.submissions, change === 'none' ? [{ query: 'Continue (I changed permissions from Default Permissions to Full Access)', options: { cancelCurrentRequest: true, preserveInput: true } }] : []);
-		});
-	}
 
 	test('reads its chat\'s own values and sends a property the chat may set to that chat', async () => {
 		const rig = setup();
@@ -1080,7 +1016,7 @@ suite('AgentHostChatInputPicker - combined mode and permissions', () => {
 		const pending = new DeferredPromise<IAgentHostNetworkDiagnosticsInfo>();
 		const { modePicker, widget, config, actionWidget, sandboxReady, diagnosticsRequests } = setup(true, () => pending.p);
 		const originalViewModel = widget.viewModel;
-		const sessionResource = URI.from({ scheme: SessionType.AgentHostClaude, path: '/second-session' });
+		const sessionResource = URI.from({ scheme: 'agent-host-claude', path: '/second-session' });
 		widget.viewModel = new class extends mock<IChatViewModel>() {
 			override readonly sessionResource = sessionResource;
 		}();
@@ -2052,51 +1988,18 @@ suite('AgentHostChatInputPicker - action mapping', () => {
 
 	ensureNoDisposablesAreLeakedInTestSuite();
 
-	test('maps dedicated actions to their session config properties', () => {
-		assert.deepStrictEqual([
-			getAgentHostPickerProperty(OpenAgentHostModePickerAction.ID),
-			getAgentHostPickerProperty(OpenAgentHostAutoApprovePickerAction.ID),
-			getAgentHostPickerProperty(OpenAgentHostPermissionModePickerAction.ID),
-			getAgentHostPickerProperty(OpenAgentHostCodexApprovalsPickerAction.ID),
-		], [
-			SessionConfigKey.Mode,
-			SessionConfigKey.AutoApprove,
-			ClaudeSessionConfigKey.PermissionMode,
-			CodexSessionConfigKey.PermissionsPreset,
-		]);
-	});
 });
 
 suite('AgentHostChatInputPicker - list options', () => {
 
 	ensureNoDisposablesAreLeakedInTestSuite();
 
-	test('uses picker-specific widths and layouts', () => {
-		assert.deepStrictEqual({
-			mode: getConfigPickerListOptions(SessionConfigKey.Mode),
-			approvals: getConfigPickerListOptions(SessionConfigKey.AutoApprove),
-			branch: getConfigPickerListOptions(SessionConfigKey.Branch),
-			claudePermissions: getConfigPickerListOptions(ClaudeSessionConfigKey.PermissionMode),
-			codexApprovals: getConfigPickerListOptions(CodexSessionConfigKey.PermissionsPreset),
-		}, {
-			mode: { minWidth: 260 },
-			approvals: { minWidth: 300 },
-			branch: { maxVisibleItems: 10 },
-			claudePermissions: undefined,
-			codexApprovals: {
-				className: 'codex-approvals-picker',
-				minWidth: 340,
-				maxWidth: 340,
-				detailItemHeight: 76,
-			},
-		});
-	});
 
 	test('resolves the Copilot Agent Host sandbox setting', () => {
 		assert.deepStrictEqual({
 			copilot: getAgentHostSandboxSettingId(SessionType.AgentHostCopilot),
-			claude: getAgentHostSandboxSettingId(SessionType.AgentHostClaude),
-			codex: getAgentHostSandboxSettingId(SessionType.AgentHostCodex),
+			claude: getAgentHostSandboxSettingId('agent-host-claude'),
+			codex: getAgentHostSandboxSettingId('agent-host-codex'),
 			remoteCopilot: getAgentHostSandboxSettingId(remoteAgentHostSessionTypeId('test-host', 'copilotcli')),
 			remoteClaude: getAgentHostSandboxSettingId(remoteAgentHostSessionTypeId('test-host', 'claude')),
 			remoteCodex: getAgentHostSandboxSettingId(remoteAgentHostSessionTypeId('test-host', 'codex')),
@@ -2229,21 +2132,6 @@ suite('AgentHostChatInputPicker - resolveConfigChipValue', () => {
 			});
 		});
 
-		test('explains the selected Codex permissions preset on the trigger hover', () => {
-			const codexApprovalsSchema = {
-				type: 'string',
-				title: 'Approvals',
-				description: 'How much Codex can do on its own before asking for approval.',
-				enum: ['default', 'auto-review', 'full-access'],
-				enumLabels: ['Default Permissions', 'Auto-Review', 'Full Access'],
-				enumDescriptions: ['Default access', 'Auto-review access', 'Full machine access'],
-			} as SessionConfigPropertySchema;
-
-			assert.strictEqual(
-				getConfigPickerTriggerHover(CodexSessionConfigKey.PermissionsPreset, codexApprovalsSchema, 'full-access', false),
-				'Full machine access'
-			);
-		});
 	});
 
 	suite('untitled (pre-send) session', () => {

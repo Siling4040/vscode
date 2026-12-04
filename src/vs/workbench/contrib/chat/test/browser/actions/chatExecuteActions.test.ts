@@ -159,7 +159,7 @@ suite('OpenDelegationPickerAction', () => {
 		[AGENT_HOST_EXISTING_SESSION_HARNESS_PICKER_ENABLED_CONTEXT_KEY.key]: false,
 	};
 
-	for (const sessionType of [AgentSessionProviders.AgentHostCopilot, AgentSessionProviders.AgentHostClaude, AgentSessionProviders.AgentHostCodex, 'agent-host-custom', 'remote-test-host-copilot']) {
+	for (const sessionType of [AgentSessionProviders.AgentHostCopilot, 'agent-host-claude', 'agent-host-codex', 'agent-host-custom', 'remote-test-host-copilot']) {
 		test(`gates the disabled editor harness for ${sessionType}`, () => {
 			const values = {
 				...context,

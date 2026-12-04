@@ -388,7 +388,7 @@ suite('OpenWorkspaceInAgentsWindowTitleBarAction', () => {
 		const notTriggered = { calls: openWorkspace, triggers: [] };
 		assert.deepStrictEqual({
 			untitledSession: await click(URI.from({ scheme: SessionType.CopilotCLI, path: '/untitled-session' }), true),
-			claudeSession: await click(URI.from({ scheme: SessionType.AgentHostClaude, path: '/session' }), true),
+			claudeSession: await click(URI.from({ scheme: 'agent-host-claude', path: '/session' }), true),
 			remoteSession: await click(URI.from({ scheme: 'remote-host-copilotcli', path: '/session' }), true),
 			localChat: await click(URI.from({ scheme: 'vscode-chat-session', path: '/session' }), true),
 			hiddenChat: await click(agentHostCopilotSession, true, { visible: false }),

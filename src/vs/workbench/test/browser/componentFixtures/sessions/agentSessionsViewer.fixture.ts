@@ -645,7 +645,7 @@ export default defineThemedFixtureGroup({
 			renderSessionItem(ctx, createMockSession({
 				label: 'Analyze code complexity',
 				status: AgentSessionStatus.Completed,
-				providerType: AgentSessionProviders.AgentHostClaude,
+				providerType: 'agent-host-claude',
 				icon: Codicon.claude,
 				timing: {
 					created: now - 150 * 60 * 1000,
@@ -699,14 +699,14 @@ export default defineThemedFixtureGroup({
 				createMockSession({
 					label: 'Analyze code complexity',
 					status: AgentSessionStatus.NeedsInput,
-					providerType: AgentSessionProviders.AgentHostClaude,
+					providerType: 'agent-host-claude',
 					icon: Codicon.claude,
 					timing: { created: now - minutes(40), lastRequestStarted: now - minutes(35), lastRequestEnded: undefined },
 				}),
 				createMockSession({
 					label: 'Migrate build scripts to ESM',
 					status: AgentSessionStatus.Completed,
-					providerType: AgentSessionProviders.AgentHostCodex,
+					providerType: 'agent-host-codex',
 					icon: Codicon.openai,
 					isRead: () => false,
 					changes: { files: 5, insertions: 120, deletions: 64 },
@@ -746,7 +746,7 @@ export default defineThemedFixtureGroup({
 				createMockSession({
 					label: 'Audit telemetry events',
 					status: AgentSessionStatus.Completed,
-					providerType: AgentSessionProviders.AgentHostClaude,
+					providerType: 'agent-host-claude',
 					icon: Codicon.claude,
 					description: 'Reviewed every event classification and flagged the ones missing owners',
 					timing: { created: now - hours(48), lastRequestStarted: now - hours(48), lastRequestEnded: now - hours(47) },

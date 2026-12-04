@@ -128,7 +128,6 @@
 		"src/vs/workbench/contrib/authentication/browser/authentication.contribution.ts",
 		"src/vs/workbench/contrib/browserView/browser/browserView.contribution.ts",
 		"src/vs/workbench/contrib/chat/browser/agentSessions/agentHost/agentHostChatInputPicker.contribution.ts",
-		"src/vs/workbench/contrib/chat/browser/agentSessions/agentHost/codexContinuation.contribution.ts",
 		"src/vs/workbench/contrib/chat/browser/agentSessions/agentHost/computerUseSetup.contribution.ts",
 		"src/vs/workbench/contrib/chat/browser/agentSessions/agentHost/localModel.contribution.ts",
 		"src/vs/workbench/contrib/chat/browser/agentSessions/agentSessions.contribution.ts",

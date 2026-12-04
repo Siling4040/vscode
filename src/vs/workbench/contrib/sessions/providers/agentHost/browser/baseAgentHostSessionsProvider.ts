@@ -30,9 +30,8 @@ import { isAgentHostScheduledChatOrigin } from '../../../../../../platform/agent
 import { isNativeAgentHost } from '../../../../../../platform/agentHost/common/meta/agentHostSessionUrisMeta.js';
 import { getSessionAnnotationsResource } from '../../../../../../platform/agentHost/common/agentHostProtocolTransition.js';
 import { localize } from '../../../../../../nls.js';
-import { AgentSession, type AgentProvider, AuthenticateParams, AuthenticateResult, CODEX_AGENT_PROVIDER_ID, type IAgentCreateChatWorkspace, type IAgentPluginInstallation, type IAgentSessionChatMetadata, IAgentSessionMetadata, protectedResourcesRequireGitHubCopilotSignIn, type IAgentCreateChatRequestOptions } from '../../../../../../platform/agentHost/common/agent.js';
+import { AgentSession, type AgentProvider, AuthenticateParams, AuthenticateResult, type IAgentCreateChatWorkspace, type IAgentPluginInstallation, type IAgentSessionChatMetadata, IAgentSessionMetadata, protectedResourcesRequireGitHubCopilotSignIn, type IAgentCreateChatRequestOptions } from '../../../../../../platform/agentHost/common/agent.js';
 import { AgentMergeSessionOverrides, AgentMergeSessionState, readAgentMergeFolderState, readAgentMergeFolderStates } from '../../../../../../platform/agentHost/common/agentMerge.js';
-import { readAgentSdkSetupInfos } from '../../../../../../platform/agentHost/common/agentSdkSetup.js';
 import { AgentHostPrewarmSessionsSettingId, type IAgentCanvasInfo, IAgentConnection } from '../../../../../../platform/agentHost/common/agentService.js';
 import { readSessionArtifacts } from '../../../../../../platform/agentHost/common/sessionArtifacts.js';
 import { fromAgentHostUri, type AgentHostUriMapper } from '../../../../../../platform/agentHost/common/agentHostUri.js';
@@ -46,7 +45,6 @@ import { supportsAgentHostSessionMove } from '../../../../../../platform/agentHo
 import { supportsAgentHostWorktreeDiskUsage } from '../../../../../../platform/agentHost/common/meta/agentHostWorktreeDiskUsageMeta.js';
 import { supportsAgentHostManagedWorktrees, supportsAgentHostWorktreeCleanup, supportsForceWorktreeCleanup, supportsPrepareSessionWorktreeCleanup } from '../../../../../../platform/agentHost/common/meta/agentHostWorktreeCleanupMeta.js';
 import { getCustomizationDisabledReason, isCustomizationEnabled, withCustomizationEnablement } from '../../../../../../platform/agentHost/common/customizationEnablement.js';
-import { readCodexAccountInfo } from '../../../../../../platform/agentHost/common/codexAccount.js';
 import { buildBranchChangesetUri, buildFolderChangesetOwnerUri, ChangesetKind } from '../../../../../../platform/agentHost/common/changesetUri.js';
 import { buildOpenSessionLinkForChat } from '../../../../../../platform/agentHost/common/openSessionLink.js';
 import { parseGitHubIssueUrl, parseGitHubPullRequestUrl } from '../../../../../../platform/github/common/githubUrls.js';
@@ -106,7 +104,6 @@ import { ChatAgentLocation, ChatConfiguration, ChatModeKind, ChatPermissionLevel
 import { getAgentHostApprovalDefault, getChatDefaultConfiguration, isAutoApprovePolicyRestricted, normalizeAgentHostApprovalConfig, normalizeSessionConfigValue } from '../../../../chat/common/agentHostConfigPolicy.js';
 import { ILanguageModelsService } from '../../../../chat/common/languageModels.js';
 import { getRegisteredLanguageModels, getVisibleLanguageModelsForTarget, resolveConfiguredModel, resolveModelIdentifier, resolveModelIdentifierFromLanguageModels } from '../../../../chat/common/modelSelection.js';
-import { canInitializeCodexWithoutGitHub } from '../../../../../services/agentHost/browser/codexAccountService.js';
 import { buildMutableConfigSchema, IAgentHostMcpServer, IAgentHostSessionsProvider, IAgentMergeClientState, resolvedConfigsEqual } from '../../../common/agentHostSessionsProvider.js';
 import { agentHostSessionWorkspaceKey, buildAgentHostChatWorkspaceWithScratchFolders, type IFolderGitHubInfoResolver, withoutScratchFolders } from '../../../common/agentHostSessionWorkspace.js';
 import { USE_WORKTREE_SETTING, isSessionConfigComplete } from '../../../common/sessionConfig.js';
@@ -4443,7 +4440,7 @@ class NewSession extends Disposable {
 	 * The session is created in the picked folder whatever isolation the
 	 * draft shows; see {@link _getEagerCreateConfigValues}.
 	 */
-	eagerCreate(connection: IAgentConnection, canCreate: (() => Promise<boolean>) | undefined, isAllowed: () => boolean): void {
+	eagerCreate(connection: IAgentConnection, canCreate: (() => Promise<boolean>) | undefined): void {
 		const backendUri = this.backendUri;
 		if (this._eagerCreateTask || this._backendUri?.toString() === backendUri.toString() || this._subscription) {
 			return;
@@ -4460,7 +4457,7 @@ class NewSession extends Disposable {
 					return;
 				}
 			}
-			if (this.cancellationToken.isCancellationRequested || this._eagerCreateSuspended || !isAllowed()) {
+			if (this.cancellationToken.isCancellationRequested || this._eagerCreateSuspended) {
 				return;
 			}
 
@@ -4479,7 +4476,7 @@ class NewSession extends Disposable {
 				if (this._createsInPickedFolder() && !this._hasResolvedConfig && !this._getIsolationProperty()) {
 					await this.waitForConfigResolution();
 				}
-				if (this.cancellationToken.isCancellationRequested || this._eagerCreateSuspended || !isAllowed()) {
+				if (this.cancellationToken.isCancellationRequested || this._eagerCreateSuspended) {
 					return;
 				}
 				this._backendUri = backendUri;
@@ -4521,7 +4518,7 @@ class NewSession extends Disposable {
 
 			// Bail if the user switched workspaces, graduated this session,
 			// or otherwise disposed it while the round-trip was in flight.
-			if (this._backendUri?.toString() !== backendUri.toString() || this._eagerCreateSuspended || !isAllowed()) {
+			if (this._backendUri?.toString() !== backendUri.toString() || this._eagerCreateSuspended) {
 				return;
 			}
 			this._onSessionCreated(backendUri);
@@ -4865,7 +4862,7 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 		if (!sessionType || !config) {
 			return undefined;
 		}
-		const permissionId = getAgentHostSessionPermissionId(sessionType, config);
+		const permissionId = getAgentHostSessionPermissionId(config);
 		const option = getAgentHostSessionPermissionOptions(sessionType, isAutoApprovePolicyRestricted(this._baseConfigurationService, config?.schema), true, config)
 			.find(option => option.id === permissionId);
 		const mode = config.values[SessionConfigKey.Mode] ?? config.schema.properties[SessionConfigKey.Mode]?.default;
@@ -5203,7 +5200,7 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 					return undefined;
 				}
 				const providers = [...this._agentCapabilities.read(reader) ?? []]
-					.filter(([provider, capabilities]) => capabilities?.multipleChats !== undefined && this._shouldAdvertiseAgent(provider) && !this._isAgentDisabledByPolicy(provider))
+					.filter(([provider, capabilities]) => capabilities?.multipleChats !== undefined)
 					.map(([provider]) => provider);
 				return providers.length > 0 ? providers : undefined;
 			});
@@ -5521,7 +5518,7 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 			instantiationService: this._instantiationService,
 			getConnection: reader => {
 				this._connectionChanged.read(reader);
-				return this._isAgentDisabledByPolicy(provider) ? undefined : this.connection;
+				return this.connection;
 			},
 			getBackendChatResource: chat => this.getBackendChatResource(chat),
 			agentCapabilities: this._agentCapabilities,
@@ -5606,58 +5603,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	/** Format the human-readable label for a session type entry (e.g. `Copilot`). */
 	protected abstract _formatSessionTypeLabel(agentLabel: string): string;
 
-	/**
-	 * Whether `provider` should be advertised as a session type by this host.
-	 * Defaults to `true` (advertise everything the host reports). The local
-	 * provider overrides this to suppress the agent host's Claude when the
-	 * window prefers the extension-host Claude, mirroring the gate
-	 * {@link AgentHostContribution} applies to the chat session contribution so
-	 * the welcome picker doesn't list Claude twice.
-	 */
-	protected _shouldAdvertiseAgent(_provider: string): boolean {
-		return true;
-	}
-
-	protected _shouldShowSavedSession(provider: string): boolean {
-		return this._shouldAdvertiseAgent(provider);
-	}
-
-	protected _isAgentDisabledByPolicy(_provider: string): boolean {
-		return false;
-	}
-
-	private _isSessionDisabledByPolicy(sessionId: string): boolean {
-		const rawId = this._sessionKeyFromChatId(sessionId);
-		const provider = this._getNewSession(sessionId)?.agentProvider ?? (rawId ? this._sessionCache.get(rawId)?.agentProvider : undefined);
-		return provider !== undefined && this._isAgentDisabledByPolicy(provider);
-	}
-
-	private _assertSessionAvailable(sessionId: string): void {
-		if (this._isSessionDisabledByPolicy(sessionId)) {
-			throw new Error(localize('agentDisabledByPolicy', "Your organization has disabled this agent."));
-		}
-	}
-
-	protected _onSessionPolicyChanged(): void {
-		this._connectionChanged.trigger(undefined);
-		for (const cached of this._sessionCache.values()) {
-			if (!this._isAgentDisabledByPolicy(cached.agentProvider)) {
-				continue;
-			}
-			this._sessionStateIdleTimers.deleteAndDispose(cached.sessionId);
-			this._sessionStateSubscriptions.deleteAndDispose(cached.sessionId);
-			this._agentMergeSessionStateIdleTimers.deleteAndDispose(cached.sessionId);
-			this._agentMergeSessionStateSubscriptions.deleteAndDispose(cached.sessionId);
-			this._getChatCatalogLoading(cached.backendUri.toString()).set(false, undefined);
-		}
-		for (const session of this._newSessions.values()) {
-			if (this._isAgentDisabledByPolicy(session.agentProvider)) {
-				session.suspend();
-			}
-		}
-		this._syncActiveClient();
-	}
-
 	protected _syncRootState(rootState: RootState | Error | undefined): void {
 		if (rootState && !(rootState instanceof Error)) {
 			this._syncSessionTypesFromRootState(rootState);
@@ -5694,18 +5639,12 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	 */
 	protected _syncSessionTypesFromRootState(rootState: RootState): void {
 		this._syncAgentCapabilities(rootState.agents);
-		const setupAgents = new Set(readAgentSdkSetupInfos(rootState).map(setup => setup.agent));
-		const canInitializeCodexAccount = canInitializeCodexWithoutGitHub(readCodexAccountInfo(rootState));
 		const next = rootState.agents
-			.filter(agent => this._shouldAdvertiseAgent(agent.provider))
 			.map((agent): ISessionType => ({
 				id: agent.provider,
 				// Isolation is host-owned; the workspace schema determines the available choices.
 				supportsWorktreeConfiguration: true,
 				authRequirement: resolveAgentAuthRequirement(agent),
-				initializationOnSelection: setupAgents.has(agent.provider) ? {
-					canInitializeWithoutGitHub: agent.provider === CODEX_AGENT_PROVIDER_ID && canInitializeCodexAccount,
-				} : undefined,
 				// The chat session contribution and language models for an agent-host
 				// agent are registered under its resource scheme (`agent-host-<provider>`),
 				// not the bare provider id, so carry it for availability lookups.
@@ -5717,8 +5656,7 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 		const prev = this._sessionTypes;
 		if (prev.length === next.length && prev.every((t, i) => t.id === next[i].id
 			&& t.label === next[i].label
-			&& t.authRequirement === next[i].authRequirement
-			&& t.initializationOnSelection?.canInitializeWithoutGitHub === next[i].initializationOnSelection?.canInitializeWithoutGitHub)) {
+			&& t.authRequirement === next[i].authRequirement)) {
 			return;
 		}
 		this._sessionTypes = next;
@@ -5750,14 +5688,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	 * `undefined` when the provider is not recognised.
 	 */
 	private iconForAgentProvider(provider: string): ThemeIcon | undefined {
-		if (provider.includes('claude')) {
-			return Codicon.claude;
-		}
-
-		if (provider === 'openai' || provider.includes('codex')) {
-			return Codicon.openai;
-		}
-
 		return undefined;
 	}
 
@@ -5821,7 +5751,7 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 		const rawId = this._sessionKeyFromChatId(activeSession.sessionId);
 		const cached = rawId ? this._sessionCache.get(rawId) : undefined;
 		const connection = this.connection;
-		if (!rawId || !cached || !connection || this._isAgentDisabledByPolicy(cached.agentProvider)) {
+		if (!rawId || !cached || !connection) {
 			this._clearActiveSessionScope();
 			return;
 		}
@@ -5851,7 +5781,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 		const activeSession = this._focusedSessionHostService.focusedHost.get().session.get();
 		if (
 			token.isCancellationRequested ||
-			this._isAgentDisabledByPolicy(cached.agentProvider) ||
 			scope !== this._activeSessionScope.value ||
 			this.connection !== connection ||
 			this._sessionCache.get(rawId) !== cached ||
@@ -5870,7 +5799,7 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	 */
 	private _contributeActiveClient(rawId: string, cached: AgentHostSessionAdapter): IDisposable {
 		const connection = this.connection;
-		if (!connection || this._isAgentDisabledByPolicy(cached.agentProvider)) {
+		if (!connection) {
 			return Disposable.None;
 		}
 		const scope = this._activeClientService.acquireScope(this.resourceSchemeForProvider(cached.agentProvider), cached.isQuickChat.get() ? [] : cached.userWorkingDirectories);
@@ -5878,7 +5807,7 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 		raceCancellation(scope.whenResolved(), cancellation.token).then(() => {
 			// Hydrating the session can replace its adapter meanwhile; publish to the one that represents it now.
 			const current = this._sessionCache.get(rawId);
-			if (!cancellation.token.isCancellationRequested && this.connection === connection && current && !this._isAgentDisabledByPolicy(current.agentProvider)) {
+			if (!cancellation.token.isCancellationRequested && this.connection === connection && current) {
 				// The host forgets contributions to a session it released without telling this client, so an earlier publication proves nothing.
 				this._lastPublishedActiveClients.delete(current.backendUri.toString());
 				this._publishActiveClient(current, connection, scope);
@@ -5962,24 +5891,8 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	/** Every session it knows, also those its listing scope hides; for looking a session up, and what it lists without a scope. */
 	getAllSessions(): ISession[] {
 		this._ensureSessionCache();
-		// Filter at read time (rather than evicting from the cache) so a gate
-		// flip is instant in both directions: hidden sessions stay cached and
-		// reappear immediately when the preference flips back. The default gate
-		// admits everything; only the local provider suppresses the agent host's
-		// Claude when the window prefers the extension-host Claude.
-		//
-		// Both `agentProvider` (cached) and `sessionType` (pending) carry the
-		// bare provider name (e.g. `claude`), which is what the gate expects —
-		// NOT the `agent-host-<provider>` resource scheme from
-		// `resourceSchemeForProvider`. Keep it that way.
-		//
-		// Subclasses whose `_shouldAdvertiseAgent` can change at runtime MUST
-		// fire `onDidChangeSessions` when it does, so consumers re-query and
-		// re-filter (see the local provider's `preferAgentHost` listener).
 		const pendingSessions = [...this._pendingSessions.values()];
 		const pendingResources = new ResourceSet(pendingSessions.map(pendingSession => pendingSession.resource));
-		// The gate reads settings, so decide it once per agent rather than once per session.
-		const showSavedSessions = new Map<string, boolean>();
 		const sessions: ISession[] = [];
 		for (const cached of this._sessionCache.values()) {
 			if (this._isUnpublishedDraft(cached)) {
@@ -5988,20 +5901,9 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 			if (pendingResources.has(cached.resource)) {
 				continue;
 			}
-			let show = showSavedSessions.get(cached.agentProvider);
-			if (show === undefined) {
-				show = this._shouldShowSavedSession(cached.agentProvider);
-				showSavedSessions.set(cached.agentProvider, show);
-			}
-			if (show) {
-				sessions.push(cached);
-			}
+			sessions.push(cached);
 		}
-		for (const pendingSession of pendingSessions) {
-			if (this._shouldAdvertiseAgent(pendingSession.sessionType)) {
-				sessions.push(pendingSession);
-			}
-		}
+		sessions.push(...pendingSessions);
 		return sessions;
 	}
 
@@ -6014,11 +5916,11 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 		// A pending first turn hides the cached session of the same resource, as in `getAllSessions`.
 		for (const pendingSession of this._pendingSessions.values()) {
 			if (isEqual(pendingSession.resource, resource)) {
-				return this._shouldAdvertiseAgent(pendingSession.sessionType) ? pendingSession : undefined;
+				return pendingSession;
 			}
 		}
 		const cached = this._sessionCache.getByResource(resource);
-		if (!cached || this._isUnpublishedDraft(cached) || !this._shouldShowSavedSession(cached.agentProvider)) {
+		if (!cached || this._isUnpublishedDraft(cached)) {
 			return undefined;
 		}
 		return cached;
@@ -6384,7 +6286,7 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 				instantiationService: this._instantiationService,
 				getConnection: reader => {
 					this._connectionChanged.read(reader);
-					return this._isAgentDisabledByPolicy(sessionType.id) ? undefined : this.connection;
+					return this.connection;
 				},
 				getBackendChatResource: chat => this.getBackendChatResource(chat),
 				agentCapabilities: this._agentCapabilities,
@@ -6460,9 +6362,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	}
 
 	private _startNewSessionBackend(newSession: NewSession, connection: IAgentConnection): void {
-		if (this._isAgentDisabledByPolicy(newSession.agentProvider)) {
-			return;
-		}
 		// Resolving the session config (schema + defaults for the picker chips)
 		// is part of viewing the new-session UI and stays ungated.
 		void newSession.trackConfigResolution(this._refreshNewSessionConfig(newSession, { markSessionLoading: true }));
@@ -6504,7 +6403,7 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 			}
 			return true;
 		} : undefined;
-		newSession.eagerCreate(connection, canCreate, () => !this._isAgentDisabledByPolicy(newSession.agentProvider));
+		newSession.eagerCreate(connection, canCreate);
 	}
 
 	/**
@@ -6819,7 +6718,7 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 					return undefined;
 				}
 				const backendChat = this.getBackendChatResource(chat);
-				const runningModel = backendChat ? this._readRunningChatModel(this.connection, cached, backendChat) : undefined;
+				const runningModel = backendChat ? this._readRunningChatModel(this.connection, backendChat) : undefined;
 				const selectedModel = cached.getChatModelSelection(chat) ?? runningModel;
 				const modelId = cached.getChatModelId(chat)
 					?? (selectedModel ? `${cached.getChatModelScheme(chat)}:${selectedModel.id}` : undefined);
@@ -7008,7 +6907,7 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 			const connection = this.connection;
 			const rawId = this._sessionKeyFromChatId(sessionId);
 			// As for session state, a legacy session that is not adopted yet must not be restored by a passive subscription.
-			if (!connection || !rawId || this._isSessionDisabledByPolicy(sessionId) || readSessionEhcliAdoptable(this._metadataBySession.get(rawId)?._meta)) {
+			if (!connection || !rawId || readSessionEhcliAdoptable(this._metadataBySession.get(rawId)?._meta)) {
 				return undefined;
 			}
 			const ref = connection.getSubscription(StateComponents.Chat, URI.parse(backendChat), 'BaseAgentHostSessionsProvider.chatConfig');
@@ -7065,7 +6964,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	}
 
 	async acquireSessionConfig(sessionId: string, chat: URI, token: CancellationToken): Promise<IDisposable> {
-		this._assertSessionAvailable(sessionId);
 		if (this._getNewSession(sessionId)) {
 			await this.whenSessionConfigResolved(sessionId, token);
 			return Disposable.None;
@@ -7122,7 +7020,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 					throwIfCancelled();
 				}
 			}
-			this._assertSessionAvailable(sessionId);
 			if (cancellation.token.isCancellationRequested || this.connection !== connection || !this.getSessionConfig(sessionId, chat)
 				|| this.isSessionConfigResolving(sessionId, chat).get()
 				|| this._getChatConfigChain(sessionId, chat).some(resource => this._failedChatConfigs.has(resource))) {
@@ -7138,7 +7035,7 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	async resolveSessionConfigForCreation(workspace: URI | undefined, sessionTypeId: string, token: CancellationToken): Promise<ResolveSessionConfigResult> {
 		const connection = this.connection;
 		const sessionTypes = workspace ? this.getSessionTypes(workspace) : this.sessionTypes;
-		if (!connection || !sessionTypes.some(type => type.id === sessionTypeId) || this._isAgentDisabledByPolicy(sessionTypeId)) {
+		if (!connection || !sessionTypes.some(type => type.id === sessionTypeId)) {
 			throw new Error(localize('agentHost.sessionConfigUnavailable', "Could not resolve the Agent Host session configuration. Please try again."));
 		}
 		return raceCancellationError(connection.resolveSessionConfig({ provider: sessionTypeId, workingDirectory: workspace, config: undefined }), token);
@@ -7268,7 +7165,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	}
 
 	async setSessionConfigValue(sessionId: string, chat: URI, property: string, value: unknown): Promise<void> {
-		this._assertSessionAvailable(sessionId);
 		const policyRestricted = isAutoApprovePolicyRestricted(this._baseConfigurationService, this.getSessionConfig(sessionId, chat)?.schema);
 		const normalizedValue = normalizeSessionConfigValue(property, value, policyRestricted);
 
@@ -7386,7 +7282,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	}
 
 	async replaceSessionConfig(sessionId: string, values: Record<string, unknown>): Promise<void> {
-		this._assertSessionAvailable(sessionId);
 		const runningConfig = this._runningSessionConfigs.get(sessionId);
 		const connection = this.connection;
 		if (!runningConfig || !connection) {
@@ -7641,7 +7536,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	 * to update, rather than that of the folder `chat` works in.
 	 */
 	private async _writeAgentMergeClientState(sessionId: string, enabled: boolean, overrides: AgentMergeSessionOverrides | undefined, chat: URI | undefined, keepOwningChat = false, repository?: URI): Promise<void> {
-		this._assertSessionAvailable(sessionId);
 		const rawId = this._sessionKeyFromChatId(sessionId);
 		const cached = rawId ? this._sessionCache.get(rawId) : undefined;
 		const connection = this.connection;
@@ -7691,7 +7585,7 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	private async _resolveRunningSessionConfig(sessionId: string, cached: AgentHostSessionAdapter, values: Record<string, unknown>): Promise<void> {
 		const connection = this.connection;
 		const schema = this._runningSessionConfigs.get(sessionId)?.schema;
-		if (!connection || !schema || this._isAgentDisabledByPolicy(cached.agentProvider)) {
+		if (!connection || !schema) {
 			return;
 		}
 		const seq = (this._runningSessionConfigResolveSeq.get(sessionId) ?? 0) + 1;
@@ -8053,7 +7947,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	}
 
 	setModel(sessionId: string, chatResource: URI, modelId: string, source: ChatModelSource): void {
-		this._assertSessionAvailable(sessionId);
 		if (this._getAgentModelPreferences(sessionId, chatResource)?.required) {
 			const snapshot = this.getModelsSnapshot(sessionId, modelId, chatResource);
 			const resolvedModelId = snapshot.desiredModelResolution.kind === 'available' ? snapshot.desiredModelResolution.model.identifier : modelId;
@@ -8089,7 +7982,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	}
 
 	setAgent(sessionId: string, agent: ISessionAgentRef | undefined): void {
-		this._assertSessionAvailable(sessionId);
 		const newSession = this._getNewSession(sessionId);
 		if (newSession) {
 			const published = getEffectiveAgents(this._lastSessionStates.get(sessionId)?.customizations);
@@ -8322,7 +8214,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 				setEnabled: (enabled: boolean) => this.setCustomizationEnablement(sessionId, server.id,
 					withCustomizationEnablement(server.enablement, CustomizationEnablementKind.Session, { kind: CustomizationEnablementKind.Session, enabled })),
 				start: async () => {
-					this._assertSessionAvailable(sessionId);
 					const connection = this.connection;
 					if (!connection) {
 						return;
@@ -8333,7 +8224,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 					});
 				},
 				stop: async () => {
-					this._assertSessionAvailable(sessionId);
 					const connection = this.connection;
 					if (!connection) {
 						return;
@@ -8345,7 +8235,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 				},
 				...(server.state.kind === McpServerStatus.Starting && server.state.blocking ? {
 					background: async () => {
-						this._assertSessionAvailable(sessionId);
 						const connection = this.connection;
 						if (!connection) {
 							return;
@@ -8360,7 +8249,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	}
 
 	setCustomizationEnablement(sessionId: string, customizationId: string, enablement: readonly CustomizationEnablement[]): void {
-		this._assertSessionAvailable(sessionId);
 		const sessionUri = this._getBackendSessionUri(sessionId);
 		const connection = this.connection;
 		if (!sessionUri || !connection) {
@@ -8394,7 +8282,7 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 		}
 		const rawId = this._sessionKeyFromChatId(sessionId);
 		const cached = rawId ? this._sessionCache.get(rawId) : undefined;
-		if (!cached || !rawId || this._isAgentDisabledByPolicy(cached.agentProvider)) {
+		if (!cached || !rawId) {
 			return undefined;
 		}
 		const root = connection.rootState.value;
@@ -8412,7 +8300,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 		if (this._setPendingNewSessionArchived(sessionId, true)) {
 			return;
 		}
-		this._assertSessionAvailable(sessionId);
 		const rawId = this._sessionKeyFromChatId(sessionId);
 		const cached = rawId ? this._sessionCache.get(rawId) : undefined;
 		const connection = this.connection;
@@ -8493,7 +8380,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	}
 
 	async importSession(sessionId: string): Promise<void> {
-		this._assertSessionAvailable(sessionId);
 		const rawId = this._sessionKeyFromChatId(sessionId);
 		const cached = rawId ? this._sessionCache.get(rawId) : undefined;
 		const connection = this.connection;
@@ -8517,7 +8403,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	}
 
 	async moveSessionUnder(sessionId: string, destinationSessionId: string, after: URI | undefined): Promise<void> {
-		this._assertSessionAvailable(sessionId);
 		const source = this._sessionCache.get(this._sessionKeyFromChatId(sessionId) ?? '');
 		const destination = this._sessionCache.get(this._sessionKeyFromChatId(destinationSessionId) ?? '');
 		const connection = this.connection;
@@ -8542,7 +8427,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	}
 
 	async moveChat(sessionId: string, chatUri: URI, destination: ISessionChatMoveDestination): Promise<void> {
-		this._assertSessionAvailable(sessionId);
 		const source = this._sessionCache.get(this._sessionKeyFromChatId(sessionId) ?? '');
 		const connection = this.connection;
 		const backendChat = source?.getBackendChatResource(chatUri);
@@ -8820,7 +8704,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	}
 
 	async prepareSessionWorktreeCleanup(sessionId: string): Promise<void> {
-		this._assertSessionAvailable(sessionId);
 		const rawId = this._sessionKeyFromChatId(sessionId);
 		const session = rawId ? this._sessionCache.get(rawId) : undefined;
 		const connection = this.connection;
@@ -8831,7 +8714,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	}
 
 	async sessionWorktreeCleanup(sessionId: string, retry: boolean, force?: boolean) {
-		this._assertSessionAvailable(sessionId);
 		const rawId = this._sessionKeyFromChatId(sessionId);
 		const session = rawId ? this._sessionCache.get(rawId) : undefined;
 		const connection = this.connection;
@@ -8895,7 +8777,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	}
 
 	private async _setChatArchived(sessionId: string, chatResource: URI, archived: boolean): Promise<void> {
-		this._assertSessionAvailable(sessionId);
 		const chatId = chatResource.fragment;
 		const rawId = this._sessionKeyFromChatId(sessionId);
 		const cached = rawId ? this._sessionCache.get(rawId) : undefined;
@@ -8923,7 +8804,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	 * the change can never be recorded is worse than appearing not to archive.
 	 */
 	protected _setSessionArchived(sessionId: string, isArchived: boolean): boolean {
-		this._assertSessionAvailable(sessionId);
 		const rawId = this._sessionKeyFromChatId(sessionId);
 		const cached = rawId ? this._sessionCache.get(rawId) : undefined;
 		const connection = this.connection;
@@ -8965,9 +8845,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	}
 
 	async setSessionReadState(sessionId: string, isRead: boolean): Promise<void> {
-		if (this._isSessionDisabledByPolicy(sessionId)) {
-			return;
-		}
 		const rawId = this._sessionKeyFromChatId(sessionId);
 		const cached = rawId ? this._sessionCache.get(rawId) : undefined;
 		if (cached && rawId) {
@@ -9008,9 +8885,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	}
 
 	async setChatReadState(sessionId: string, chatResource: URI, isRead: boolean): Promise<boolean> {
-		if (this._isSessionDisabledByPolicy(sessionId)) {
-			return false;
-		}
 		const rawId = this._sessionKeyFromChatId(sessionId);
 		const cached = rawId ? this._sessionCache.get(rawId) : undefined;
 		const connection = this.connection;
@@ -9101,7 +8975,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 		}
 		const targets: { rawId: string; cached: AgentHostSessionAdapter }[] = [];
 		for (const sessionId of sessionIds) {
-			this._assertSessionAvailable(sessionId);
 			const rawId = this._sessionKeyFromChatId(sessionId);
 			const cached = rawId ? this._sessionCache.get(rawId) : undefined;
 			if (cached && rawId) {
@@ -9192,7 +9065,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	}
 
 	private _resolveChatFolderTarget(sessionId: string, chatUri: URI): { cached: AgentHostSessionAdapter; connection: IAgentConnection; backendChat: URI; chat: IChat } {
-		this._assertSessionAvailable(sessionId);
 		const rawId = this._sessionKeyFromChatId(sessionId);
 		const cached = rawId ? this._sessionCache.get(rawId) : undefined;
 		const connection = this.connection;
@@ -9248,7 +9120,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	}
 
 	async renameChat(sessionId: string, chatUri: URI, title: string): Promise<void> {
-		this._assertSessionAvailable(sessionId);
 		const rawId = this._sessionKeyFromChatId(sessionId);
 		const cached = rawId ? this._sessionCache.get(rawId) : undefined;
 		const connection = this.connection;
@@ -9284,7 +9155,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	}
 
 	async renameSession(sessionId: string, title: string): Promise<void> {
-		this._assertSessionAvailable(sessionId);
 		const rawId = this._sessionKeyFromChatId(sessionId);
 		const cached = rawId ? this._sessionCache.get(rawId) : undefined;
 		const connection = this.connection;
@@ -9298,7 +9168,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	}
 
 	async removeSessionArtifact(sessionId: string, artifactId: string): Promise<void> {
-		this._assertSessionAvailable(sessionId);
 		const rawId = this._sessionKeyFromChatId(sessionId);
 		const cached = rawId ? this._sessionCache.get(rawId) : undefined;
 		const connection = this.connection;
@@ -9376,7 +9245,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	}
 
 	async deleteChat(sessionId: string, chatUri: URI, options?: IDeleteChatOptions): Promise<boolean> {
-		this._assertSessionAvailable(sessionId);
 		const chatId = chatUri.fragment;
 		if (!chatId) {
 			// The default chat lives and dies with its session and cannot be
@@ -9415,7 +9283,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	}
 
 	async createNewChat(chatId: string, _prompt?: string, options?: ICreateNewChatOptions): Promise<IChat> {
-		this._assertSessionAvailable(chatId);
 		const connection = this.connection;
 		if (!connection) {
 			throw new Error(this._notConnectedSendErrorMessage());
@@ -9480,7 +9347,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	}
 
 	async applyNestedChatWorkspace(sessionId: string, chat: URI, workspace: INestedChatWorkspace, prompt: string): Promise<void> {
-		this._assertSessionAvailable(sessionId);
 		const support = this.getNestedChatWorkspaceSupport(sessionId, chat, undefined);
 		const cached = this._getNestedChatWorkspaceSession(sessionId, undefined);
 		const connection = this.connection;
@@ -9515,7 +9381,7 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 		const connection = this.connection;
 		// The session cache changes with the sessions read below.
 		this._backendSessionsChanged.read(reader);
-		if (!connection || this._isSessionDisabledByPolicy(sessionId) || !supportsAgentHostCreateChatWorkspace(connection.initializeResult.read(reader))) {
+		if (!connection || !supportsAgentHostCreateChatWorkspace(connection.initializeResult.read(reader))) {
 			return undefined;
 		}
 		const rawId = this._sessionKeyFromChatId(sessionId);
@@ -9534,7 +9400,7 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 		// The chat's agent is known once the session's catalog lists it.
 		cached.chats.read(reader);
 		const provider = cached.getChatAgentProvider(chat);
-		return this._isAgentDisabledByPolicy(provider) ? undefined : provider;
+		return provider;
 	}
 
 	/** Resolves the default configuration of `chat`'s agent for a new chat in `folder`, as a new session draft does. */
@@ -9630,7 +9496,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	}
 
 	async forkChat(sessionId: string, sourceChat: URI, turnId: string, options?: IForkChatOptions): Promise<IChat> {
-		this._assertSessionAvailable(sessionId);
 		const connection = this.connection;
 		if (!connection) {
 			throw new Error(this._notConnectedSendErrorMessage());
@@ -9708,7 +9573,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	}
 
 	async createSideChat(sessionId: string, sourceChat: URI, turnId: string, selection?: ISideChatSelection, includeSourceContext = true): Promise<IChat> {
-		this._assertSessionAvailable(sessionId);
 		const connection = this.connection;
 		if (!connection) {
 			throw new Error(this._notConnectedSendErrorMessage());
@@ -9731,7 +9595,7 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 		// from the session's default), not the session-level fallback. When this
 		// client never learned it (e.g. a resumed chat with no persisted draft
 		// model), fall back to what the host recorded the source chat running on.
-		const selectedModel = cached.getChatModelSelection(sourceChat) ?? this._readRunningChatModel(connection, cached, sourceBackendUri);
+		const selectedModel = cached.getChatModelSelection(sourceChat) ?? this._readRunningChatModel(connection, sourceBackendUri);
 		const selectedModelId = cached.getChatModelId(sourceChat)
 			?? (selectedModel ? `${cached.getChatModelScheme(sourceChat)}:${selectedModel.id}` : undefined);
 		const selectedAgentUri = cached.getChatMode(sourceChat)?.id;
@@ -9771,10 +9635,7 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	 * The model a chat is actually running on per the host: its draft model, else the model of
 	 * its active or most recent turn. `undefined` when the chat state is not hydrated.
 	 */
-	private _readRunningChatModel(connection: IAgentConnection, cached: AgentHostSessionAdapter, chat: URI): ModelSelection | undefined {
-		if (this._isAgentDisabledByPolicy(cached.agentProvider)) {
-			return undefined;
-		}
+	private _readRunningChatModel(connection: IAgentConnection, chat: URI): ModelSelection | undefined {
 		const ref = connection.getSubscription(StateComponents.Chat, chat, 'BaseAgentHostSessionsProvider.runningChatModel');
 		try {
 			const state = ref.object.value;
@@ -9817,7 +9678,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	}
 
 	async sendRequest(chatId: string, chatResource: URI, options: ISendRequestOptions): Promise<ISession> {
-		this._assertSessionAvailable(chatId);
 		this._assertSendConnectionAvailable(options);
 		const newSession = this._getNewSession(chatId);
 		if (newSession) {
@@ -10311,7 +10171,7 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	private static readonly CHAT_MODEL_RETENTION_MS = 10_000;
 
 	private _keepAgentMergeSessionStateAlive(sessionId: string): void {
-		if (this._store.isDisposed || this._isSessionDisabledByPolicy(sessionId)) {
+		if (this._store.isDisposed) {
 			return;
 		}
 		this._agentMergeSessionStateIdleTimers.deleteAndDispose(sessionId);
@@ -10485,9 +10345,6 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	 * for chats that are not open delays the chat the user is looking at.
 	 */
 	private _ensureSessionStateSubscription(sessionId: string, hydrateDraft = true): void {
-		if (this._isSessionDisabledByPolicy(sessionId)) {
-			return;
-		}
 		if (!this._sessionStateSubscriptions.has(sessionId)) {
 			this._openSessionStateSubscription(sessionId);
 		}
@@ -11381,9 +11238,8 @@ export abstract class BaseAgentHostSessionsProvider extends Disposable implement
 	 * Whether a cached session the host did not list may be evicted. Subclasses override this to
 	 * protect a session that exists but that the host has not materialized yet.
 	 */
-	protected _isSessionEvictable(rawId: string): boolean {
-		const cached = this._sessionCache.get(rawId);
-		return !cached || !this._isAgentDisabledByPolicy(cached.agentProvider);
+	protected _isSessionEvictable(_rawId: string): boolean {
+		return true;
 	}
 
 	/** Raw ids the host listed, reported before eviction runs so subclasses can retire protections. */

@@ -42,8 +42,8 @@ suite('ChatLifecycle', () => {
 			{ name: 'background', warnings: warningsByReason(createSession(AgentSessionProviders.Background)) },
 			{ name: 'cloud', warnings: warningsByReason(createSession(AgentSessionProviders.Cloud)) },
 			{ name: 'local agent host Copilot', warnings: warningsByReason(createSession(AgentSessionProviders.AgentHostCopilot)) },
-			{ name: 'local agent host Claude', warnings: warningsByReason(createSession(AgentSessionProviders.AgentHostClaude)) },
-			{ name: 'local agent host Codex', warnings: warningsByReason(createSession(AgentSessionProviders.AgentHostCodex)) },
+			{ name: 'local agent host Claude', warnings: warningsByReason(createSession('agent-host-claude')) },
+			{ name: 'local agent host Codex', warnings: warningsByReason(createSession('agent-host-codex')) },
 			{ name: 'dynamic local agent host', warnings: warningsByReason(createSession('agent-host-foo')) },
 			{ name: 'remote agent host', warnings: warningsByReason(createSession('remote-host-copilotcli')) },
 			{ name: 'dynamic remote agent host', warnings: warningsByReason(createSession('remote-foo')) },
@@ -128,8 +128,8 @@ suite('ChatLifecycle', () => {
 	test('treats closing the last non-macOS window as application quit', () => {
 		const localAgentHostSessions = [
 			AgentSessionProviders.AgentHostCopilot,
-			AgentSessionProviders.AgentHostClaude,
-			AgentSessionProviders.AgentHostCodex,
+			'agent-host-claude',
+			'agent-host-codex',
 		].map(provider => createSession(provider));
 		const scenarios = [
 			{ name: 'last Windows/Linux window', reason: ShutdownReason.CLOSE, windowCount: 1, macintosh: false },
@@ -156,8 +156,8 @@ suite('ChatLifecycle', () => {
 	test('warns for local Agent Host session materialization only on quit', () => {
 		assert.deepStrictEqual({
 			localQuit: shouldWarnForInFlightSessionShutdown([AgentSessionProviders.AgentHostCopilot], ShutdownReason.QUIT),
-			claudeQuit: shouldWarnForInFlightSessionShutdown([AgentSessionProviders.AgentHostClaude], ShutdownReason.QUIT),
-			codexQuit: shouldWarnForInFlightSessionShutdown([AgentSessionProviders.AgentHostCodex], ShutdownReason.QUIT),
+			claudeQuit: shouldWarnForInFlightSessionShutdown(['agent-host-claude'], ShutdownReason.QUIT),
+			codexQuit: shouldWarnForInFlightSessionShutdown(['agent-host-codex'], ShutdownReason.QUIT),
 			localClose: shouldWarnForInFlightSessionShutdown([AgentSessionProviders.AgentHostCopilot], ShutdownReason.CLOSE),
 			cloudQuit: shouldWarnForInFlightSessionShutdown([AgentSessionProviders.Cloud], ShutdownReason.QUIT),
 		}, {

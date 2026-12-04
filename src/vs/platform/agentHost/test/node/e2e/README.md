@@ -136,7 +136,7 @@ Permission enforcement, routing, persistence, checkpoints, customizations, manag
 | Path | Role |
 |---|---|
 | `conformance/` | The conformance-tier entry point. Registered once; names a reference provider. |
-| `providers/` | Deterministic provider entry points and provider-specific scenarios. Live Codex scenarios are isolated in `codexAgentHostLive.integrationTest.ts`. |
+| `providers/` | Deterministic provider entry points and provider-specific scenarios. |
 | `suites/` | Scenario modules, each of which may contribute to either tier. Add new scenarios to the closest existing suite; add a suite module when a new behavior area emerges. |
 | `suites/clientFilesystemSuite.ts` | Client-to-host `resource*` operations and resource-watch behavior. |
 | `suites/clientHostedFilesystemSuite.ts` | Host-to-client `resource*` operations against client-hosted files. |
@@ -324,8 +324,6 @@ Client tool results that require confirmation remain in protocol state without b
 Provider availability:
 
 - **Copilot** (`copilotcli`) — always enabled (the CLI is a dev dependency).
-- **Claude** — enabled when `node_modules/@anthropic-ai/claude-agent-sdk` is present (dev dep).
-- **Codex** — shared suite enabled when `node_modules/@openai/codex` is present. Codex-specific *steering* tests (real-time, non-deterministic) are extra and gated behind `AGENT_HOST_REAL_CODEX=1`.
 
 ### Expected failures
 

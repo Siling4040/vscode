@@ -126,11 +126,6 @@ steps:
     displayName: Clear package feed credentials
     condition: always()
 
-  - powershell: node build/azure-pipelines/common/checkNativeOptionalDeps.ts
-    displayName: Verify native optional dependency binaries
-    ${{ if eq(parameters.VSCODE_WORKSPACE_IMAGE, 'build') }}:
-      condition: and(succeeded(), eq(variables['WORKSPACE_IMAGE_USED'], 'true'))
-
   # esbuild can't follow pnpm's relative links up to the root of the image, which is mounted at the
   # sources directory without a drive letter (see junctions in workspaceImage.ts)
   - ${{ if eq(parameters.VSCODE_WORKSPACE_IMAGE, 'use') }}:

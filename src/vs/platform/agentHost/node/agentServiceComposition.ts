@@ -22,7 +22,7 @@ import { AgentHostAgentOrchestrationLimitsConfigKey, platformRootSchema, platfor
 import { IFileService } from '../../files/common/files.js';
 import { SessionConfigKey } from '../common/sessionConfigKeys.js';
 import { AH_META_AUTO_ARCHIVED_AT_DB_KEY, ResponsePartKind } from '../common/state/sessionState.js';
-import { CLAUDE_AGENT_PROVIDER_ID, CODEX_AGENT_PROVIDER_ID, type AgentProvider, type IAgent } from '../common/agent.js';
+import { type IAgent } from '../common/agent.js';
 import { IAgentHostSessionStateStore } from '../common/agentHostSessionStateStore.js';
 import { toAgentSystemNotificationMeta } from '../common/meta/agentSystemNotificationMeta.js';
 import { ISessionDataService } from '../common/sessionDataService.js';
@@ -35,10 +35,8 @@ import { IAgentHostCustomizationEnablementService } from './agentHostCustomizati
 import { AgentHostDebugLogsCollector } from './agentHostDebugLogs.js';
 import { IAgentHostDatabase } from './agentHostDatabase.js';
 import { AgentHostLocalTurns } from './agentHostLocalTurns.js';
-import { AgentHostSavedChatService, type IAgentHostSavedChatReader } from './agentHostSavedChatService.js';
+import { AgentHostSavedChatService } from './agentHostSavedChatService.js';
 import { AgentHostWorktreeCoOwnership } from './agentHostWorktreeCoOwnership.js';
-import { ClaudeSavedChatReader } from './claude/claudeSavedChatReader.js';
-import { CodexSavedChatReader } from './codex/codexSavedChatReader.js';
 import { AgentHostLocalCommands, IAgentHostLocalCommands } from './localCommands/localChatCommand.js';
 import { AgentHostStateManager } from './agentHostStateManager.js';
 import { IAgentHostTerminalManager } from './agentHostTerminalManager.js';
@@ -163,10 +161,7 @@ export function createAgentServiceComposition(
 			disposables: owned,
 			authenticationService,
 			orchestratorDatabase,
-			savedChats: new AgentHostSavedChatService(new Map<AgentProvider, IAgentHostSavedChatReader>([
-				[CLAUDE_AGENT_PROVIDER_ID, instantiationService.createInstance(ClaudeSavedChatReader)],
-				[CODEX_AGENT_PROVIDER_ID, instantiationService.createInstance(CodexSavedChatReader)],
-			]), orchestratorDatabase, sessionDataService, sessionStateStore, logService),
+			savedChats: new AgentHostSavedChatService(options.savedChatReaders ?? new Map(), orchestratorDatabase, sessionDataService, sessionStateStore, logService),
 			peerChatStore,
 			worktreeCoOwnership,
 			debugLogsCollector,

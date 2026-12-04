@@ -38,7 +38,7 @@ import { agentHostConnectionKinds } from '../../../../../../platform/agentHost/t
 import { IClipboardService } from '../../../../../../platform/clipboard/common/clipboardService.js';
 import { TestClipboardService } from '../../../../../../platform/clipboard/test/common/testClipboardService.js';
 import { CommandsRegistry, ICommandService } from '../../../../../../platform/commands/common/commands.js';
-import { ConfigurationTarget, IConfigurationChangeEvent, IConfigurationService } from '../../../../../../platform/configuration/common/configuration.js';
+import { IConfigurationChangeEvent, IConfigurationService } from '../../../../../../platform/configuration/common/configuration.js';
 import { TestConfigurationService } from '../../../../../../platform/configuration/test/common/testConfigurationService.js';
 import { IContextMenuService } from '../../../../../../platform/contextview/browser/contextView.js';
 import { IConfirmation, IDialogService } from '../../../../../../platform/dialogs/common/dialogs.js';
@@ -580,63 +580,6 @@ suite('AgentHostSessionInputPills', () => {
 			addEditingSession: (session: IChatEditingSession) => editingSessions.set([...editingSessions.get(), session], undefined),
 			inputFocused: () => inputFocused,
 		};
-	}
-
-	for (const provider of ['claude', 'codex']) {
-		for (const remote of [false, true]) {
-			for (const initiallyBlocked of [false, true]) {
-				test(`policy-disabled ${provider} input pills suspend local provider access (remote=${remote}, cold=${initiallyBlocked})`, async () => {
-					const setting = `chat.agentHost.${provider}Agent.enabled`;
-					const configurationService = new class extends TestConfigurationService {
-						blocked = initiallyBlocked;
-						override inspect<T>(key: string) {
-							const value = super.inspect<T>(key);
-							return { ...value, policyValue: key === setting && this.blocked ? value.value : undefined };
-						}
-					}({ [setting]: !initiallyBlocked });
-					store.add(configurationService.onDidChangeConfigurationEmitter);
-					const defaultChat = buildDefaultChatUri('vendor:/sessions/42');
-					const session: SessionState = {
-						provider, title: 'Saved', status: SessionStatus.Idle,
-						lifecycle: SessionLifecycle.Ready, activeClients: [], chats: [], defaultChat,
-						changesets: [{ label: 'Branch Changes', uriTemplate: 'changeset/branch', changeKind: ChangesetKind.Branch }],
-					};
-					const chat: ChatState = {
-						resource: defaultChat, title: 'Saved', status: SessionStatus.Idle,
-						modifiedAt: new Date(0).toISOString(), turns: [],
-					};
-					const sessionResource = URI.parse(`${remote ? 'remote-host' : 'agent-host'}-${provider}:/policy`);
-					const rig = createActivityPills(session, chat, undefined, remote ? 'remote-host' : 'local', undefined, undefined, { sessionResource, configurationService });
-					const snapshot = () => ({ active: rig.connection.requested.length - rig.connection.released.length, everSubscribed: rig.connection.requested.length > 0 });
-					const opened = snapshot();
-					const requestsBeforeBlock = rig.connection.requested.length;
-					const setPolicy = async (blocked: boolean) => {
-						configurationService.blocked = blocked;
-						await configurationService.setUserConfiguration(setting, !blocked);
-						configurationService.onDidChangeConfigurationEmitter.fire({
-							source: ConfigurationTarget.USER,
-							affectedKeys: new Set([setting]),
-							change: { keys: [setting], overrides: [] },
-							affectsConfiguration: key => key === setting,
-						});
-					};
-					await setPolicy(true);
-					const blocked = snapshot();
-					const requestsWhileBlocked = rig.connection.requested.length - requestsBeforeBlock;
-					await setPolicy(false);
-					assert.deepStrictEqual({
-						opened, blocked, requestsWhileBlocked, recovered: snapshot(),
-						kinds: [...new Set(rig.connection.requested.map(request => request.kind))].sort(),
-					}, {
-						opened: { active: remote || !initiallyBlocked ? 3 : 0, everSubscribed: remote || !initiallyBlocked },
-						blocked: { active: remote ? 3 : 0, everSubscribed: remote || !initiallyBlocked },
-						requestsWhileBlocked: 0,
-						recovered: { active: 3, everSubscribed: true },
-						kinds: [StateComponents.Session, StateComponents.Chat, StateComponents.Changeset],
-					});
-				});
-			}
-		}
 	}
 
 	for (const local of [false, true]) {

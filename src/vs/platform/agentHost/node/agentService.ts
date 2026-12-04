@@ -32,7 +32,7 @@ import { IInstantiationService } from '../../instantiation/common/instantiation.
 import { ILogService } from '../../log/common/log.js';
 import type { IMcpServerConfiguration } from '../../mcp/common/mcpPlatformTypes.js';
 import { chatUriFormatOf, createChatUriError, mintDefaultChatUri, subagentChatUri } from '../common/agentHostChatMinting.js';
-import { AgentChatMigrationDeferred, type AgentCanvasDefinitionSnapshot, type AgentChatReleaseReason, AgentProvider, AgentSession, AgentSignal, CODEX_AGENT_PROVIDER_ID, COPILOT_CLI_AGENT_PROVIDER_ID, getChatSurfaceOptions, IAgent, type IAgentAdoptedWorktree, type IAgentCanvasCloseRequest, type IAgentCanvasOpenRequest, type AgentCanvasOpenAnswer, type AgentCanvasOpenResult, IAgentChatContext, IAgentChatDataChange, IAgentChatMetadata, IAgentCreateChatOptions, IAgentCreateChatRequestOptions, IAgentCreateChatResult, IAgentCreateChatSideChatSelection, IAgentCreateChatSideChatSource, type IAgentCreateChatWorkspace, IAgentCreateSessionConfig, IAgentCreateSessionResult, IAgentCustomizationInstallation, IAgentCustomizationInstallationApplyRequest, IAgentCustomizationInstallationApplyResult, IAgentCustomizationInstallationPreparation, IAgentCustomizationInstallationRequest, IAgentCustomizationMarketplaceSearchRequest, IAgentCustomizationMarketplaceSearchResult, IAgentDiscoveredChat, type IAgentExtensionInventory, IAgentLegacyChat, type IAgentManagedPluginRetryEntry, IAgentMaterializeChatEvent, IAgentModelInfo, type IAgentPluginInstallRequest, type IAgentPluginUninstallRequest, IAgentResolveSessionConfigParams, type IAgentSandboxRequirementsReport, type IAgentSandboxRequirementsVerification, IAgentChatAdoptionResult, type AgentChatAdoptionReason, IAgentSessionConfigCompletionsParams, type IAgentSessionChatMetadata, IAgentSessionMetadata, IAgentSpawnChatEvent, AuthenticateParams, AuthenticateResult, SubagentChatSignal, subagentChatTitle, type IAgentImportedChat, type IAgentHostShutdownOptions } from '../common/agent.js';
+import { AgentChatMigrationDeferred, type AgentCanvasDefinitionSnapshot, type AgentChatReleaseReason, AgentProvider, AgentSession, AgentSignal, COPILOT_CLI_AGENT_PROVIDER_ID, getChatSurfaceOptions, IAgent, type IAgentAdoptedWorktree, type IAgentCanvasCloseRequest, type IAgentCanvasOpenRequest, type AgentCanvasOpenAnswer, type AgentCanvasOpenResult, IAgentChatContext, IAgentChatDataChange, IAgentChatMetadata, IAgentCreateChatOptions, IAgentCreateChatRequestOptions, IAgentCreateChatResult, IAgentCreateChatSideChatSelection, IAgentCreateChatSideChatSource, type IAgentCreateChatWorkspace, IAgentCreateSessionConfig, IAgentCreateSessionResult, IAgentCustomizationInstallation, IAgentCustomizationInstallationApplyRequest, IAgentCustomizationInstallationApplyResult, IAgentCustomizationInstallationPreparation, IAgentCustomizationInstallationRequest, IAgentCustomizationMarketplaceSearchRequest, IAgentCustomizationMarketplaceSearchResult, IAgentDiscoveredChat, type IAgentExtensionInventory, IAgentLegacyChat, type IAgentManagedPluginRetryEntry, IAgentMaterializeChatEvent, IAgentModelInfo, type IAgentPluginInstallRequest, type IAgentPluginUninstallRequest, IAgentResolveSessionConfigParams, type IAgentSandboxRequirementsReport, type IAgentSandboxRequirementsVerification, IAgentChatAdoptionResult, type AgentChatAdoptionReason, IAgentSessionConfigCompletionsParams, type IAgentSessionChatMetadata, IAgentSessionMetadata, IAgentSpawnChatEvent, AuthenticateParams, AuthenticateResult, SubagentChatSignal, subagentChatTitle, type IAgentImportedChat, type IAgentHostShutdownOptions } from '../common/agent.js';
 import { getPendingSteeringMessages } from '../common/agentSessionMessage.js';
 import { AUTOMATION_ACTIVE_CLIENT_ID } from '../common/agentPluginManager.js';
 import { type AgentHostDebugLogsArtifactKind, type IAgentCreateChatInitialMessageContext, type IAgentHostDebugLogsArtifact, type IAgentHostDebugLogsChunk, IAgentHostManagedSettingsDiagnostics, IAgentHostNetworkDiagnosticsInfo, type IAgentHostProviderSessionActivity, IAgentHostNetworkFetchResult, IAgentService, type IAgentServiceCreateSessionConfig, type IAgentImportSessionOptions } from '../common/agentService.js';
@@ -65,7 +65,6 @@ import { IAgentMessageDelegationMeta, toAgentMessageDelegationMeta } from '../co
 import { toAgentMergeMessageMeta } from '../common/meta/agentMergeMessageMeta.js';
 import { readChatSurfaceMeta, withChatSurfaceMeta } from '../common/meta/agentChatSurfaceMeta.js';
 import { AH_META_DEV_CONTAINER_WORKTREE_DB_KEY, readAgentDevContainerWorktreeMetadata, withAgentDevContainerWorktreeMetadata } from '../common/meta/agentDevContainerWorktreeMeta.js';
-import { readCodexSessionModel, withCodexSessionModel } from '../common/meta/codexSessionModel.js';
 import { IRemoteSessionOrigin, parseRemoteSessionOrigin, readRemoteSessionOrigin, REMOTE_SESSION_ORIGIN_METADATA_KEY, withRemoteSessionOrigin } from '../common/meta/agentRemoteSessionMeta.js';
 import type { SessionOrigin } from '../common/state/protocol/channels-session/state.js';
 import { getLegacySessionInitiator, parseSessionInitiator, readSessionInitiator, SESSION_INITIATOR_METADATA_KEY, withSessionInitiator } from '../common/meta/agentSessionInitiatorMeta.js';
@@ -103,7 +102,7 @@ import { IAgentHostChatInputService } from './agentHostChatInputService.js';
 import { AgentHostModelSourceRegistry } from './agentHostModelSourceRegistry.js';
 import { AgentSideEffects, type IAgentSideEffectsOptions } from './agentSideEffects.js';
 import { AgentHostLocalTurns, interleaveLocalTurns } from './agentHostLocalTurns.js';
-import { AgentHostSavedChatService, type AgentHostSavedChatArchiveTarget } from './agentHostSavedChatService.js';
+import { AgentHostSavedChatService, type AgentHostSavedChatArchiveTarget, type IAgentHostSavedChatReader } from './agentHostSavedChatService.js';
 import type { IAgentHostSavedChat, IAgentHostSavedChatContinuation, IAgentHostSavedChatContinuationResult } from '../common/agentHostSavedChat.js';
 import { hasSingleUserChat, ISessionWorkspaceConversionService } from './chatContributions/sessionWorkspaceConversion/sessionWorkspaceConversionService.js';
 import { persistSideChatSourceContext } from './chatContributions/sideChat/sideChatContext.js';
@@ -166,7 +165,7 @@ import { IAgentHostOTelService } from '../common/otel/agentHostOTelService.js';
 import { AgentHostAuthenticationService, SESSION_CREDENTIAL_PRINCIPAL_KEY } from './agentHostAuthenticationService.js';
 import { updateAgentHostTelemetryLevelFromConfig } from './agentHostTelemetryService.js';
 import type { IAgentHostCopilotSkuClassification, IAgentHostCopilotSkuTelemetry } from './agentHostTelemetryReporter.js';
-import { AgentHostArtifactToolsConfigKey, AgentHostCanvasesEnabledConfigKey, AgentHostChatResourcesConfigKey, AgentHostCodexEnabledConfigKey, AgentHostEditTelemetryEnabledConfigKey, AgentHostExternalSessionsMode, AgentHostSessionModelOptionsConfigKey, AgentHostShowExternalSessionsConfigKey, platformRootSchema } from '../common/agentHostSchema.js';
+import { AgentHostArtifactToolsConfigKey, AgentHostCanvasesEnabledConfigKey, AgentHostChatResourcesConfigKey, AgentHostEditTelemetryEnabledConfigKey, AgentHostExternalSessionsMode, AgentHostSessionModelOptionsConfigKey, AgentHostShowExternalSessionsConfigKey, platformRootSchema } from '../common/agentHostSchema.js';
 import { supersedeTitleGenerationStrategyForLegacyUpdate } from '../common/titleGenerationConfiguration.js';
 import { IAgentHostChangesetService, CHANGES_SUMMARY_METADATA_KEYS, getChatChangesSummaryMetadataKey, META_CHANGES_SUMMARY } from '../common/agentHostChangesetService.js';
 import { GIT_DB_METADATA_KEYS, IAgentHostGitStateService, META_GIT_DATA_STATE, META_GIT_STATE, META_GITHUB_DATA_STATE, META_GITHUB_STATE, META_SOURCE_CONTROL_STATE } from '../common/agentHostGitStateService.js';
@@ -859,6 +858,7 @@ function processRootReplacement(current: readonly string[] | undefined, resolved
 }
 
 export interface IAgentServiceOptions {
+	readonly savedChatReaders?: ReadonlyMap<AgentProvider, IAgentHostSavedChatReader>;
 	readonly rootConfigResource?: URI;
 	readonly providerConfigurations?: readonly IAgentCustomizationSettingsRegistration[];
 	readonly hostLaunchKind?: AgentHostLaunchKind;
@@ -1124,18 +1124,6 @@ export class AgentService extends Disposable implements IAgentService {
 	 */
 	private readonly _unpersistedChatBackings = new Set<string>();
 
-	/**
-	 * Sessions that have opted in to bring-up progress, keyed by provider id.
-	 * A session is added here when its `createSession` carries a
-	 * {@link IAgentCreateSessionConfig.progressToken} and removed once it
-	 * materializes (the SDK is now resolved) or is disposed. The SDK download is
-	 * host-level and shared across every session of a provider, so this only
-	 * records *interest*: as long as one or more sessions of a provider is
-	 * registered, {@link emitDownloadProgress} surfaces that provider's download as a single
-	 * progress stream keyed by the download's own identity (the package id),
-	 * rather than one stream per session.
-	 */
-	private readonly _downloadProgressInterest = new Map<AgentProvider, Set<string>>();
 	/** AgentService-owned integrations installed for registered providers. */
 	private readonly _providerSubscriptions = this._register(new DisposableMap<AgentProvider, DisposableStore>());
 	private readonly _disposingPeerChats = new Set<string>();
@@ -1801,8 +1789,6 @@ export class AgentService extends Disposable implements IAgentService {
 		return {
 			externalSessionsMode: this._getExternalSessionsMode(),
 			copilotRegistered: this._providerService.getProvider('copilotcli') !== undefined,
-			claudeRegistered: this._providerService.getProvider('claude') !== undefined,
-			codexRegistered: this._providerService.getProvider('codex') !== undefined,
 		};
 	}
 
@@ -3190,21 +3176,12 @@ export class AgentService extends Disposable implements IAgentService {
 		if (!this.multipleChatProvidersEnabled || !sessionProvider || !this._supportsChats(sessionProvider)) {
 			return undefined;
 		}
-		return this._providerService.getProviders().filter(provider => this._supportsChats(provider) && !this._isAgentDisabledOnHost(provider.id)).map(provider => provider.id);
-	}
-
-	/**
-	 * Whether a registered agent is disabled by its host-mirrored enablement. Agents disabled when the host starts
-	 * (setting or policy) are never registered, but Codex is registered once its mirrored `codexAgentEnabled` turns on
-	 * and stays registered when a setting or policy change turns it off; such an agent hosts no new chat or session.
-	 */
-	private _isAgentDisabledOnHost(provider: AgentProvider): boolean {
-		return provider === CODEX_AGENT_PROVIDER_ID && this._configurationService.getRootValue(platformRootSchema, AgentHostCodexEnabledConfigKey) === false;
+		return this._providerService.getProviders().filter(provider => this._supportsChats(provider)).map(provider => provider.id);
 	}
 
 	/** Whether `provider` can start a new top-level session now. */
 	private _canCreateServerToolSessions(provider: AgentProvider): boolean {
-		return !!this._providerService.getProvider(provider) && !this._isAgentDisabledOnHost(provider);
+		return !!this._providerService.getProvider(provider);
 	}
 
 	/**
@@ -5144,22 +5121,11 @@ export class AgentService extends Disposable implements IAgentService {
 				metadata: resolution?.status === 'resolved' ? { ...candidate.metadata, session: resolution.session } : candidate.metadata,
 			};
 		});
-		// Keys only: discovery arrives in batches, and the full listing re-runs the
-		// per-row provenance migration for every registered session each time.
-		const discoveredSessionKeys = provider.id === CODEX_AGENT_PROVIDER_ID
-			? candidates.map(candidate => candidate.metadata.session)
-			: [];
-		const [runtimeCompatibleKeys, registeredRecency, persistedExclusions, codexCatalogRows] = await Promise.all([
+		const [runtimeCompatibleKeys, registeredRecency, persistedExclusions] = await Promise.all([
 			this._sessionRegistry.listRuntimeCompatibleSessionKeys(),
 			this._sessionRegistry.listSessionModifiedTimes(),
 			this._sessionRegistry.listSessionsV2Exclusions(provider.id),
-			discoveredSessionKeys.length > 0 ? this._orchestratorDatabase.listSessionsV2(discoveredSessionKeys) : [],
 		]);
-		const codexCatalogModels = new Map<string, string | undefined>();
-		for (const row of codexCatalogRows) {
-			const decoded = decodeAgentHostCatalogPayload(row.payload);
-			codexCatalogModels.set(row.session, decoded.ok ? readCodexSessionModel(decoded.value.data)?.id : undefined);
-		}
 		const registeredKeys = new Set(runtimeCompatibleKeys);
 		const exclusions = new Map(persistedExclusions.map(exclusion => [exclusion.session, exclusion]));
 		const exclusionsToMark: IAgentHostDatabaseSessionsV2Exclusion[] = [];
@@ -5211,9 +5177,7 @@ export class AgentService extends Disposable implements IAgentService {
 						&& !equals(surfaced?.project, { uri: sessionMetadata.project.uri.toString(), displayName: sessionMetadata.project.displayName });
 					const metaChanged = sessionMetadata._meta !== undefined
 						&& !equals(surfaced?._meta, { ...surfaced?._meta, ...sessionMetadata._meta });
-					const codexModelChanged = provider.id === CODEX_AGENT_PROVIDER_ID
-						&& codexCatalogModels.get(session.toString()) !== readCodexSessionModel(sessionMetadata)?.id;
-					if (codexModelChanged || (surfaced && (titleChanged || directoriesChanged || projectChanged || metaChanged))) {
+					if (surfaced && (titleChanged || directoriesChanged || projectChanged || metaChanged)) {
 						surfacedMetadataChanged = true;
 						changedMetadataSessions.push(session.toString());
 					}
@@ -6345,12 +6309,10 @@ export class AgentService extends Disposable implements IAgentService {
 	}
 
 	private _getSessionListStartupMetrics(registered: readonly IRegisteredSession[], metrics: IAgentHostStartupMetrics): IAgentHostStartupMetrics {
-		const counts = { copilotSessionCount: 0, claudeSessionCount: 0, codexSessionCount: 0, otherSessionCount: 0 };
+		const counts = { copilotSessionCount: 0, otherSessionCount: 0 };
 		for (const entry of registered) {
 			switch (entry.provider) {
 				case 'copilotcli': counts.copilotSessionCount++; break;
-				case 'claude': counts.claudeSessionCount++; break;
-				case 'codex': counts.codexSessionCount++; break;
 				default: counts.otherSessionCount++; break;
 			}
 		}
@@ -6977,7 +6939,7 @@ export class AgentService extends Disposable implements IAgentService {
 		const importedDraft: Message | undefined = importedModel ? { text: '', origin: { kind: MessageKind.User }, model: importedModel } : undefined;
 
 		// Resolve host-owned isolation before provider creation. Providers such as
-		// Codex may schedule eager prewarming from createSession; marking a
+		// A provider may schedule eager prewarming from createSession; marking a
 		// client-chosen worktree session pending first prevents that prewarm from
 		// materializing in the picked folder before the host creates the worktree.
 		const initializeSideEffects = this._sideEffects.initialize();
@@ -7073,19 +7035,6 @@ export class AgentService extends Disposable implements IAgentService {
 		this._logService.trace(`[AgentService] createSession: provider=${provider.id} model=${config?.model?.id ?? '(default)'}`);
 		this._providerService.associateSession(session.toString(), provider.id);
 
-		// Record this session's opt-in so a cold SDK download triggered at
-		// materialization (first message) is surfaced as progress. The download
-		// is provider-global, so we only track interest here; emission is keyed
-		// by the download's own identity, not this token. Cleared on
-		// materialize/dispose.
-		if (config?.progressToken) {
-			let sessions = this._downloadProgressInterest.get(provider.id);
-			if (!sessions) {
-				sessions = new Set<string>();
-				this._downloadProgressInterest.set(provider.id, sessions);
-			}
-			sessions.add(session.toString());
-		}
 		this._logService.trace(`[AgentService] createSession returned: ${session.toString()}`);
 
 		// Provisional sessions deliberately suppress their `sessionAdded`
@@ -9245,7 +9194,7 @@ export class AgentService extends Disposable implements IAgentService {
 	/**
 	 * Records the primary scratch folder of a workspace-less session that is moving under another session as an owned
 	 * folder of its default chat (the session ends, so nothing else would remove it). Only host-allocated folders
-	 * under the chats root are recorded; a provider-managed folder (Codex) stays with the provider. Returns how to undo
+	 * under the chats root are recorded; a provider-managed folder stays with the provider. Returns how to undo
 	 * a newly written row, or `undefined` when nothing was written.
 	 */
 	private async _recordMovedSessionScratchFolder(session: URI, chat: string, chatFolders: readonly string[]): Promise<(() => Promise<void>) | undefined> {
@@ -10046,7 +9995,7 @@ export class AgentService extends Disposable implements IAgentService {
 		for (const folder of folders) {
 			const resource = URI.parse(folder);
 			// The root check is a guard so a recorded, host-owned folder is never treated as a user folder; it never derives an owner.
-			// A host-allocated scratch folder is recreated by its provider when the chat next runs; a provider-managed one (Codex) can't be.
+			// A host-allocated scratch folder is recreated by its provider when the chat next runs; a provider-managed one can't be.
 			if (this._stateManager.isScratchFolder(folder) && isEqualOrParent(resource, workspacelessChatsRoot(this._environmentService.userHome))) {
 				continue;
 			}
@@ -10218,7 +10167,7 @@ export class AgentService extends Disposable implements IAgentService {
 			refuse(AgentChatMoveRefusal.DifferentProvider, 'Chats can only move between sessions of the same agent. Turn on chats with their own agents to move it to a session of another agent.');
 		}
 		const agent = chatProvider === undefined ? undefined : this._providerService.getProvider(chatProvider);
-		if (!agent || this._isAgentDisabledOnHost(chatProvider!)) {
+		if (!agent) {
 			refuse(AgentChatMoveRefusal.AgentUnavailable, `The agent ${chatProvider} of this chat is unknown or disabled; enable it before moving the chat.`);
 		}
 		if (targetProvider !== undefined && chatProvider !== targetProvider) {
@@ -10538,7 +10487,7 @@ export class AgentService extends Disposable implements IAgentService {
 			throw new ProtocolError(JsonRpcErrorCodes.InvalidParams, 'This host does not support chats with their own agent.');
 		}
 		const provider = this._providerService.getProvider(requested);
-		if (!provider || this._isAgentDisabledOnHost(requested)) {
+		if (!provider) {
 			throw new ProtocolError(JsonRpcErrorCodes.InvalidParams, `Agent ${requested} is unknown or disabled.`);
 		}
 		if (!this._supportsChats(provider)) {
@@ -11490,9 +11439,6 @@ export class AgentService extends Disposable implements IAgentService {
 			? withSessionWorkspaceless(_meta, true)
 			: _meta;
 		_meta = withPublishedWorkingDirectoryIdentities(_meta, workingDirectories, undefined);
-		if (provider.id === CODEX_AGENT_PROVIDER_ID) {
-			_meta = withCodexSessionModel(_meta, provider.chats.getModel?.(created.defaultChat, this._chatContext(session, created.defaultChat, session.toString())) ?? config?.model);
-		}
 		return {
 			resource: session.toString(),
 			provider: provider.id,
@@ -11537,7 +11483,6 @@ export class AgentService extends Disposable implements IAgentService {
 		const sessionKey = session.toString();
 		// The session is now materialized — its SDK is resolved (any cold
 		// download already finished), so no further progress is expected for it.
-		this._clearDownloadProgressInterest(sessionKey);
 		this._sessionPrewarmer.onDraftEnded(session);
 		const state = this._stateManager.getSessionState(sessionKey);
 		if (!state) {
@@ -11666,53 +11611,6 @@ export class AgentService extends Disposable implements IAgentService {
 			void this._gitStateService.refreshSessionGitState(session);
 		}
 		this._publishWorkingDirectoryIdentities(session);
-	}
-
-	/** Drop a session's download-progress opt-in, if any. */
-	private _clearDownloadProgressInterest(sessionKey: string): void {
-		for (const [provider, sessions] of this._downloadProgressInterest) {
-			if (sessions.delete(sessionKey) && sessions.size === 0) {
-				this._downloadProgressInterest.delete(provider);
-			}
-		}
-	}
-
-	/**
-	 * Surface a host-level SDK download as client progress. The downloader fires
-	 * process-global frames keyed by package id (which equals the provider id);
-	 * because the download is shared across every session of that provider, we
-	 * emit a SINGLE `progress` stream keyed by that package id — not one per
-	 * session — so the client shows exactly one indicator no matter how many
-	 * sessions of the provider are awaiting it. Frames are emitted while at least
-	 * one session has opted in (supplied a
-	 * {@link IAgentCreateSessionConfig.progressToken} on `createSession`) or a
-	 * user-initiated flow has explicitly requested progress. A
-	 * terminal frame reports `total === progress` (using `receivedBytes` when the
-	 * size was never known) so the client dismisses the indicator deterministically.
-	 *
-	 * `displayName` is the provider's brand noun (e.g. `Claude`). It is woven
-	 * into the notification's localized, human-readable `message` (e.g.
-	 * "Downloading Claude Agent") so a generic client can render the indicator
-	 * verbatim without knowing the resource is an agent SDK. No trailing
-	 * ellipsis: clients render progress as "<title>: <percent>", so an ellipsis
-	 * would read as an unusual "…:" (see #324455).
-	 */
-	emitDownloadProgress(packageId: string, displayName: string, receivedBytes: number, totalBytes: number | undefined, terminal: boolean, explicitlyRequested = false): void {
-		const sessions = this._downloadProgressInterest.get(packageId);
-		if ((!sessions || sessions.size === 0) && !explicitlyRequested) {
-			return;
-		}
-		// On terminal frames force `progress === total` so clients dismiss the
-		// indicator in both determinate and indeterminate cases.
-		const total = terminal ? receivedBytes : totalBytes;
-		const message = localize('agentHost.download.agentSdkTitle', "Downloading {0} Agent", displayName);
-		// `progressToken` is the download's own stable identity (the package id),
-		// shared by every session of the provider, so the client coalesces all
-		// frames into one indicator and dismisses it on the terminal frame.
-		this._stateManager.emitProgress({ progressToken: packageId, progress: receivedBytes, total, message });
-		if (terminal) {
-			this._downloadProgressInterest.delete(packageId);
-		}
 	}
 
 	private _creationMetadataOverrides(meta: SessionSummary['_meta']): Readonly<Record<string, string>> {
@@ -12151,7 +12049,6 @@ export class AgentService extends Disposable implements IAgentService {
 			}
 			if (provider) {
 				this._providerService.releaseSession(session.toString());
-				this._clearDownloadProgressInterest(session.toString());
 			}
 			this._sideEffects.clearSessionTitleState(session.toString(), sessionChats.map(chat => chat.resource));
 			this._chatContributions.disposeSessionState(session.toString());
@@ -15995,9 +15892,6 @@ export class AgentService extends Disposable implements IAgentService {
 		if (restoredScratchFolders.length > 0) {
 			restoredMeta = withSessionScratchFolders(restoredMeta, restoredScratchFolders);
 		}
-		if (agent.id === CODEX_AGENT_PROVIDER_ID) {
-			restoredMeta = withCodexSessionModel(restoredMeta, agent.chats.getModel?.(defaultChatUri, this._chatContext(session, defaultChatUri, defaultChatStorage)) ?? meta.model);
-		}
 		const currentRegistration = await this._sessionRegistry.get(session, entry => this._migrateRegisteredSession(entry));
 		const effectiveRegistrationSource = currentRegistration?.source ?? registrationSource;
 		const sessionStartTime = currentRegistration?.startTime ?? meta.startTime;
@@ -16735,7 +16629,7 @@ export class AgentService extends Disposable implements IAgentService {
 		if (action.type === ActionType.ChatToolCallStart || action.type === ActionType.ChatToolCallDelta || action.type === ActionType.ChatToolCallReady) {
 			const key = `${channel}:${action.toolCallId}`;
 			// Providers stamp `toolKind`/`subagentChatUri` on whichever action
-			// first reveals it (Copilot at Start, Claude at Ready) — later
+			// first reveals it at the provider’s chosen stage — later
 			// actions for the same tool call don't repeat it, so fall back to
 			// what we already recorded for this tool call.
 			const subagentChatUri = readToolCallMeta(action).subagentChatUri ?? this._pendingSubagentToolCalls.get(key);
@@ -17329,7 +17223,6 @@ export class AgentService extends Disposable implements IAgentService {
 					this._logService.error(error, '[AgentService] Failed to flush host storage before shutdown');
 				}
 				await this._orchestratorDatabase.close();
-				this._downloadProgressInterest.clear();
 			}
 		}
 	}

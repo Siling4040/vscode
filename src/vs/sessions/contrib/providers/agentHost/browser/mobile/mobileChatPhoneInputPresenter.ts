@@ -13,8 +13,6 @@ import { CancellationTokenSource } from '../../../../../../base/common/cancellat
 import { URI } from '../../../../../../base/common/uri.js';
 import { localize } from '../../../../../../nls.js';
 import { SessionConfigKey } from '../../../../../../platform/agentHost/common/sessionConfigKeys.js';
-import { ClaudeSessionConfigKey } from '../../../../../../platform/agentHost/common/claudeSessionConfigKeys.js';
-import { CodexSessionConfigKey } from '../../../../../../platform/agentHost/common/codexSessionConfigKeys.js';
 import { getSessionApprovalProperty, isHiddenSessionConfigProperty, isSessionConfigWritable, validateSessionConfigWrite } from '../../../../../../platform/agentHost/common/sessionConfigProperties.js';
 import { ActionListItemKind } from '../../../../../../platform/actionWidget/browser/actionList.js';
 import { ICommandService } from '../../../../../../platform/commands/common/commands.js';
@@ -44,7 +42,7 @@ import { ISessionsManagementService } from '../../../../../../workbench/contrib/
 import { ISessionsProvidersService } from '../../../../../../workbench/contrib/sessions/browser/sessionsProvidersService.js';
 import { showMobilePickerSheet, IMobilePickerSheetItem, MOBILE_PICKER_SHEET_CONFIRM } from '../../../../../../workbench/contrib/sessions/browser/mobile/mobilePickerSheet.js';
 import { getAgentHostModeIcon } from '../../../../../../workbench/contrib/sessions/providers/agentHost/browser/agentHostModeIcon.js';
-import { AgentHostPermissionPickerDelegate, isWellKnownAutoApproveSchema, isWellKnownClaudePermissionModeSchema, isWellKnownCodexApprovalsSchema, isWellKnownModeSchema, isWellKnownModeValue } from '../../../../../../workbench/contrib/sessions/providers/agentHost/browser/agentHostPermissionPickerDelegate.js';
+import { AgentHostPermissionPickerDelegate, isWellKnownAutoApproveSchema, isWellKnownModeSchema, isWellKnownModeValue } from '../../../../../../workbench/contrib/sessions/providers/agentHost/browser/agentHostPermissionPickerDelegate.js';
 import { normalizeModelPickerOptions } from '../../../../../../workbench/contrib/sessions/browser/chat/sessionModelPickerState.js';
 import { ISessionsProvider } from '../../../../../../workbench/contrib/sessions/common/sessionsProvider.js';
 import { createChatPhoneInputSessionContext, createChatPhoneInputTarget, IChatPhoneInputTarget, matchesChatPhoneInputTarget } from '../../../../../../workbench/contrib/sessions/browser/chatPhoneInputContext.js';
@@ -66,7 +64,6 @@ type ChatPhonePickerAction =
 	| { kind: 'agentHostModel'; model: ILanguageModelChatMetadataAndIdentifier }
 	| { kind: 'modelConfig'; model: ILanguageModelChatMetadataAndIdentifier; access: IModelConfigurationAccess; key: string; value: unknown }
 	| { kind: 'sessionConfig'; property: string; value: unknown }
-	| { kind: 'providerPermissions'; property: string; value: unknown }
 	| { kind: 'permission'; action: IAction }
 	| { kind: 'agent'; agent: ISessionAgentRef | undefined }
 	| { kind: 'chooseModel' };
@@ -117,8 +114,7 @@ function getActionKey(action: ChatPhonePickerAction): string {
 		case 'model':
 		case 'agentHostModel': return JSON.stringify([action.kind, action.model.identifier]);
 		case 'modelConfig': return JSON.stringify([action.kind, action.model.identifier, action.key, action.value]);
-		case 'sessionConfig':
-		case 'providerPermissions': return JSON.stringify([action.kind, action.property, action.value]);
+		case 'sessionConfig': return JSON.stringify([action.kind, action.property, action.value]);
 		case 'permission': return JSON.stringify([action.kind, action.action.id]);
 		case 'agent': return JSON.stringify([action.kind, action.agent?.uri]);
 		case 'chooseModel': return action.kind;
@@ -275,7 +271,7 @@ class MobileChatPhoneInputPresenter extends Disposable implements IChatPhonePres
 				};
 				const initialFocusItemId = sheet.items.find(item => {
 					const action = idToAction.get(item.id);
-					return section === 'permissions' ? action?.kind === 'permission' || action?.kind === 'providerPermissions'
+					return section === 'permissions' ? action?.kind === 'permission'
 						: section === 'modelConfiguration' ? action?.kind === 'modelConfig'
 							: section === 'model' ? action?.kind === 'chooseModel'
 								: section === 'agent' ? action?.kind === 'agent'
@@ -437,15 +433,13 @@ class MobileChatPhoneInputPresenter extends Disposable implements IChatPhonePres
 					}));
 					continue;
 				}
-				const permissions = property === ClaudeSessionConfigKey.PermissionMode && isWellKnownClaudePermissionModeSchema(schema)
-					|| property === CodexSessionConfigKey.PermissionsPreset && isWellKnownCodexApprovalsSchema(schema);
 				(schema.enum ?? []).forEach((value, index) => items.push({
-					id: registerAction({ kind: permissions ? 'providerPermissions' : 'sessionConfig', property, value }),
+					id: registerAction({ kind: 'sessionConfig', property, value }),
 					label: schema.enumLabels?.[index] ?? String(value),
 					description: schema.enumDescriptions?.[index],
 					checked: value === current,
 					disabled: resolving,
-					sectionTitle: index === 0 ? permissions ? localize('chatPhoneInput.permissionsSection', "Approvals") : schema.title : undefined,
+					sectionTitle: index === 0 ? schema.title : undefined,
 				}));
 			}
 		}
@@ -731,7 +725,6 @@ class MobileChatPhoneInputPresenter extends Disposable implements IChatPhonePres
 				break;
 			}
 			case 'sessionConfig':
-			case 'providerPermissions':
 				if (session && configProvider && !configProvider.isSessionConfigResolving(session.sessionId, session.chatResource).get()) {
 					const config = configProvider.getSessionConfig(session.sessionId, session.chatResource);
 					const isNewSession = configProvider.getCreateSessionConfig(session.sessionId) !== undefined;

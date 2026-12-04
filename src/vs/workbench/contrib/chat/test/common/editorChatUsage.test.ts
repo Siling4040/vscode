@@ -30,10 +30,10 @@ suite('EditorChatUsage', () => {
 		usage.recordSubmission(SessionType.Local, true, false, false, 1000);
 		usage.recordSubmission(SessionType.Local, false, true, false, 2000);
 		usage.recordSubmission(SessionType.AgentHostCopilot, true, false, true, 3000);
-		usage.recordSubmission(SessionType.AgentHostClaude, true, true, true, 4000);
-		usage.recordSubmission(SessionType.AgentHostCodex, true, false, false, 5000);
+		usage.recordSubmission('agent-host-claude', true, true, true, 4000);
+		usage.recordSubmission('agent-host-codex', true, false, false, 5000);
 		assert.deepStrictEqual(new EditorChatUsage(storage).getTelemetry(7599), {
-			editorSessionsByProvider: '{"local":1,"copilot":1,"claude":1,"codex":1}',
+			editorSessionsByProvider: '{"local":1,"copilot":1,"other":2}',
 			editorMessages: 5,
 			editorMessagesWithOtherSessionInProgress: 2,
 			editorMessagesWithOtherSessionInProgressAcrossWindows: 3,
@@ -99,14 +99,14 @@ suite('EditorChatUsage', () => {
 	test('seeds invitation usage from local and remote Agent Host providers, not other chat sessions', () => {
 		const usage = new EditorChatUsage(disposables.add(new InMemoryStorageService()));
 		for (const provider of [
-			SessionType.AgentHostCopilot, SessionType.AgentHostClaude, SessionType.AgentHostCodex,
+			SessionType.AgentHostCopilot,
 			'remote-host-claude', 'remote-host-codex',
 			SessionType.Local, SessionType.CopilotCloud, SessionType.Codex, 'private-extension',
 		]) {
 			usage.recordSubmission(provider, true, false, false, 1000);
 			usage.recordSubmission(provider, false, false, false, 2000);
 		}
-		assert.strictEqual(usage.agentHostSessionCount, 5);
+		assert.strictEqual(usage.agentHostSessionCount, 3);
 	});
 
 	test('uses the authoritative invitation counter once initialized, including zero', () => {

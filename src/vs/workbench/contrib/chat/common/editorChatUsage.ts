@@ -24,8 +24,6 @@ function getProvider(sessionType: string): typeof providers[number] {
 		case SessionType.Local: return 'local';
 		case SessionType.CopilotCloud: return 'cloud';
 		case SessionType.AgentHostCopilot: return 'copilot';
-		case SessionType.AgentHostClaude: return 'claude';
-		case SessionType.AgentHostCodex: return 'codex';
 		case SessionType.Codex: return 'codexExtension';
 		case SessionType.Growth: return 'growth';
 	}

@@ -167,7 +167,6 @@ export default [
 	// Enforce this rule in migrated areas only.
 	{
 		files: [
-			'src/vs/platform/agentHost/node/claude/**/*.ts',
 			'src/vs/workbench/api/browser/mainThreadMcp.ts',
 			'src/vs/workbench/api/common/extHostQuickOpen.ts',
 		],
@@ -400,8 +399,6 @@ export default [
 			// This directory is the validation boundary for typed metadata
 			// readers. Callers elsewhere must consume those readers.
 			'src/vs/platform/agentHost/common/meta/**',
-			// Codex's own generated app-server protocol (not AHP `_meta`).
-			'src/vs/platform/agentHost/node/codex/protocol/**',
 		],
 		rules: {
 			'local/code-no-untyped-meta-access': 'warn',
@@ -1655,10 +1652,6 @@ export default [
 						'@xterm/headless', // node module allowed even in /common/
 						'@vscode/fs-copyfile', // used by agentHost for file copying after worktree creation
 						'@vscode/tree-sitter-wasm', // used by agentHost for command auto-approval
-						'@anthropic-ai/sdk', // used by agentHost for Anthropic API requests
-						'@anthropic-ai/claude-agent-sdk', // used by agentHost for Claude Agent SDK session enumeration / queries
-						'@modelcontextprotocol/sdk/**/*', // used by agentHost for Claude client-tool MCP result types (Phase 10)
-						'zod', // used by agentHost for Claude client-tool MCP input schemas
 						{ 'when': 'hasNode', 'pattern': 'libsodium-wrappers' },
 						{ 'when': 'hasNode', 'pattern': '@hpke/core' },
 					]
