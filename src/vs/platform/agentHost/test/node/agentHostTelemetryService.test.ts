@@ -278,7 +278,7 @@ suite('AgentHostTelemetryService', () => {
 
 	test('uses the launch telemetry level before a client connects and only becomes more restrictive', () => {
 		const delegate = new TestTelemetryService();
-		const service = disposables.add(new AgentHostTelemetryService(delegate, undefined, undefined, undefined, TelemetryLevel.USAGE));
+		const service = disposables.add(new AgentHostTelemetryService(delegate, undefined, TelemetryLevel.USAGE));
 		const levelChanges: TelemetryLevel[] = [];
 		disposables.add(service.onDidChangeTelemetryLevel(level => levelChanges.push(level)));
 
@@ -353,16 +353,6 @@ suite('AgentHostTelemetryService', () => {
 		service.updateTelemetryLevel(TelemetryLevel.USAGE);
 
 		assert.strictEqual(service.telemetryLevel, TelemetryLevel.ERROR);
-	});
-
-	test('adds the Copilot SDK and runtime versions as common properties', () => {
-		const delegate = new TestTelemetryService();
-		disposables.add(new AgentHostTelemetryService(delegate, undefined, '1.0.9-preview.3', '1.0.78'));
-
-		assert.deepStrictEqual(delegate.commonProperties, {
-			'common.copilotSdkVersion': '1.0.9-preview.3',
-			'common.copilotRuntimeVersion': '1.0.78',
-		});
 	});
 
 	test('updates telemetry level from root config string enum', () => {

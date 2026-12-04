@@ -82,8 +82,6 @@ export class AgentHostTelemetryService extends Disposable implements IAgentHostT
 	constructor(
 		private readonly _delegate: ITelemetryService,
 		private readonly _restricted?: IAgentHostRestrictedTelemetry,
-		copilotSdkVersion?: string,
-		copilotRuntimeVersion?: string,
 		initialTelemetryLevel: TelemetryLevel = TelemetryLevel.USAGE,
 		private readonly _flushCollector?: () => Promise<void>,
 	) {
@@ -93,14 +91,6 @@ export class AgentHostTelemetryService extends Disposable implements IAgentHostT
 		this._register(toDisposable(() => this._copilotTelemetryProviders.clear()));
 		if (isDisposable(_delegate)) {
 			this._register(_delegate);
-		}
-		if (copilotSdkVersion) {
-			// __GDPR__COMMON__ "common.copilotSdkVersion" : { "classification": "SystemMetaData", "purpose": "PerformanceAndHealth", "comment": "The version of the Copilot SDK used by the Agent Host process." }
-			this._delegate.setCommonProperty('common.copilotSdkVersion', copilotSdkVersion);
-		}
-		if (copilotRuntimeVersion) {
-			// __GDPR__COMMON__ "common.copilotRuntimeVersion" : { "classification": "SystemMetaData", "purpose": "PerformanceAndHealth", "comment": "The version of the Copilot runtime used by the Agent Host process." }
-			this._delegate.setCommonProperty('common.copilotRuntimeVersion', copilotRuntimeVersion);
 		}
 	}
 
@@ -421,7 +411,7 @@ export async function createAgentHostTelemetryService(options: IAgentHostTelemet
 	const internalSender = loggingOnly ? undefined : disposables.add(new AgentHostInternalTelemetrySender({ requestService: options.requestService, commonProperties, extensionVersion }));
 	const restricted = loggingOnly ? undefined : new AgentHostRestrictedTelemetrySender(commonProperties, logService, undefined, internalSender, options.fetchFn);
 
-	return disposables.add(new AgentHostTelemetryService(telemetryService, restricted, productService.copilotVersions?.sdk, productService.copilotVersions?.runtime, initialTelemetryLevel, flushCollector));
+	return disposables.add(new AgentHostTelemetryService(telemetryService, restricted, initialTelemetryLevel, flushCollector));
 }
 
 function parseLaunchTelemetryLevel(value: string | undefined): TelemetryLevel {

@@ -27011,7 +27011,7 @@ suite('AgentService (node dispatcher)', () => {
 				return providerShutdown.p;
 			};
 			nullSessionDataService.whenIdle = async () => { steps.push('sessionData'); };
-			const telemetryService = disposables.add(new AgentHostTelemetryService(NullTelemetryService, undefined, undefined, undefined, undefined, () => {
+			const telemetryService = disposables.add(new AgentHostTelemetryService(NullTelemetryService, undefined, undefined, () => {
 				steps.push('telemetry');
 				return new Promise<void>(() => { });
 			}));

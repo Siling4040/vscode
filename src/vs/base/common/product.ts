@@ -155,11 +155,6 @@ export interface IProductConfiguration {
 		readonly accessScopes?: string[];
 	};
 
-	readonly copilotVersions?: {
-		readonly runtime: string;
-		readonly sdk: string;
-	};
-
 	readonly dictationRuntime?: IDictationRuntimeProductConfig;
 
 	readonly mcpGallery?: {
